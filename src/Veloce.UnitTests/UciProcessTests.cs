@@ -5,6 +5,8 @@ namespace Veloce.UnitTests;
 
 public class UciProcessTests
 {
+    private const string BestMovePattern = "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$";
+
     [Test]
     public async Task UciProcess_RespondsToBasicTranscript()
     {
@@ -24,7 +26,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(Regex.IsMatch(bestMove, "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$")).IsTrue();
+        await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -61,7 +63,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(Regex.IsMatch(bestMove, "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$")).IsTrue();
+        await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -129,7 +131,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(Regex.IsMatch(bestMove, "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$")).IsTrue();
+        await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -148,7 +150,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(Regex.IsMatch(bestMove, "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$")).IsTrue();
+        await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -175,7 +177,7 @@ public class UciProcessTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
         await Assert.That(prematureBestMove).IsNull();
-        await Assert.That(Regex.IsMatch(bestMove, "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$")).IsTrue();
+        await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -196,7 +198,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(Regex.IsMatch(bestMove, "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$")).IsTrue();
+        await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -217,7 +219,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(Regex.IsMatch(bestMove, "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$")).IsTrue();
+        await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -245,7 +247,7 @@ public class UciProcessTests
     {
         var repoRoot = FindRepoRoot();
         var projectPath = Path.Combine(repoRoot, "src", "Veloce.Uci", "Veloce.Uci.csproj");
-        var startInfo = new ProcessStartInfo("dotnet", $"run --project \"{projectPath}\" --no-restore")
+        var startInfo = new ProcessStartInfo("dotnet")
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -253,6 +255,10 @@ public class UciProcessTests
             UseShellExecute = false,
             WorkingDirectory = repoRoot,
         };
+        startInfo.ArgumentList.Add("run");
+        startInfo.ArgumentList.Add("--project");
+        startInfo.ArgumentList.Add(projectPath);
+        startInfo.ArgumentList.Add("--no-restore");
 
         return Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start UCI process.");
     }
@@ -265,18 +271,8 @@ public class UciProcessTests
 
     private static async Task<string> ReadUntil(Process process, Func<string, bool> predicate)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-
-        while (!cts.IsCancellationRequested)
-        {
-            var lineTask = process.StandardOutput.ReadLineAsync(cts.Token).AsTask();
-            var line = await lineTask;
-            if (line is null) break;
-            if (predicate(line)) return line;
-        }
-
-        var error = await process.StandardError.ReadToEndAsync(cts.Token);
-        throw new TimeoutException($"Timed out waiting for UCI output. stderr: {error}");
+        var output = await ReadUntilOutput(process, predicate);
+        return output[^1];
     }
 
     private static async Task<string?> ReadLineMatchingWithin(Process process, Func<string, bool> predicate, TimeSpan timeout)
@@ -303,37 +299,45 @@ public class UciProcessTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var output = new List<string>();
 
-        while (!cts.IsCancellationRequested)
+        try
         {
-            var lineTask = process.StandardOutput.ReadLineAsync(cts.Token).AsTask();
-            var line = await lineTask;
-            if (line is null) break;
+            while (true)
+            {
+                var line = await process.StandardOutput.ReadLineAsync(cts.Token);
+                if (line is null) break;
 
-            output.Add(line);
-            if (predicate(line)) return output;
+                output.Add(line);
+                if (predicate(line)) return output;
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
 
-        var error = await process.StandardError.ReadToEndAsync(cts.Token);
+        var error = await ReadStandardError(process);
         throw new TimeoutException($"Timed out waiting for UCI output. stderr: {error}");
     }
 
     private static async Task<List<string>> ReadUntilBestMove(Process process)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var output = new List<string>();
+        return await ReadUntilOutput(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+    }
 
-        while (!cts.IsCancellationRequested)
+    private static async Task AssertBestMoveLine(string bestMove)
+    {
+        await Assert.That(Regex.IsMatch(bestMove, BestMovePattern)).IsTrue();
+    }
+
+    private static async Task<string> ReadStandardError(Process process)
+    {
+        try
         {
-            var lineTask = process.StandardOutput.ReadLineAsync(cts.Token).AsTask();
-            var line = await lineTask;
-            if (line is null) break;
-
-            output.Add(line);
-            if (line.StartsWith("bestmove ", StringComparison.Ordinal)) return output;
+            return await process.StandardError.ReadToEndAsync().WaitAsync(TimeSpan.FromMilliseconds(100));
         }
-
-        var error = await process.StandardError.ReadToEndAsync(cts.Token);
-        throw new TimeoutException($"Timed out waiting for UCI bestmove. stderr: {error}");
+        catch (TimeoutException)
+        {
+            return "<stderr still open>";
+        }
     }
 
     private static string FindRepoRoot()
