@@ -13,7 +13,7 @@ public sealed partial class Negamax
         RecordNode();
         RecordSelectiveDepth(ply);
 
-        if (game.GetDrawState().IsDraw())
+        if (IsDraw(game))
         {
             return 0;
         }
@@ -174,7 +174,7 @@ public sealed partial class Negamax
         RecordNode();
         RecordSelectiveDepth(ply);
 
-        if (game.GetDrawState().IsDraw())
+        if (IsDraw(game))
         {
             return 0;
         }

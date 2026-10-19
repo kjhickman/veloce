@@ -44,7 +44,7 @@ public sealed partial class Negamax
             : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
         var effectiveCancellation = linkedCancellation?.Token ?? cancellationToken;
 
-        if (game.GetDrawState().IsDraw())
+        if (IsDraw(game))
         {
             return new SearchResult(null, 0, 0, _nodes, Stopwatch.GetElapsedTime(now));
         }
@@ -120,7 +120,7 @@ public sealed partial class Negamax
         try
         {
             Span<Move> moves = stackalloc Move[218];
-            while (!game.GetDrawState().IsDraw()
+            while (!IsDraw(game)
                 && principalVariation.Count < MaxSearchPly
                 && seenKeys.Add(GetTranspositionKey(game)))
             {
@@ -150,6 +150,11 @@ public sealed partial class Negamax
         }
 
         return [.. principalVariation];
+    }
+
+    private static bool IsDraw(Game game)
+    {
+        return game.GetCurrentDrawClaims() != DrawClaim.None || game.GetOutcome() is { IsDraw: true };
     }
 
     private static ulong GetTranspositionKey(Game game)

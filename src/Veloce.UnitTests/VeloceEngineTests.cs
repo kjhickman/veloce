@@ -74,6 +74,36 @@ public class VeloceEngineTests
         await Assert.That(result.Score).IsEqualTo(0);
     }
 
+    [Arguments("4k2r/8/8/8/8/8/8/R3K3 w - - 100 51")]
+    [Arguments("4k2r/8/8/8/8/8/8/R3K3 w - - 150 76")]
+    [Arguments("4k3/8/8/8/8/8/8/4K3 w - - 0 1")]
+    [Arguments("k7/8/1Q6/8/8/8/8/7K b - - 0 1")]
+    [Test]
+    public async Task FindBestMove_WhenCurrentPositionIsDrawn_ScoresDraw(string fen)
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse(fen));
+
+        var result = engine.FindBestMove(SearchSettings.DepthLimited(1));
+
+        await Assert.That(result.BestMove.HasValue).IsFalse();
+        await Assert.That(result.Score).IsEqualTo(0);
+    }
+
+    [Arguments(100)]
+    [Arguments(150)]
+    [Test]
+    public async Task FindBestMove_WhenCheckmatedAtMoveCountThreshold_ScoresLoss(int halfmoveClock)
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse($"7k/6Q1/6K1/8/8/8/8/8 b - - {halfmoveClock} 76"));
+
+        var result = engine.FindBestMove(SearchSettings.DepthLimited(1));
+
+        await Assert.That(result.BestMove.HasValue).IsFalse();
+        await Assert.That(result.Score).IsLessThan(0);
+    }
+
     [Test]
     public async Task FindBestMove_WithMoveTime_ReturnsLegalMove()
     {
