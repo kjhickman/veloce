@@ -144,6 +144,33 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenPositionRepeatsWithDifferentHalfmoveClock_UsesTranspositionTable()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("4k3/8/8/8/8/8/8/R3K3 w - - 0 1"));
+        var first = engine.FindBestMove(new SearchLimits(Depth: 4));
+
+        engine.SetPosition(Fen.Parse("4k3/8/8/8/8/8/8/R3K3 w - - 5 4"));
+        var second = engine.FindBestMove(new SearchLimits(Depth: 4));
+
+        await Assert.That(second.Nodes).IsLessThan(first.Nodes);
+    }
+
+    [Test]
+    public async Task FindBestMove_NearFiftyMoveLimitAfterLowClockSearch_ScoresDraw()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("8/8/8/3k4/8/8/8/Q3K3 w - - 0 1"));
+        var lowClock = engine.FindBestMove(new SearchLimits(Depth: 4));
+
+        engine.SetPosition(Fen.Parse("8/8/8/3k4/8/8/8/Q3K3 w - - 98 50"));
+        var nearLimit = engine.FindBestMove(new SearchLimits(Depth: 3));
+
+        await Assert.That(lowClock.Score.Value).IsGreaterThan(0);
+        await Assert.That(nearLimit.Score.Value).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task FindBestMove_WithMultipleThreads_ReturnsLegalMoveWithoutMutatingPosition()
     {
         var engine = new VeloceEngine();

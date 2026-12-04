@@ -18,7 +18,7 @@ internal sealed class Negamax
     private const int LateMoveReductionMinSearchedMoves = 4;
     private const int LateMoveReduction = 1;
 
-    private const ulong HalfmoveHashMultiplier = 0x9E37_79B9_7F4A_7C15UL;
+    private const int NoTableCutoffHalfmoveClock = 90;
 
     private readonly TranspositionTable _transpositions;
     private readonly MoveOrderer _ordering = new();
@@ -121,7 +121,7 @@ internal sealed class Negamax
         var key = GetTranspositionKey(game);
         if (_transpositions.TryGet(key, out var entry))
         {
-            if (entry.Depth >= depth)
+            if (entry.Depth >= depth && game.Position.HalfmoveClock < NoTableCutoffHalfmoveClock)
             {
                 var score = ScoreFromTable(entry.Score, ply);
                 if (entry.Bound == TranspositionBound.Exact)
@@ -379,7 +379,7 @@ internal sealed class Negamax
 
     public static ulong GetTranspositionKey(Game game)
     {
-        var key = game.Position.ZobristHash ^ ((ulong)game.Position.HalfmoveClock * HalfmoveHashMultiplier);
+        var key = game.Position.ZobristHash;
         return key == 0 ? 1 : key;
     }
 
