@@ -8,7 +8,7 @@ Veloce aims to be a modern, high-performance chess engine implemented in C#. The
 
 ## Requirements
 
-- .NET 10.0 SDK or later
+- .NET 11 SDK (`11.0.100` or a later patch, pinned in `global.json`)
 
 ## Project Structure
 

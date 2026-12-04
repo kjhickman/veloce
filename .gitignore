@@ -4,6 +4,7 @@
 .nuget/
 _ReSharper.*
 packages/
+TestResults/
 artifacts/
 worktrees/
 config.json
