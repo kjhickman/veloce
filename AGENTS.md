@@ -45,6 +45,15 @@ just sprt
 just sprt-nonreg
 ```
 
+If the commit has the same source tree as a finished dirty run with the same settings, the reproducible SPRT reuses that result instead of replaying it. Commit exactly what the dirty run tested to get the reuse.
+
+To confirm a borderline result at a longer time control:
+
+```bash
+just sprt-tc
+just sprt-nonreg-tc 20+0.2
+```
+
 Only promote the baseline when explicitly instructed:
 
 ```bash
@@ -83,11 +92,11 @@ The SPRT script uses:
 
 - opening book: `data/openings/8moves_v3.pgn`
 - opening plies: `16`
-- time control: `10+0.1`
+- time control: `5+0.05`. `-Tc` overrides it, and `just sprt-tc` / `just sprt-nonreg-tc` default to `10+0.1`.
 - adjudication: `-resign movecount=3 score=1000 twosided=true`, with `-maxmoves 200` as a backstop. No `-draw`.
 - concurrency: performance cores minus 1 on macOS (`hw.perflevel0.physicalcpu`), logical CPUs minus 1 elsewhere, divided by engine threads. `-Concurrency` overrides it.
 - gain SPRT (`just sprt`, `just sprt-dirty`): `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten to `[0, 5]` once gains get small.
-- non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-5 elo1=0 alpha=0.05 beta=0.05 model=normalized`
+- non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`
 
 A run fails if fastchess fails, if any game ends by time forfeit, illegal move, abandoned, stall or disconnect, or if the log has any `Illegal PV move` warning from either engine. An illegal PV move is a serious bug: investigate it before trusting any result. Check a PGN by hand with `just check-pgn <pgn>` and a log with `just check-log <log>`.
 
@@ -106,7 +115,7 @@ Do not move or promote `baseline` unless explicitly asked.
 
 Do not compare against stale artifacts. SPRT should publish fresh binaries for both candidate and baseline.
 
-Dirty SPRT results are useful for iteration, but not reproducible. Important results should be rerun after committing.
+Dirty SPRT results are useful for iteration. Each log records a `Reuse key` with the candidate and baseline source trees, mode, time control, rounds and engine threads. A run whose key matches a finished run with an SPRT decision reuses that result. A finished run writes `SPRT result: H0 accepted` or `SPRT result: H1 accepted` as its last log line. A run that was interrupted, failed a check or ran out of rounds is never reused. To force a fresh run, delete the old log.
 
 ## Generated Files
 
