@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Veloce.Runner.Commands;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
+using Veloce.Runner.Fly;
 using Veloce.Runner.Processes;
 using Veloce.Runner.Workspace;
 
@@ -60,9 +61,11 @@ internal static class Program
         services.AddSingleton<ExecutionHosts>();
         services.AddSingleton<ResultStore>();
         services.AddSingleton<TournamentRunner>();
-        services.AddSingleton<NotImplementedYetFlyService>();
-        services.AddSingleton<IFlyHostProvider>(provider => provider.GetRequiredService<NotImplementedYetFlyService>());
-        services.AddSingleton<IFlyAdmin>(provider => provider.GetRequiredService<NotImplementedYetFlyService>());
-        services.AddSingleton<IRemoteWorkerProtocol>(provider => provider.GetRequiredService<NotImplementedYetFlyService>());
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<FlyMachines>();
+        services.AddSingleton<RemoteJobProtocol>();
+        services.AddSingleton<IFlyHostProvider>(provider => provider.GetRequiredService<FlyMachines>());
+        services.AddSingleton<IFlyAdmin>(provider => provider.GetRequiredService<FlyMachines>());
+        services.AddSingleton<IRemoteWorkerProtocol>(provider => provider.GetRequiredService<RemoteJobProtocol>());
     }
 }

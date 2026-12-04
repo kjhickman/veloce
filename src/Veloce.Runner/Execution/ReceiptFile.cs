@@ -31,11 +31,14 @@ internal static class ReceiptFile
         File.Move(partial, files.Status);
     }
 
-    public static async Task<WorkerReceipt> ReadAsync(EvidenceFiles files, RunId id, CancellationToken ct)
+    public static Task<WorkerReceipt> ReadAsync(EvidenceFiles files, RunId id, CancellationToken ct) =>
+        ReadAsync(files.Status, files, id, ct);
+
+    internal static async Task<WorkerReceipt> ReadAsync(string path, EvidenceFiles files, RunId id, CancellationToken ct)
     {
         try
         {
-            await using var stream = File.OpenRead(files.Status);
+            await using var stream = File.OpenRead(path);
             var receipt = await JsonSerializer.DeserializeAsync<WorkerReceipt>(stream, JsonOptions, ct)
                 ?? throw new RunnerException("Worker receipt is empty.");
             Validate(receipt, id);
@@ -44,7 +47,7 @@ internal static class ReceiptFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            throw new RunnerException($"Cannot read worker receipt '{files.Status}': {ex.Message}", ex);
+            throw new RunnerException($"Cannot read worker receipt '{path}': {ex.Message}", ex);
         }
     }
 
@@ -62,11 +65,17 @@ internal static class ReceiptFile
     public static async Task VerifyArtifactsAsync(ExecutionEvidence evidence, CancellationToken ct)
     {
         foreach (var (digest, path) in ResolveArtifacts(evidence))
-            if (await MeasureAsync(path, ct) != digest)
-                throw new RunnerException($"Worker artifact '{digest.Name}' does not match its receipt.");
+            await VerifyArtifactAsync(digest, path, ct);
     }
 
-    private static List<(ArtifactDigest Digest, string Path)> ResolveArtifacts(ExecutionEvidence evidence)
+    internal static async Task VerifyArtifactAsync(ArtifactDigest digest, string path, CancellationToken ct)
+    {
+        var actual = await MeasureAsync(path, ct);
+        if (actual.Bytes != digest.Bytes || actual.Sha256 != digest.Sha256)
+            throw new RunnerException($"Worker artifact '{digest.Name}' does not match its receipt.");
+    }
+
+    internal static List<(ArtifactDigest Digest, string Path)> ResolveArtifacts(ExecutionEvidence evidence)
     {
         if (evidence.Receipt.Artifacts.IsDefault)
             throw new RunnerException("Worker receipt does not declare its artifacts.");
