@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest }
+          - { rid: osx-arm64, os: macos-latest }
+          - { rid: linux-x64, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Publish
+        run: dotnet publish src/Veloce.Uci/Veloce.Uci.csproj --configuration Release --runtime ${{ matrix.rid }} --self-contained true --output publish
+      - name: Name and smoke test
+        id: binary
+        env:
+          RID: ${{ matrix.rid }}
+          EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          asset="veloce-$version-$RID$EXE"
+          cp "publish/Veloce.Uci$EXE" "$asset"
+          printf 'uci\nquit\n' | "./$asset" | tr -d '\r' | tee uci.txt
+          grep -qxF "id name Veloce $version" uci.txt
+          grep -qxF uciok uci.txt
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.rid }}
+          path: ${{ steps.binary.outputs.asset }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Veloce $version" \
+            --generate-notes
