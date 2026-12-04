@@ -15,10 +15,17 @@ $repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
 $EngineThreads = [Math]::Max(1, $EngineThreads)
 
 if ($Concurrency -le 0) {
-    $cores = if ($IsMacOS) { sysctl -n hw.perflevel0.physicalcpu 2>$null }
+    $cores = if ($IsMacOS) {
+        sysctl -n hw.perflevel0.physicalcpu 2>$null
+    } elseif ($IsWindows) {
+        (Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum
+    }
     if (-not $cores) { $cores = [Environment]::ProcessorCount }
     $Concurrency = [Math]::Max(1, [int][Math]::Floor(([int]$cores - 1) / $EngineThreads))
 }
+
+$fastchess = Get-Command fastchess, fast-chess -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $fastchess) { throw 'fastchess was not found on PATH.' }
 
 $sprt = @{
     gain = @{ Elo0 = 0; Elo1 = 10 }
@@ -87,10 +94,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $baseline = & (Join-Path $PSScriptRoot 'publish-engine.ps1') -Kind baseline | Select-Object -Last 1
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-fastchess --compliance $candidate
+& $fastchess --compliance $candidate
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-fastchess --compliance $baseline
+& $fastchess --compliance $baseline
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -122,7 +129,7 @@ if ($Dirty) {
     "Running dirty SPRT. A clean run reuses this result once a commit has the same source tree." | Tee-Object -FilePath $log -Append
 }
 
-fastchess @arguments 2>&1 | Tee-Object -FilePath $log -Append
+& $fastchess @arguments 2>&1 | Tee-Object -FilePath $log -Append
 $fastchessExitCode = $LASTEXITCODE
 
 & (Join-Path $PSScriptRoot 'check-pgn.ps1') -Pgn $pgn | Tee-Object -FilePath $log -Append

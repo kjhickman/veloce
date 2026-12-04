@@ -98,7 +98,7 @@ The SPRT script uses:
 - opening plies: `16`
 - time control: `5+0.05`. `-Tc` overrides it, and `just sprt-tc` / `just sprt-nonreg-tc` default to `10+0.1`.
 - adjudication: `-resign movecount=3 score=1000 twosided=true`, with `-maxmoves 200` as a backstop. No `-draw`.
-- concurrency: performance cores minus 1 on macOS (`hw.perflevel0.physicalcpu`), logical CPUs minus 1 elsewhere, divided by engine threads. `-Concurrency` overrides it.
+- concurrency: performance cores minus 1 on macOS (`hw.perflevel0.physicalcpu`), physical cores minus 1 on Windows, logical CPUs minus 1 elsewhere, divided by engine threads. `-Concurrency` overrides it.
 - gain SPRT (`just sprt`, `just sprt-dirty`): `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten to `[0, 5]` once gains get small.
 - non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`
 
