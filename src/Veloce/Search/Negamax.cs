@@ -1,5 +1,6 @@
 using ChessLite;
 using ChessLite.Movement;
+using ChessLite.Primitives;
 using Veloce.Engine;
 using Veloce.Evaluation;
 using Veloce.Search.Transposition;
@@ -16,6 +17,10 @@ internal sealed class Negamax
 
     private const int ReverseFutilityMaxDepth = 7;
     private const int ReverseFutilityMargin = 80;
+
+    private const int QuietMovePruningMaxDepth = 3;
+    private const int LateMovePruningBaseThreshold = 3;
+    private const int FutilityMargin = 100;
 
     private const int LateMoveReductionMinDepth = 3;
     private const int LateMoveReductionMinSearchedMoves = 2;
@@ -148,17 +153,14 @@ internal sealed class Negamax
         }
 
         var inCheck = game.IsInCheck();
-        if (!isPvNode
-            && !inCheck
+        int? staticEval = inCheck ? null : MaterialEvaluator.Evaluate(game.Position);
+        var canPrune = !isPvNode && alpha > -Score.MateThreshold && beta < Score.MateThreshold;
+        if (canPrune
+            && staticEval is int eval
             && depth <= ReverseFutilityMaxDepth
-            && alpha > -Score.MateThreshold
-            && beta < Score.MateThreshold)
+            && eval - ReverseFutilityMargin * depth >= beta)
         {
-            var staticEval = MaterialEvaluator.Evaluate(game.Position);
-            if (staticEval - ReverseFutilityMargin * depth >= beta)
-            {
-                return staticEval;
-            }
+            return eval;
         }
 
         if (ShouldTryNullMove(game, depth, alpha, beta, allowNullMove, inCheck))
@@ -194,16 +196,29 @@ internal sealed class Negamax
         var bestScore = int.MinValue + 1;
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
+        var pruneQuietMoves = canPrune && staticEval.HasValue && depth <= QuietMovePruningMaxDepth;
 
         for (var i = 0; i < moveCount; i++)
         {
             var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, useKillers: true);
             game.MakeMoveUnchecked(move);
-            var givesCheck = game.IsInCheck();
-            var childDepth = givesCheck ? depth : depth - 1;
             int score;
             try
             {
+                var givesCheck = game.IsInCheck();
+                if (pruneQuietMoves
+                    && searchedMoves > 0
+                    && !move.IsCapture
+                    && move.PromotedPieceType == PromotedPieceType.None
+                    && !givesCheck
+                    && move != tableMove
+                    && (i >= LateMovePruningBaseThreshold + depth * depth
+                        || staticEval.GetValueOrDefault() + FutilityMargin * depth <= alpha))
+                {
+                    continue;
+                }
+
+                var childDepth = givesCheck ? depth : depth - 1;
                 if (searchedMoves == 0)
                 {
                     score = -Search(game, childDepth, -beta, -alpha, ply + 1, true, cancellationToken);
