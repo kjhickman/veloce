@@ -93,7 +93,7 @@ if ($checkExitCode -ne 0) {
     "SPRT failed: check-pgn found games that must not happen in a valid run." | Tee-Object -FilePath $log -Append
 }
 if ($logCheckExitCode -ne 0) {
-    "SPRT failed: check-log found illegal PV moves from candidate." | Tee-Object -FilePath $log -Append
+    "SPRT failed: check-log found illegal PV moves." | Tee-Object -FilePath $log -Append
 }
 if ($fastchessExitCode -ne 0 -or $checkExitCode -ne 0 -or $logCheckExitCode -ne 0) { exit 1 }
 exit 0
