@@ -59,7 +59,6 @@ just promote-baseline
 - If bench is unchanged, `just test` and `just compliance` are enough.
 - If bench changed and the change is meant to gain strength, run `just sprt-dirty`.
 - If bench changed and the change is not meant to gain (simplification, refactor, dependency bump), run `just sprt-dirty-nonreg`.
-- Put `Bench: <nodes>` in each commit message body.
 
 Bench nodes and nps are never pass or fail signals. Only SPRT decides strength. Compare nps only when the bench node count is unchanged, i.e. for pure speed changes.
 
@@ -114,6 +113,10 @@ Keep search changes small and measurable.
 Prefer simple implementations before adding infrastructure.
 
 For search or evaluation changes, add at least one focused test when the behavior can be expressed with a simple position.
+
+## Commit Messages
+
+Conventional Commits subject line only (e.g. `fix: deterministic zobrist keys`). Aim for 50 characters, 72 at most. No body.
 
 ## Verification Checklist
 
