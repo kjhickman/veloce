@@ -22,6 +22,9 @@ bench-check:
 bench-speed runs="5":
     pwsh scripts/bench-speed.ps1 -Runs {{runs}}
 
+bench-speed-threads threads="4" runs="5":
+    pwsh scripts/bench-speed.ps1 -Threads {{threads}} -Runs {{runs}}
+
 profile depth="0":
     pwsh scripts/profile.ps1 -Depth {{depth}}
 
@@ -37,11 +40,14 @@ sprt:
 sprt-rounds rounds:
     pwsh scripts/sprt.ps1 -Rounds {{rounds}}
 
-sprt-threads threads:
+sprt-threads threads="4":
     pwsh scripts/sprt.ps1 -EngineThreads {{threads}}
 
 sprt-nonreg:
     pwsh scripts/sprt.ps1 -Mode nonreg
+
+sprt-nonreg-threads threads="4":
+    pwsh scripts/sprt.ps1 -Mode nonreg -EngineThreads {{threads}}
 
 sprt-dirty:
     pwsh scripts/sprt.ps1 -Dirty
@@ -55,11 +61,14 @@ sprt-dirty-nonreg:
 sprt-dirty-nonreg-rounds rounds:
     pwsh scripts/sprt.ps1 -Dirty -Mode nonreg -Rounds {{rounds}}
 
-sprt-dirty-threads threads:
+sprt-dirty-threads threads="4":
     pwsh scripts/sprt.ps1 -Dirty -EngineThreads {{threads}}
 
-sprt-dirty-rounds-threads rounds threads:
+sprt-dirty-rounds-threads rounds threads="4":
     pwsh scripts/sprt.ps1 -Dirty -Rounds {{rounds}} -EngineThreads {{threads}}
+
+sprt-dirty-nonreg-threads threads="4":
+    pwsh scripts/sprt.ps1 -Dirty -Mode nonreg -EngineThreads {{threads}}
 
 promote-baseline:
     pwsh scripts/promote-baseline.ps1
