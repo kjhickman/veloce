@@ -307,20 +307,15 @@ internal sealed class Negamax
         }
 
         Span<Move> moves = stackalloc Move[218];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = inCheck ? game.WriteLegalMoves(moves) : game.WriteLegalCaptures(moves);
         if (moveCount == 0)
         {
-            return EvaluateTerminal(game, ply);
+            return inCheck ? EvaluateTerminal(game, ply) : alpha;
         }
 
         for (var i = 0; i < moveCount; i++)
         {
             var move = _ordering.PickNextMove(moves, moveCount, i, Move.NullMove, ply, useKillers: false);
-            if (!inCheck && !move.IsCapture)
-            {
-                continue;
-            }
-
             game.MakeMove(move);
             int score;
             try
