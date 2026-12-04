@@ -122,7 +122,7 @@ internal sealed record RosterSelection
 {
     public RosterSelection(string? file = null, string? localOpponentsDirectory = null,
         ImmutableArray<string> engineFilters = default, decimal? minElo = null, decimal? maxElo = null,
-        AnchorMode anchorMode = AnchorMode.Fixed, int simulations = 1000)
+        AnchorMode anchorMode = AnchorMode.Loose, int simulations = 1000)
     {
         if (minElo > maxElo)
             throw new UsageException("Minimum Elo cannot exceed maximum Elo.");
@@ -311,7 +311,7 @@ internal abstract record MatchPlan
     public sealed record Gauntlet : MatchPlan
     {
         public Gauntlet(MatchSchedule schedule, string bookSha256, OpponentRoster roster,
-            AnchorMode anchorMode = AnchorMode.Fixed, int simulations = 1000) : base(schedule, bookSha256)
+            AnchorMode anchorMode = AnchorMode.Loose, int simulations = 1000) : base(schedule, bookSha256)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(simulations, 1);
             roster.ValidateMatch(schedule.EngineThreads, anchorMode);

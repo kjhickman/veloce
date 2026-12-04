@@ -39,10 +39,10 @@ internal static class MatchValidation
             if (!receipt.Artifacts.Any(digest => digest.Name == Path.GetFileName(path)))
                 throw new RunnerException($"Worker receipt is missing artifact '{Path.GetFileName(path)}'.");
 
-        return await ReadFinishAsync(files, ct);
+        return await ReadFinishAsync(files, ct, plan is MatchPlan.Gauntlet ? OpponentRoster.CandidateName : null);
     }
 
-    public static async Task<FinishReason> ReadFinishAsync(EvidenceFiles files, CancellationToken ct)
+    public static async Task<FinishReason> ReadFinishAsync(EvidenceFiles files, CancellationToken ct, string? requiredEngine = null)
     {
         var pgn = await MatchEvidence.ValidatePgnFileAsync(files.Pgn, ct);
         if (pgn.GameCount == 0)
@@ -53,7 +53,7 @@ internal static class MatchValidation
             throw new RunnerException($"Tournament PGN has {pgn.BadGames.Length} invalid game termination(s). Game {first.Game}: {first.Termination}.");
         }
 
-        var log = await MatchEvidence.ValidateLogFileAsync(files.FastchessLog, ct);
+        var log = await MatchEvidence.ValidateLogFileAsync(files.FastchessLog, ct, requiredEngine);
         if (!log.IsValid)
             throw new RunnerException($"Fastchess reported {log.WarningCount} illegal PV warning(s). {log.FirstWarning}");
 

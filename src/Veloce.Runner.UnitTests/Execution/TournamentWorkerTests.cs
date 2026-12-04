@@ -96,7 +96,9 @@ public class TournamentWorkerTests
     [Arguments("completed", "normal", "", 0, true)]
     [Arguments("sprt_h1", "normal", "", 0, false)]
     [Arguments("completed", "Illegal MOVE", "", 0, false)]
-    [Arguments("completed", "normal", "Warning; Illegal PV move Veloce: e4e2", 0, false)]
+    [Arguments("completed", "normal", "Warning; Illegal PV move - move e4e2 from Veloce", 0, false)]
+    [Arguments("completed", "normal", "Warning; Illegal PV move - move g8f7 from First, Rated", 0, true)]
+    [Arguments("completed", "normal", "Warning; Illegal PV move without engine attribution", 0, false)]
     [Arguments("completed", "normal", "", 1, false)]
     public async Task GauntletPreservesEngineOptionsAndOnlyRatesAValidCompletedMatch(string reason, string termination, string rawLog,
         int fastchessCode, bool rated)
@@ -143,10 +145,52 @@ public class TournamentWorkerTests
         if (rated)
         {
             await Assert.That(calls[4].FileName).IsEqualTo(host.OrdoPath);
-            await Assert.That(calls[4].ArgumentList.SequenceEqual(["-q", "-p", files.Pgn, "-y", files.Anchors, "-W", "-D", "-s", "1000", "-F", "95", "-n", "8", "-o", files.RatingsText, "-c", files.RatingsCsv])).IsTrue();
+            await Assert.That(calls[4].ArgumentList.SequenceEqual(["-q", "-G", "-M", "-p", files.Pgn, "-y", files.Anchors, "-W", "-D", "-s", "1000", "-F", "95", "-n", "8", "-o", files.RatingsText, "-c", files.RatingsCsv])).IsTrue();
             await Assert.That(File.ReadLines(files.Anchors).SequenceEqual(["\"First, Rated\",1800,20", "\"Second Rated\",2100,30"])).IsTrue();
             await ReceiptFile.VerifyArtifactsAsync(evidence, default);
         }
+    }
+
+    [Test]
+    public async Task CompactsVerboseMoveEventsBeforeHashingReceipt()
+    {
+        using var sandbox = new RunnerFixture();
+        var (files, host, engines, digest) = await SetupAsync(sandbox);
+        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), digest, SprtBounds.Create(SprtMode.Gain));
+        var worker = new TournamentWorker(new FakeProcesses
+        {
+            Stream = (start, _, _) =>
+            {
+                if (start.ArgumentList[0] != "--compliance")
+                {
+                    RunnerFixture.WriteMatch(files, "sprt_h1");
+                    File.WriteAllLines(files.Events, [
+                        "{\"event\":\"tournament_started\",\"schema\":1}",
+                        "{\"event\":\"game_started\",\"game\":1}",
+                        "{\"event\":\"thinking\",\"game\":1}",
+                        "{\"event\":\"move\",\"game\":1,\"ply\":17}",
+                        "{\"event\":\"game_finished\",\"game\":1,\"result\":\"1-0\"}",
+                        "{\"event\":\"game_aborted\",\"game\":2,\"reason\":\"sprt\"}",
+                        "{\"event\":\"tournament_finished\",\"reason\":\"sprt_h1\"}"
+                    ]);
+                }
+
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        });
+
+        var evidence = await worker.ExecuteAsync(new PreparedJob(RunId.New(), plan, engines), host, files, _ => { }, default);
+
+        var lines = await File.ReadAllLinesAsync(files.Events);
+        await Assert.That(lines.SequenceEqual([
+            "{\"event\":\"tournament_started\",\"schema\":1}",
+            "{\"event\":\"game_finished\",\"game\":1,\"result\":\"1-0\"}",
+            "{\"event\":\"game_aborted\",\"game\":2,\"reason\":\"sprt\"}",
+            "{\"event\":\"tournament_finished\",\"reason\":\"sprt_h1\"}"
+        ])).IsTrue();
+        await Assert.That(File.Exists(files.Events + ".compact")).IsFalse();
+        await ReceiptFile.VerifyArtifactsAsync(evidence, default);
+        await Assert.That(await MatchEvidence.ParseFinishReasonFileAsync(files.Events, default)).IsEqualTo(FinishReason.SprtH1);
     }
 
     [Test]

@@ -39,7 +39,7 @@ internal static class Ordo
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };
 
-        return ["-q", "-p", files.Pgn, anchorFlag, files.Anchors, "-W", "-D", "-s",
+        return ["-q", "-G", "-M", "-p", files.Pgn, anchorFlag, files.Anchors, "-W", "-D", "-s",
             simulations.ToString(CultureInfo.InvariantCulture), "-F", "95", "-n",
             cpus.ToString(CultureInfo.InvariantCulture), "-o", files.RatingsText, "-c", files.RatingsCsv];
     }
