@@ -13,4 +13,7 @@ if ($candidate -eq $baseline) {
     Write-Host "bench unchanged ($candidate): no functional change, SPRT not needed"
 } else {
     Write-Host "bench changed ($baseline -> $candidate): functional change, run SPRT"
+    Write-Host '  meant to gain: just sprt-dirty'
+    Write-Host '  not meant to gain: just sprt-dirty-nonreg'
+    Write-Host '  touches shared thread state: also the -threads variant of the same recipe'
 }
