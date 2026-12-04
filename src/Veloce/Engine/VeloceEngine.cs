@@ -63,27 +63,19 @@ public class VeloceEngine
         return _game.WriteLegalMoves(moves);
     }
 
-    public BenchResult Bench(int depth = DefaultBenchDepth)
+    public static BenchResult Bench(int depth = DefaultBenchDepth)
     {
-        var threadCount = _search.ThreadCount;
-        _search.SetThreadCount(1);
+        var engine = new VeloceEngine();
         long nodes = 0;
         var elapsed = TimeSpan.Zero;
 
-        try
+        foreach (var fen in BenchPositions.Fens)
         {
-            foreach (var fen in BenchPositions.Fens)
-            {
-                NewGame();
-                SetPosition(Fen.Parse(fen));
-                var result = FindBestMove(SearchSettings.DepthLimited(depth));
-                nodes += result.Nodes;
-                elapsed += result.Elapsed;
-            }
-        }
-        finally
-        {
-            _search.SetThreadCount(threadCount);
+            engine.NewGame();
+            engine.SetPosition(Fen.Parse(fen));
+            var result = engine.FindBestMove(SearchSettings.DepthLimited(depth));
+            nodes += result.Nodes;
+            elapsed += result.Elapsed;
         }
 
         return new BenchResult(nodes, elapsed);

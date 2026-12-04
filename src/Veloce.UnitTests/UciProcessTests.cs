@@ -376,6 +376,23 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_BenchCommand_KeepsCurrentPosition()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "position fen q3k3/8/8/8/8/8/8/R3K3 w - - 0 1");
+        await SendLine(process, "bench 1");
+        await ReadUntil(process, line => line.StartsWith("Bench: ", StringComparison.Ordinal));
+        await SendLine(process, "go depth 1");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(bestMove).IsEqualTo("bestmove a1a8");
+    }
+
+    [Test]
     public async Task UciProcess_BenchArgument_PrintsBenchLineAndExits()
     {
         using var process = StartUciProcess("bench", "3");

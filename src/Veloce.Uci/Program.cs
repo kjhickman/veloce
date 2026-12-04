@@ -23,7 +23,7 @@ public static class Program
 
         if (args.Length > 0 && args[0].Equals("bench", StringComparison.OrdinalIgnoreCase))
         {
-            BenchCommand.Handle(engine, output, args);
+            BenchCommand.Handle(output, args);
             output.Flush();
             return;
         }
@@ -93,7 +93,7 @@ public static class Program
 
                     case "bench":
                         await session.StopAsync();
-                        BenchCommand.Handle(engine, output, parts);
+                        BenchCommand.Handle(output, parts);
                         break;
 
                     case "stop":
