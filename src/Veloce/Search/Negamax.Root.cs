@@ -1,5 +1,6 @@
 using ChessLite;
 using ChessLite.Movement;
+using Veloce.Engine;
 
 namespace Veloce.Search;
 
@@ -18,7 +19,7 @@ internal sealed partial class Negamax
     {
         const int fullAlpha = int.MinValue + 1;
         const int fullBeta = int.MaxValue;
-        var useAspiration = depth > 1 && Math.Abs(previousBestScore) < MateThreshold;
+        var useAspiration = depth > 1 && Math.Abs(previousBestScore) < Score.MateThreshold;
         var window = InitialAspirationWindow;
         var alpha = useAspiration ? Math.Max(fullAlpha, previousBestScore - window) : fullAlpha;
         var beta = useAspiration ? Math.Min(fullBeta, previousBestScore + window) : fullBeta;
@@ -82,7 +83,7 @@ internal sealed partial class Negamax
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var move = PickNextRootMove(moves, moveCount, i, rootTableMove, diversifiedRootMove);
+            var move = _ordering.PickNextRootMove(moves, moveCount, i, rootTableMove, diversifiedRootMove);
             game.MakeMove(move);
             int score;
             try

@@ -5,9 +5,21 @@ using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
 
-internal sealed partial class Negamax
+internal sealed class MoveOrderer
 {
-    private Move PickNextRootMove(Span<Move> moves, int moveCount, int startIndex, Move tableMove, Move diversifiedRootMove)
+    private const int TranspositionMoveScore = 1_000_000;
+    private const int CaptureOrderingBaseScore = 100_000;
+    private const int CaptureOrderingVictimMultiplier = 16;
+    private const int PrimaryKillerMoveScore = 90_000;
+    private const int SecondaryKillerMoveScore = 80_000;
+    private const int MaxHistoryMoveScore = 70_000;
+    private const int KingOrderingValue = 20_000;
+
+    private readonly CompactMove[] _primaryKillers = new CompactMove[Negamax.MaxSearchPly];
+    private readonly CompactMove[] _secondaryKillers = new CompactMove[Negamax.MaxSearchPly];
+    private readonly int[,,] _history = new int[2, 64, 64];
+
+    public Move PickNextRootMove(Span<Move> moves, int moveCount, int startIndex, Move tableMove, Move diversifiedRootMove)
     {
         if (startIndex == 0 && diversifiedRootMove != Move.NullMove)
         {
@@ -24,7 +36,7 @@ internal sealed partial class Negamax
         return PickNextMove(moves, moveCount, startIndex, tableMove, 0, useKillers: false);
     }
 
-    private Move PickNextMove(Span<Move> moves, int moveCount, int startIndex, Move tableMove, int ply, bool useKillers)
+    public Move PickNextMove(Span<Move> moves, int moveCount, int startIndex, Move tableMove, int ply, bool useKillers)
     {
         var bestIndex = startIndex;
         var bestScore = ScoreMove(moves[startIndex], tableMove, ply, useKillers);
@@ -57,7 +69,7 @@ internal sealed partial class Negamax
             return CaptureOrderingBaseScore + (victimValue * CaptureOrderingVictimMultiplier) - attackerValue;
         }
 
-        if (!useKillers || ply >= MaxSearchPly)
+        if (!useKillers || ply >= Negamax.MaxSearchPly)
         {
             return 0;
         }
@@ -76,23 +88,9 @@ internal sealed partial class Negamax
         return _history[GetSideIndex(move.PieceType), (int)move.From, (int)move.To];
     }
 
-    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, int alpha, int beta)
+    public bool IsKillerMove(int ply, Move move)
     {
-        return depth >= LateMoveReductionMinDepth
-            && searchedMoves >= LateMoveReductionMinSearchedMoves
-            && !inCheck
-            && !move.IsCapture
-            && move != tableMove
-            && !IsKillerMove(ply, move)
-            && alpha > -MateThreshold
-            && beta < MateThreshold
-            ? LateMoveReduction
-            : 0;
-    }
-
-    private bool IsKillerMove(int ply, Move move)
-    {
-        if (ply >= MaxSearchPly)
+        if (ply >= Negamax.MaxSearchPly)
         {
             return false;
         }
@@ -101,9 +99,22 @@ internal sealed partial class Negamax
         return compactMove == _primaryKillers[ply] || compactMove == _secondaryKillers[ply];
     }
 
+    public void RecordQuietCutoff(int ply, Move move, int depth)
+    {
+        StoreKiller(ply, move);
+        StoreHistory(move, depth);
+    }
+
+    public void Clear()
+    {
+        Array.Clear(_primaryKillers);
+        Array.Clear(_secondaryKillers);
+        Array.Clear(_history);
+    }
+
     private void StoreKiller(int ply, Move move)
     {
-        if (ply >= MaxSearchPly)
+        if (ply >= Negamax.MaxSearchPly)
         {
             return;
         }
@@ -125,13 +136,6 @@ internal sealed partial class Negamax
         var to = (int)move.To;
         var bonus = depth * depth;
         _history[side, from, to] = Math.Min(MaxHistoryMoveScore, _history[side, from, to] + bonus);
-    }
-
-    private void ResetSearchHeuristics()
-    {
-        Array.Clear(_primaryKillers);
-        Array.Clear(_secondaryKillers);
-        Array.Clear(_history);
     }
 
     private static int GetSideIndex(PieceType pieceType)

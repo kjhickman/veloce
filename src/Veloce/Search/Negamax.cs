@@ -12,9 +12,7 @@ internal sealed partial class Negamax
     private readonly TranspositionTable _transpositions;
     private readonly int _rootMoveOffset;
     private readonly int _depthOffset;
-    private readonly CompactMove[] _primaryKillers = new CompactMove[MaxSearchPly];
-    private readonly CompactMove[] _secondaryKillers = new CompactMove[MaxSearchPly];
-    private readonly int[,,] _history = new int[2, 64, 64];
+    private readonly MoveOrderer _ordering = new();
     private long _nodes;
     private long _nodeLimit = long.MaxValue;
     private int _selectiveDepth;
@@ -36,7 +34,7 @@ internal sealed partial class Negamax
         _nodes = 0;
         _nodeLimit = limits.Nodes ?? long.MaxValue;
         _selectiveDepth = 0;
-        ResetSearchHeuristics();
+        _ordering.Clear();
 
         using var timeLimit = limits.MoveTime.HasValue ? new CancellationTokenSource(limits.MoveTime.Value) : null;
         using var linkedCancellation = timeLimit is null
@@ -166,15 +164,15 @@ internal sealed partial class Negamax
 
     private static int ScoreToTable(int score, int ply)
     {
-        if (score > MateThreshold) return score + ply;
-        if (score < -MateThreshold) return score - ply;
+        if (score > Score.MateThreshold) return score + ply;
+        if (score < -Score.MateThreshold) return score - ply;
         return score;
     }
 
     private static int ScoreFromTable(int score, int ply)
     {
-        if (score > MateThreshold) return score - ply;
-        if (score < -MateThreshold) return score + ply;
+        if (score > Score.MateThreshold) return score - ply;
+        if (score < -Score.MateThreshold) return score + ply;
         return score;
     }
 

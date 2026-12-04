@@ -1,5 +1,6 @@
 using ChessLite;
 using ChessLite.Movement;
+using Veloce.Engine;
 using Veloce.Evaluation;
 using Veloce.Search.Transposition;
 
@@ -84,7 +85,7 @@ internal sealed partial class Negamax
 
         for (var i = 0; i < moveCount; i++)
         {
-            var move = PickNextMove(moves, moveCount, i, tableMove, ply, useKillers: true);
+            var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, useKillers: true);
             game.MakeMove(move);
             int score;
             try
@@ -130,8 +131,7 @@ internal sealed partial class Negamax
             {
                 if (!move.IsCapture)
                 {
-                    StoreKiller(ply, move);
-                    StoreHistory(move, depth);
+                    _ordering.RecordQuietCutoff(ply, move, depth);
                 }
 
                 break;
@@ -153,9 +153,23 @@ internal sealed partial class Negamax
         return allowNullMove
             && depth >= NullMoveMinDepth
             && !inCheck
-            && alpha > -MateThreshold
-            && beta < MateThreshold
+            && alpha > -Score.MateThreshold
+            && beta < Score.MateThreshold
             && HasNonPawnMaterial(game);
+    }
+
+    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, int alpha, int beta)
+    {
+        return depth >= LateMoveReductionMinDepth
+            && searchedMoves >= LateMoveReductionMinSearchedMoves
+            && !inCheck
+            && !move.IsCapture
+            && move != tableMove
+            && !_ordering.IsKillerMove(ply, move)
+            && alpha > -Score.MateThreshold
+            && beta < Score.MateThreshold
+            ? LateMoveReduction
+            : 0;
     }
 
     private static bool HasNonPawnMaterial(Game game)
@@ -208,7 +222,7 @@ internal sealed partial class Negamax
 
         for (var i = 0; i < moveCount; i++)
         {
-            var move = PickNextMove(moves, moveCount, i, Move.NullMove, ply, useKillers: false);
+            var move = _ordering.PickNextMove(moves, moveCount, i, Move.NullMove, ply, useKillers: false);
             if (!inCheck && !move.IsCapture)
             {
                 continue;
@@ -241,7 +255,7 @@ internal sealed partial class Negamax
 
     private static int EvaluateTerminal(Game game, int ply)
     {
-        return game.IsInCheck() ? -MateScore + ply : 0;
+        return game.IsInCheck() ? -Score.Mate + ply : 0;
     }
 
     private void RecordNode()
