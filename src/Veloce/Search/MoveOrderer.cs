@@ -1,6 +1,5 @@
 using ChessLite.Movement;
 using ChessLite.Primitives;
-using Veloce.Evaluation;
 using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
@@ -13,6 +12,11 @@ internal sealed class MoveOrderer
     private const int PrimaryKillerMoveScore = 90_000;
     private const int SecondaryKillerMoveScore = 80_000;
     private const int MaxHistoryMoveScore = 70_000;
+    private const int PawnOrderingValue = 100;
+    private const int KnightOrderingValue = 320;
+    private const int BishopOrderingValue = 330;
+    private const int RookOrderingValue = 500;
+    private const int QueenOrderingValue = 900;
     private const int KingOrderingValue = 20_000;
 
     private readonly CompactMove[] _primaryKillers = new CompactMove[Negamax.MaxSearchPly];
@@ -144,11 +148,11 @@ internal sealed class MoveOrderer
     {
         return pieceType switch
         {
-            PieceType.WhitePawn or PieceType.BlackPawn => MaterialEvaluator.PawnValue,
-            PieceType.WhiteKnight or PieceType.BlackKnight => MaterialEvaluator.KnightValue,
-            PieceType.WhiteBishop or PieceType.BlackBishop => MaterialEvaluator.BishopValue,
-            PieceType.WhiteRook or PieceType.BlackRook => MaterialEvaluator.RookValue,
-            PieceType.WhiteQueen or PieceType.BlackQueen => MaterialEvaluator.QueenValue,
+            PieceType.WhitePawn or PieceType.BlackPawn => PawnOrderingValue,
+            PieceType.WhiteKnight or PieceType.BlackKnight => KnightOrderingValue,
+            PieceType.WhiteBishop or PieceType.BlackBishop => BishopOrderingValue,
+            PieceType.WhiteRook or PieceType.BlackRook => RookOrderingValue,
+            PieceType.WhiteQueen or PieceType.BlackQueen => QueenOrderingValue,
             PieceType.WhiteKing or PieceType.BlackKing => KingOrderingValue,
             _ => 0,
         };
