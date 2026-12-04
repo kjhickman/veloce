@@ -105,13 +105,6 @@ internal sealed class MoveOrderer
         StoreHistory(move, depth);
     }
 
-    public void Clear()
-    {
-        Array.Clear(_primaryKillers);
-        Array.Clear(_secondaryKillers);
-        Array.Clear(_history);
-    }
-
     private void StoreKiller(int ply, Move move)
     {
         if (ply >= Negamax.MaxSearchPly)

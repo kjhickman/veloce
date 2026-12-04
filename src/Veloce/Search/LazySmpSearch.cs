@@ -43,7 +43,7 @@ internal sealed class LazySmpSearch
         var threadCount = ThreadCount;
         if (threadCount == 1)
         {
-            return new Negamax(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, cancellationToken);
+            return new IterativeDeepening(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, cancellationToken);
         }
 
         using var helperCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -54,11 +54,11 @@ internal sealed class LazySmpSearch
             var rootMoveOffset = i + 1;
             var depthOffset = i + 1;
             helpers[i] = Task.Run(
-                () => new Negamax(_transpositions, rootMoveOffset, depthOffset).FindBestMove(helperGame, limits, null, helperCancellation.Token),
+                () => new IterativeDeepening(_transpositions, rootMoveOffset, depthOffset).FindBestMove(helperGame, limits, null, helperCancellation.Token),
                 CancellationToken.None);
         }
 
-        var mainResult = new Negamax(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, helperCancellation.Token);
+        var mainResult = new IterativeDeepening(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, helperCancellation.Token);
         helperCancellation.Cancel();
 
         var bestResult = mainResult;

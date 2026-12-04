@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using ChessLite;
 using ChessLite.Movement;
 using Veloce.Engine;
@@ -7,162 +6,384 @@ using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
 
-internal sealed partial class Negamax
+internal sealed class Negamax
 {
+    internal const int MaxSearchPly = 128;
+    private const int MaxQuiescencePly = 8;
+
+    private const int NullMoveMinDepth = 3;
+    private const int NullMoveReduction = 2;
+
+    private const int LateMoveReductionMinDepth = 3;
+    private const int LateMoveReductionMinSearchedMoves = 4;
+    private const int LateMoveReduction = 1;
+
+    private const ulong HalfmoveHashMultiplier = 0x9E37_79B9_7F4A_7C15UL;
+
     private readonly TranspositionTable _transpositions;
-    private readonly int _rootMoveOffset;
-    private readonly int _depthOffset;
     private readonly MoveOrderer _ordering = new();
+    private readonly long _nodeLimit;
     private long _nodes;
-    private long _nodeLimit = long.MaxValue;
     private int _selectiveDepth;
 
-    internal Negamax(TranspositionTable transpositions, int rootMoveOffset = 0, int depthOffset = 0)
+    public Negamax(TranspositionTable transpositions, long nodeLimit)
     {
         _transpositions = transpositions;
-        _rootMoveOffset = rootMoveOffset;
-        _depthOffset = depthOffset;
+        _nodeLimit = nodeLimit;
     }
 
-    public SearchResult FindBestMove(
-        Game game,
-        SearchLimits limits,
-        Action<SearchResult>? onDepthCompleted = null,
-        CancellationToken cancellationToken = default)
-    {
-        var now = Stopwatch.GetTimestamp();
-        _nodes = 0;
-        _nodeLimit = limits.Nodes ?? long.MaxValue;
-        _selectiveDepth = 0;
-        _ordering.Clear();
+    public long Nodes => _nodes;
 
-        using var timeLimit = limits.MoveTime.HasValue ? new CancellationTokenSource(limits.MoveTime.Value) : null;
-        using var linkedCancellation = timeLimit is null
-            ? null
-            : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
-        var effectiveCancellation = linkedCancellation?.Token ?? cancellationToken;
+    public int SelectiveDepth => _selectiveDepth;
+
+    public (Move BestMove, int BestScore) SearchRoot(
+        Game game,
+        Span<Move> moves,
+        int moveCount,
+        int depth,
+        Move previousBestMove,
+        Move rootTableMove,
+        Move diversifiedRootMove,
+        int alpha,
+        int beta,
+        CancellationToken cancellationToken)
+    {
+        var depthBestMove = previousBestMove;
+        var depthBestScore = int.MinValue + 1;
+        var searchedMoves = 0;
+
+        for (var i = 0; i < moveCount; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var move = _ordering.PickNextRootMove(moves, moveCount, i, rootTableMove, diversifiedRootMove);
+            game.MakeMove(move);
+            int score;
+            try
+            {
+                if (searchedMoves == 0)
+                {
+                    score = -Search(game, depth - 1, -beta, -alpha, 1, true, cancellationToken);
+                }
+                else
+                {
+                    score = -Search(game, depth - 1, -alpha - 1, -alpha, 1, true, cancellationToken);
+                    if (score > alpha && score < beta)
+                    {
+                        score = -Search(game, depth - 1, -beta, -alpha, 1, true, cancellationToken);
+                    }
+                }
+            }
+            finally
+            {
+                game.UndoMove();
+            }
+
+            searchedMoves++;
+
+            if (score > depthBestScore)
+            {
+                depthBestScore = score;
+                depthBestMove = move;
+            }
+
+            if (score > alpha)
+            {
+                alpha = score;
+            }
+
+            if (alpha >= beta)
+            {
+                break;
+            }
+        }
+
+        return (depthBestMove, depthBestScore);
+    }
+
+    private int Search(Game game, int depth, int alpha, int beta, int ply, bool allowNullMove, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RecordNode();
+        RecordSelectiveDepth(ply);
 
         if (IsDraw(game))
         {
-            return new SearchResult(0, 0, new Score(0), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
+            return 0;
+        }
+
+        if (depth == 0)
+        {
+            return Quiescence(game, alpha, beta, ply, 0, cancellationToken);
+        }
+
+        var originalAlpha = alpha;
+        var key = GetTranspositionKey(game);
+        if (_transpositions.TryGet(key, out var entry))
+        {
+            if (entry.Depth >= depth)
+            {
+                var score = ScoreFromTable(entry.Score, ply);
+                if (entry.Bound == TranspositionBound.Exact)
+                {
+                    return score;
+                }
+
+                if (entry.Bound == TranspositionBound.Lower && score >= beta)
+                {
+                    return score;
+                }
+
+                if (entry.Bound == TranspositionBound.Upper && score <= alpha)
+                {
+                    return score;
+                }
+            }
+        }
+
+        var inCheck = game.IsInCheck();
+        if (ShouldTryNullMove(game, depth, alpha, beta, allowNullMove, inCheck))
+        {
+            game.MakeNullMove();
+            int score;
+            try
+            {
+                score = -Search(game, depth - 1 - NullMoveReduction, -beta, -beta + 1, ply + 1, false, cancellationToken);
+            }
+            finally
+            {
+                game.UndoMove();
+            }
+
+            if (score >= beta)
+            {
+                return beta;
+            }
         }
 
         Span<Move> moves = stackalloc Move[218];
         var moveCount = game.WriteLegalMoves(moves);
         if (moveCount == 0)
         {
-            return new SearchResult(0, 0, new Score(EvaluateTerminal(game, 0)), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
+            return EvaluateTerminal(game, ply);
         }
 
-        var bestMove = moves[0];
-        var bestScore = MaterialEvaluator.Evaluate(game.Position);
-        var completedDepth = 0;
-        Move[] principalVariation = [bestMove];
-        var rootKey = GetTranspositionKey(game);
-        var diversifiedRootMove = _rootMoveOffset == 0 ? Move.NullMove : moves[_rootMoveOffset % moveCount];
+        var tableMove = _transpositions.TryGet(key, out entry)
+            ? entry.Move.FindMatchingMove(moves, moveCount)
+            : Move.NullMove;
 
-        var maxDepth = Math.Max(1, limits.Depth ?? int.MaxValue);
-        var startDepth = Math.Min(maxDepth, 1 + _depthOffset);
-        for (var depth = startDepth; depth <= maxDepth; depth++)
+        var bestScore = int.MinValue + 1;
+        var bestMove = Move.NullMove;
+        var searchedMoves = 0;
+
+        for (var i = 0; i < moveCount; i++)
         {
+            var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, useKillers: true);
+            game.MakeMove(move);
+            int score;
             try
             {
-                effectiveCancellation.ThrowIfCancellationRequested();
-
-                var rootTableMove = _transpositions.TryGet(rootKey, out var rootEntry)
-                    ? rootEntry.Move.FindMatchingMove(moves, moveCount)
-                    : Move.NullMove;
-                var (depthBestMove, depthBestScore) = SearchRootWithAspiration(
-                    game,
-                    moves,
-                    moveCount,
-                    depth,
-                    bestMove,
-                    bestScore,
-                    rootTableMove,
-                    diversifiedRootMove,
-                    effectiveCancellation);
-
-                bestMove = depthBestMove;
-                bestScore = depthBestScore;
-                completedDepth = depth;
-                _transpositions.Store(rootKey, ScoreToTable(bestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
-                principalVariation = BuildPrincipalVariation(game, bestMove);
-                onDepthCompleted?.Invoke(new SearchResult(completedDepth, _selectiveDepth, new Score(bestScore), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
-            }
-            catch (OperationCanceledException) when (effectiveCancellation.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (NodeLimitReachedException)
-            {
-                break;
-            }
-        }
-
-        return new SearchResult(completedDepth, _selectiveDepth, new Score(bestScore), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
-    }
-
-    private Move[] BuildPrincipalVariation(Game game, Move bestMove)
-    {
-        if (bestMove == Move.NullMove)
-        {
-            return [];
-        }
-
-        var principalVariation = new List<Move>(MaxSearchPly);
-        var seenKeys = new HashSet<ulong>();
-
-        game.MakeMove(bestMove);
-        principalVariation.Add(bestMove);
-
-        try
-        {
-            Span<Move> moves = stackalloc Move[218];
-            while (!IsDraw(game)
-                && principalVariation.Count < MaxSearchPly
-                && seenKeys.Add(GetTranspositionKey(game)))
-            {
-                var moveCount = game.WriteLegalMoves(moves);
-                var key = GetTranspositionKey(game);
-                if (moveCount == 0 || !_transpositions.TryGet(key, out var entry))
+                if (searchedMoves == 0)
                 {
-                    break;
+                    score = -Search(game, depth - 1, -beta, -alpha, ply + 1, true, cancellationToken);
                 }
-
-                var move = entry.Move.FindMatchingMove(moves, moveCount);
-                if (move == Move.NullMove)
+                else
                 {
-                    break;
-                }
+                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, alpha, beta);
+                    score = -Search(game, depth - 1 - reduction, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
+                    if (reduction > 0 && score > alpha)
+                    {
+                        score = -Search(game, depth - 1, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
+                    }
 
-                game.MakeMove(move);
-                principalVariation.Add(move);
+                    if (score > alpha && score < beta)
+                    {
+                        score = -Search(game, depth - 1, -beta, -alpha, ply + 1, true, cancellationToken);
+                    }
+                }
             }
-        }
-        finally
-        {
-            for (var i = 0; i < principalVariation.Count; i++)
+            finally
             {
                 game.UndoMove();
             }
+
+            searchedMoves++;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestMove = move;
+            }
+
+            if (score > alpha)
+            {
+                alpha = score;
+            }
+
+            if (alpha >= beta)
+            {
+                if (!move.IsCapture)
+                {
+                    _ordering.RecordQuietCutoff(ply, move, depth);
+                }
+
+                break;
+            }
         }
 
-        return [.. principalVariation];
+        var bound = bestScore <= originalAlpha
+            ? TranspositionBound.Upper
+            : bestScore >= beta
+                ? TranspositionBound.Lower
+                : TranspositionBound.Exact;
+        _transpositions.Store(key, ScoreToTable(bestScore, ply), new CompactMove(bestMove), depth, bound);
+
+        return bestScore;
     }
 
-    private static bool IsDraw(Game game)
+    private static bool ShouldTryNullMove(Game game, int depth, int alpha, int beta, bool allowNullMove, bool inCheck)
+    {
+        return allowNullMove
+            && depth >= NullMoveMinDepth
+            && !inCheck
+            && alpha > -Score.MateThreshold
+            && beta < Score.MateThreshold
+            && HasNonPawnMaterial(game);
+    }
+
+    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, int alpha, int beta)
+    {
+        return depth >= LateMoveReductionMinDepth
+            && searchedMoves >= LateMoveReductionMinSearchedMoves
+            && !inCheck
+            && !move.IsCapture
+            && move != tableMove
+            && !_ordering.IsKillerMove(ply, move)
+            && alpha > -Score.MateThreshold
+            && beta < Score.MateThreshold
+            ? LateMoveReduction
+            : 0;
+    }
+
+    private static bool HasNonPawnMaterial(Game game)
+    {
+        var position = game.Position;
+        var pieces = position.WhiteToMove
+            ? position.WhiteKnights | position.WhiteBishops | position.WhiteRooks | position.WhiteQueens
+            : position.BlackKnights | position.BlackBishops | position.BlackRooks | position.BlackQueens;
+
+        return pieces.IsNotEmpty();
+    }
+
+    private int Quiescence(Game game, int alpha, int beta, int ply, int qPly, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RecordNode();
+        RecordSelectiveDepth(ply);
+
+        if (IsDraw(game))
+        {
+            return 0;
+        }
+
+        if (qPly >= MaxQuiescencePly)
+        {
+            return MaterialEvaluator.Evaluate(game.Position);
+        }
+
+        var inCheck = game.IsInCheck();
+        if (!inCheck)
+        {
+            var standPat = MaterialEvaluator.Evaluate(game.Position);
+            if (standPat >= beta)
+            {
+                return beta;
+            }
+
+            if (standPat > alpha)
+            {
+                alpha = standPat;
+            }
+        }
+
+        Span<Move> moves = stackalloc Move[218];
+        var moveCount = game.WriteLegalMoves(moves);
+        if (moveCount == 0)
+        {
+            return EvaluateTerminal(game, ply);
+        }
+
+        for (var i = 0; i < moveCount; i++)
+        {
+            var move = _ordering.PickNextMove(moves, moveCount, i, Move.NullMove, ply, useKillers: false);
+            if (!inCheck && !move.IsCapture)
+            {
+                continue;
+            }
+
+            game.MakeMove(move);
+            int score;
+            try
+            {
+                score = -Quiescence(game, -beta, -alpha, ply + 1, qPly + 1, cancellationToken);
+            }
+            finally
+            {
+                game.UndoMove();
+            }
+
+            if (score > alpha)
+            {
+                alpha = score;
+            }
+
+            if (alpha >= beta)
+            {
+                break;
+            }
+        }
+
+        return alpha;
+    }
+
+    public static int EvaluateTerminal(Game game, int ply)
+    {
+        return game.IsInCheck() ? -Score.Mate + ply : 0;
+    }
+
+    private void RecordNode()
+    {
+        _nodes++;
+        if (_nodes >= _nodeLimit)
+        {
+            throw new NodeLimitReachedException();
+        }
+    }
+
+    private void RecordSelectiveDepth(int ply)
+    {
+        if (ply > _selectiveDepth)
+        {
+            _selectiveDepth = ply;
+        }
+    }
+
+    internal sealed class NodeLimitReachedException : Exception
+    {
+    }
+
+    public static bool IsDraw(Game game)
     {
         return game.GetCurrentDrawClaims() != DrawClaim.None || game.GetOutcome() is { IsDraw: true };
     }
 
-    private static ulong GetTranspositionKey(Game game)
+    public static ulong GetTranspositionKey(Game game)
     {
         var key = game.Position.ZobristHash ^ ((ulong)game.Position.HalfmoveClock * HalfmoveHashMultiplier);
         return key == 0 ? 1 : key;
     }
 
-    private static int ScoreToTable(int score, int ply)
+    public static int ScoreToTable(int score, int ply)
     {
         if (score > Score.MateThreshold) return score + ply;
         if (score < -Score.MateThreshold) return score - ply;
@@ -175,5 +396,4 @@ internal sealed partial class Negamax
         if (score < -Score.MateThreshold) return score + ply;
         return score;
     }
-
 }
