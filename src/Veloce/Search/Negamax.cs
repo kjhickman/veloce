@@ -7,7 +7,7 @@ using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
 
-public sealed partial class Negamax
+internal sealed partial class Negamax
 {
     private readonly TranspositionTable _transpositions;
     private readonly int _rootMoveOffset;

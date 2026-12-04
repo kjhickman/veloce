@@ -42,11 +42,6 @@ public class VeloceEngine
 
     public bool WhiteToMove => _game.Position.WhiteToMove;
 
-    public void MakeMove(Move move)
-    {
-        _game.MakeMove(move);
-    }
-
     public void MakeUciMove(string uciMove)
     {
         _game.MakeUciMove(uciMove);
