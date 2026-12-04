@@ -6,7 +6,7 @@ namespace Veloce.Uci.Commands;
 
 internal static class PositionCommand
 {
-    public static void Handle(VeloceEngine engine, string[] commandParts)
+    public static void Handle(VeloceEngine engine, UciWriter output, string[] commandParts)
     {
         if (commandParts.Length < 2)
         {
@@ -47,12 +47,14 @@ internal static class PositionCommand
         index++;
         while (index < commandParts.Length)
         {
+            var move = commandParts[index++];
             try
             {
-                engine.MakeUciMove(commandParts[index++]);
+                engine.MakeUciMove(move);
             }
             catch (ArgumentException)
             {
+                output.WriteLine(UciFormatting.FormatInfoString($"illegal move: {move}"));
                 break;
             }
         }

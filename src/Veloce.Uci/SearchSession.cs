@@ -1,8 +1,9 @@
+using ChessLite.Movement;
 using Veloce.Engine;
 
 namespace Veloce.Uci;
 
-internal sealed class SearchSession(UciWriter output)
+internal sealed class SearchSession(UciWriter output, VeloceEngine engine)
 {
     private readonly Lock _stateLock = new();
     private readonly UciWriter _output = output;
@@ -57,11 +58,7 @@ internal sealed class SearchSession(UciWriter output)
     {
         try
         {
-            var result = search(searchCancellation.Token, info =>
-            {
-                _output.WriteLine(UciFormatting.FormatSearchInfo(info));
-                _output.Flush();
-            });
+            var resultLines = RunSearch(search, searchCancellation.Token);
 
             bool suppressBestMove;
             lock (_stateLock)
@@ -72,8 +69,11 @@ internal sealed class SearchSession(UciWriter output)
 
             if (!suppressBestMove)
             {
-                _output.WriteLine(UciFormatting.FormatSearchResult(result));
-                _output.WriteLine(UciFormatting.FormatBestMove(result));
+                foreach (var line in resultLines)
+                {
+                    _output.WriteLine(line);
+                }
+
                 _output.Flush();
             }
         }
@@ -89,5 +89,29 @@ internal sealed class SearchSession(UciWriter output)
                 }
             }
         }
+    }
+
+    private string[] RunSearch(Func<CancellationToken, Action<SearchInfo>, SearchResult> search, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = search(cancellationToken, info =>
+            {
+                _output.WriteLine(UciFormatting.FormatSearchInfo(info));
+                _output.Flush();
+            });
+
+            return [UciFormatting.FormatSearchResult(result), UciFormatting.FormatBestMove(result)];
+        }
+        catch (Exception exception)
+        {
+            return [UciFormatting.FormatInfoString(exception.Message), $"bestmove {FirstLegalMove()}"];
+        }
+    }
+
+    private string FirstLegalMove()
+    {
+        Span<Move> moves = stackalloc Move[218];
+        return engine.WriteLegalMoves(moves) > 0 ? UciFormatting.FormatMove(moves[0]) : "0000";
     }
 }

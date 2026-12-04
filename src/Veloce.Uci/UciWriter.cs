@@ -1,6 +1,6 @@
 namespace Veloce.Uci;
 
-internal sealed class UciWriter
+internal sealed class UciWriter(TextWriter writer)
 {
     private readonly Lock _lock = new();
 
@@ -8,7 +8,7 @@ internal sealed class UciWriter
     {
         lock (_lock)
         {
-            Console.WriteLine(line);
+            writer.WriteLine(line);
         }
     }
 
@@ -16,7 +16,7 @@ internal sealed class UciWriter
     {
         lock (_lock)
         {
-            Console.Out.Flush();
+            writer.Flush();
         }
     }
 }

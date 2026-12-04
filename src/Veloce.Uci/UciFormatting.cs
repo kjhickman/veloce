@@ -29,6 +29,11 @@ public static class UciFormatting
         return $"{move.From}{move.To}{promotion}";
     }
 
+    public static string FormatInfoString(string message)
+    {
+        return $"info string {message.ReplaceLineEndings(" ")}";
+    }
+
     public static string FormatSearchInfo(SearchInfo info)
     {
         return FormatInfoLine(info.Depth, info.SelectiveDepth, info.Score, info.Nodes, info.Elapsed, info.HashFull, info.BestMove, info.PrincipalVariation);

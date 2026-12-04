@@ -13,7 +13,7 @@ public static class Program
     public static async Task Main(string[] args)
     {
         var engine = new VeloceEngine();
-        var output = new UciWriter();
+        var output = new UciWriter(Console.Out);
 
         if (args.Length > 0 && args[0].Equals("bench", StringComparison.OrdinalIgnoreCase))
         {
@@ -22,7 +22,7 @@ public static class Program
             return;
         }
 
-        var session = new SearchSession(output);
+        var session = new SearchSession(output, engine);
 
         while (true)
         {
@@ -34,68 +34,75 @@ public static class Program
             var parts = tokens[commandIndex..];
             var command = parts[0].ToLowerInvariant();
 
-            switch (command)
+            try
             {
-                case "uci":
-                    output.WriteLine("id name Veloce");
-                    output.WriteLine("id author Kyle Hickman");
-                    output.WriteLine($"option name Threads type spin default 1 min 1 max {VeloceEngine.MaximumThreadCount}");
-                    output.WriteLine("option name Hash type spin default 16 min 1 max 1024");
-                    output.WriteLine("option name Clear Hash type button");
-                    output.WriteLine("option name MultiPV type spin default 1 min 1 max 1");
-                    output.WriteLine("option name UCI_AnalyseMode type check default false");
-                    output.WriteLine("option name Ponder type check default false");
-                    output.WriteLine("uciok");
-                    break;
+                switch (command)
+                {
+                    case "uci":
+                        output.WriteLine("id name Veloce");
+                        output.WriteLine("id author Kyle Hickman");
+                        output.WriteLine($"option name Threads type spin default 1 min 1 max {VeloceEngine.MaximumThreadCount}");
+                        output.WriteLine("option name Hash type spin default 16 min 1 max 1024");
+                        output.WriteLine("option name Clear Hash type button");
+                        output.WriteLine("option name MultiPV type spin default 1 min 1 max 1");
+                        output.WriteLine("option name UCI_AnalyseMode type check default false");
+                        output.WriteLine("option name Ponder type check default false");
+                        output.WriteLine("uciok");
+                        break;
 
-                case "setoption":
-                    await session.StopAsync();
-                    SetOptionCommand.Handle(engine, parts);
-                    break;
+                    case "setoption":
+                        await session.StopAsync();
+                        SetOptionCommand.Handle(engine, parts);
+                        break;
 
-                case "isready":
-                    output.WriteLine("readyok");
-                    break;
+                    case "isready":
+                        output.WriteLine("readyok");
+                        break;
 
-                case "ucinewgame":
-                    await session.StopAsync();
-                    engine.NewGame();
-                    break;
+                    case "ucinewgame":
+                        await session.StopAsync();
+                        engine.NewGame();
+                        break;
 
-                case "position":
-                    await session.StopAsync();
-                    PositionCommand.Handle(engine, parts);
-                    break;
+                    case "position":
+                        await session.StopAsync();
+                        PositionCommand.Handle(engine, output, parts);
+                        break;
 
-                case "go":
-                    await GoCommand.HandleAsync(engine, session, output, parts);
-                    break;
+                    case "go":
+                        await GoCommand.HandleAsync(engine, session, output, parts);
+                        break;
 
-                case "ponderhit":
-                    {
-                        var pendingSettings = session.PendingPonderSettings;
-                        if (pendingSettings is not null)
+                    case "ponderhit":
                         {
-                            session.PendingPonderSettings = null;
-                            await session.StopAsync(emitBestMove: false);
-                            await session.StartAsync((cancellationToken, searchInfo) => engine.FindBestMove(pendingSettings, searchInfo, cancellationToken));
+                            var pendingSettings = session.PendingPonderSettings;
+                            if (pendingSettings is not null)
+                            {
+                                session.PendingPonderSettings = null;
+                                await session.StopAsync(emitBestMove: false);
+                                await session.StartAsync((cancellationToken, searchInfo) => engine.FindBestMove(pendingSettings, searchInfo, cancellationToken));
+                            }
                         }
-                    }
 
-                    break;
+                        break;
 
-                case "bench":
-                    await session.StopAsync();
-                    BenchCommand.Handle(engine, output, parts);
-                    break;
+                    case "bench":
+                        await session.StopAsync();
+                        BenchCommand.Handle(engine, output, parts);
+                        break;
 
-                case "stop":
-                    await session.StopAsync();
-                    break;
+                    case "stop":
+                        await session.StopAsync();
+                        break;
 
-                case "quit":
-                    await session.StopAsync();
-                    return;
+                    case "quit":
+                        await session.StopAsync();
+                        return;
+                }
+            }
+            catch (Exception exception)
+            {
+                output.WriteLine(UciFormatting.FormatInfoString(exception.Message));
             }
 
             output.Flush();

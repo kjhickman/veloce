@@ -295,6 +295,48 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_InvalidFen_KeepsPreviousPosition()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position fen 4k1r1/8/8/8/1P6/8/r7/7K w - - 0 1");
+        await SendLine(process, "position fen garbage");
+        await SendLine(process, "isready");
+        var readyOutput = await ReadUntilOutput(process, line => line == "readyok");
+        await SendLine(process, "go depth 1");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(readyOutput.Any(line => line.StartsWith("info string ", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(bestMove).IsEqualTo("bestmove b4b5");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_IllegalPositionMove_ReportsMove()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position startpos moves e2e4 e7e9");
+        await SendLine(process, "isready");
+        var output = await ReadUntilOutput(process, line => line == "readyok");
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(output.Any(line => line.StartsWith("info string ", StringComparison.Ordinal) && line.Contains("e7e9"))).IsTrue();
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_BenchArgument_PrintsBenchLineAndExits()
     {
         using var process = StartUciProcess("bench", "3");
