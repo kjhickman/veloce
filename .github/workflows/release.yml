@@ -66,4 +66,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" assets/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Veloce $version" \
-            --notes "$NOTES"
+            --notes "$NOTES" \
+            --generate-notes
