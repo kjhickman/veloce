@@ -69,6 +69,30 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenMateInOneIsAvailable_ScoresMateInOne()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
+
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
+        await Assert.That(result.Score.MateIn).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenCaptureStalemates_AvoidsCapture()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("7k/8/6n1/8/8/8/6Q1/1K6 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
+
+        await Assert.That(result.BestMove?.ToString()).IsNotEqualTo("g2g6");
+        await Assert.That(result.Score.Value).IsGreaterThan(0);
+    }
+
+    [Test]
     public async Task FindBestMove_WhenCurrentPositionIsDrawnByRepetition_ScoresDraw()
     {
         var engine = new VeloceEngine();

@@ -57,7 +57,7 @@ internal sealed class Negamax
             cancellationToken.ThrowIfCancellationRequested();
 
             var move = _ordering.PickNextRootMove(moves, moveCount, i, rootTableMove, diversifiedRootMove);
-            game.MakeMove(move);
+            game.MakeMoveUnchecked(move);
             int score;
             try
             {
@@ -144,7 +144,7 @@ internal sealed class Negamax
         var inCheck = game.IsInCheck();
         if (ShouldTryNullMove(game, depth, alpha, beta, allowNullMove, inCheck))
         {
-            game.MakeNullMove();
+            game.MakeNullMoveUnchecked();
             int score;
             try
             {
@@ -179,7 +179,7 @@ internal sealed class Negamax
         for (var i = 0; i < moveCount; i++)
         {
             var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, useKillers: true);
-            game.MakeMove(move);
+            game.MakeMoveUnchecked(move);
             int score;
             try
             {
@@ -307,21 +307,16 @@ internal sealed class Negamax
         }
 
         Span<Move> moves = stackalloc Move[218];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = inCheck ? game.WriteLegalMoves(moves) : game.WriteLegalCaptures(moves);
         if (moveCount == 0)
         {
-            return EvaluateTerminal(game, ply);
+            return inCheck ? EvaluateTerminal(game, ply) : alpha;
         }
 
         for (var i = 0; i < moveCount; i++)
         {
             var move = _ordering.PickNextMove(moves, moveCount, i, Move.NullMove, ply, useKillers: false);
-            if (!inCheck && !move.IsCapture)
-            {
-                continue;
-            }
-
-            game.MakeMove(move);
+            game.MakeMoveUnchecked(move);
             int score;
             try
             {
