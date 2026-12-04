@@ -22,6 +22,9 @@ bench-check:
 bench-speed runs="5":
     pwsh scripts/bench-speed.ps1 -Runs {{runs}}
 
+profile depth="0":
+    pwsh scripts/profile.ps1 -Depth {{depth}}
+
 check-pgn pgn:
     pwsh scripts/check-pgn.ps1 {{pgn}}
 

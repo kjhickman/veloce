@@ -64,6 +64,8 @@ Bench nodes and nps are never pass or fail signals. Only SPRT decides strength. 
 
 For a pure speed change, run `just bench-speed` (or `just bench-speed <runs>`, default 5). It alternates candidate and baseline bench runs and reports a speedup only when the candidate's slowest run beats the baseline's fastest, and a slowdown only in the reverse case. Anything else is inconclusive. On one machine, the same binary varies by about 1% in median between runs.
 
+To find where search time goes before a speed change, run `just profile` and follow `.agents/skills/profiling/SKILL.md`.
+
 ## SPRT Setup
 
 The SPRT script uses:
