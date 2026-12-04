@@ -18,3 +18,9 @@ jobs:
           global-json-file: global.json
       - name: Test
         run: dotnet test
+      - name: Diagnose
+        if: always()
+        run: |
+          dotnet build
+          time (printf 'uci\nquit\n' | timeout 90 dotnet run --project src/Veloce.Uci/Veloce.Uci.csproj --no-restore -- ; echo "exit $?")
+          env | grep -i -e dotnet -e msbuild -e nuget | sort
