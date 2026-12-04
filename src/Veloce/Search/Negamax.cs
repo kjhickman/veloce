@@ -15,10 +15,12 @@ internal sealed class Negamax
     private const int NullMoveReduction = 2;
 
     private const int LateMoveReductionMinDepth = 3;
-    private const int LateMoveReductionMinSearchedMoves = 4;
-    private const int LateMoveReduction = 1;
+    private const int LateMoveReductionMinSearchedMoves = 2;
+    private const int LateMoveReductionTableSize = 64;
 
     private const int NoTableCutoffHalfmoveClock = 90;
+
+    private static readonly int[,] LateMoveReductions = CreateLateMoveReductions();
 
     private readonly TranspositionTable _transpositions;
     private readonly MoveOrderer _ordering = new();
@@ -118,6 +120,7 @@ internal sealed class Negamax
         }
 
         var originalAlpha = alpha;
+        var isPvNode = (long)beta - originalAlpha > 1;
         var key = GetTranspositionKey(game);
         if (_transpositions.TryGet(key, out var entry))
         {
@@ -191,7 +194,7 @@ internal sealed class Negamax
                 }
                 else
                 {
-                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, givesCheck, alpha, beta);
+                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, givesCheck, alpha, beta, isPvNode);
                     score = -Search(game, childDepth - reduction, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
                     if (reduction > 0 && score > alpha)
                     {
@@ -253,9 +256,9 @@ internal sealed class Negamax
             && HasNonPawnMaterial(game);
     }
 
-    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta)
+    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta, bool isPvNode)
     {
-        return depth >= LateMoveReductionMinDepth
+        if (depth >= LateMoveReductionMinDepth
             && searchedMoves >= LateMoveReductionMinSearchedMoves
             && !inCheck
             && !givesCheck
@@ -263,9 +266,27 @@ internal sealed class Negamax
             && move != tableMove
             && !_ordering.IsKillerMove(ply, move)
             && alpha > -Score.MateThreshold
-            && beta < Score.MateThreshold
-            ? LateMoveReduction
-            : 0;
+            && beta < Score.MateThreshold)
+        {
+            var reduction = LateMoveReductions[Math.Min(depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)];
+            return Math.Clamp(reduction - (isPvNode ? 1 : 0), 0, depth - 2);
+        }
+
+        return 0;
+    }
+
+    private static int[,] CreateLateMoveReductions()
+    {
+        var reductions = new int[LateMoveReductionTableSize, LateMoveReductionTableSize];
+        for (var depth = 1; depth < LateMoveReductionTableSize; depth++)
+        {
+            for (var searchedMoves = 1; searchedMoves < LateMoveReductionTableSize; searchedMoves++)
+            {
+                reductions[depth, searchedMoves] = (int)(0.75 + Math.Log(depth) * Math.Log(searchedMoves) / 2.25);
+            }
+        }
+
+        return reductions;
     }
 
     private static bool HasNonPawnMaterial(Game game)

@@ -93,6 +93,17 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenKnightAndQueenCanForceMate_ScoresMateInFour()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("1K3Q2/8/8/3N4/6p1/8/8/6k1 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4));
+
+        await Assert.That(result.Score.MateIn).IsEqualTo(4);
+    }
+
+    [Test]
     public async Task FindBestMove_WhenCaptureStalemates_AvoidsCapture()
     {
         var engine = new VeloceEngine();
