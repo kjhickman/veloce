@@ -6,10 +6,10 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Invoke-Bench([string]$EnginePath) {
-    $output = 'quit' | & $EnginePath bench
+    $output = & $EnginePath bench
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $line = $output | Where-Object { $_ -match '^Bench: (\d+) nodes (\d+) nps' } | Select-Object -Last 1
-    if (-not $line) { return $null }
+    if (-not $line) { throw "$EnginePath printed no Bench line." }
     $line -match '^Bench: (\d+) nodes (\d+) nps' | Out-Null
     [pscustomobject]@{ Nodes = [int64]$Matches[1]; Nps = [int64]$Matches[2] }
 }
@@ -33,10 +33,6 @@ $results = @{ candidate = @(); baseline = @() }
 for ($run = 1; $run -le $Runs; $run++) {
     foreach ($side in @(@{ Name = 'candidate'; Path = $candidatePath }, @{ Name = 'baseline'; Path = $BaselinePath })) {
         $bench = Invoke-Bench $side.Path
-        if (-not $bench) {
-            Write-Host "$($side.Name) has no bench command: compare bench once baseline is promoted past the commit that added it."
-            exit 0
-        }
         Write-Host "run ${run} $($side.Name): $($bench.Nodes) nodes $($bench.Nps) nps"
         if ($results.candidate.Count -gt 0 -and $bench.Nodes -ne $results.candidate[0].Nodes) {
             Write-Host 'bench changed: nps comparison is not valid, run SPRT'
