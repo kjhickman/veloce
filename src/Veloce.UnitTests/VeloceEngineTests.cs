@@ -81,6 +81,18 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenMaterialDownWithSmotheredMate_ScoresMateInTwo()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("2r2r1k/6pp/1q5N/8/2Q5/8/8/K7 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3));
+
+        await Assert.That(result.Score.MateIn).IsEqualTo(2);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("c4g8");
+    }
+
+    [Test]
     public async Task FindBestMove_WhenQuietCheckSetsUpMate_ScoresMateInThree()
     {
         var engine = new VeloceEngine();

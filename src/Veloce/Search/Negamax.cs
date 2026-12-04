@@ -14,6 +14,9 @@ internal sealed class Negamax
     private const int NullMoveMinDepth = 3;
     private const int NullMoveReduction = 2;
 
+    private const int ReverseFutilityMaxDepth = 7;
+    private const int ReverseFutilityMargin = 80;
+
     private const int LateMoveReductionMinDepth = 3;
     private const int LateMoveReductionMinSearchedMoves = 2;
     private const int LateMoveReductionTableSize = 64;
@@ -145,6 +148,19 @@ internal sealed class Negamax
         }
 
         var inCheck = game.IsInCheck();
+        if (!isPvNode
+            && !inCheck
+            && depth <= ReverseFutilityMaxDepth
+            && alpha > -Score.MateThreshold
+            && beta < Score.MateThreshold)
+        {
+            var staticEval = MaterialEvaluator.Evaluate(game.Position);
+            if (staticEval - ReverseFutilityMargin * depth >= beta)
+            {
+                return staticEval;
+            }
+        }
+
         if (ShouldTryNullMove(game, depth, alpha, beta, allowNullMove, inCheck))
         {
             game.MakeNullMoveUnchecked();
