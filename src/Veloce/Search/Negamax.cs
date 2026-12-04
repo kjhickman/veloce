@@ -180,25 +180,27 @@ internal sealed class Negamax
         {
             var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, useKillers: true);
             game.MakeMoveUnchecked(move);
+            var givesCheck = game.IsInCheck();
+            var childDepth = givesCheck ? depth : depth - 1;
             int score;
             try
             {
                 if (searchedMoves == 0)
                 {
-                    score = -Search(game, depth - 1, -beta, -alpha, ply + 1, true, cancellationToken);
+                    score = -Search(game, childDepth, -beta, -alpha, ply + 1, true, cancellationToken);
                 }
                 else
                 {
-                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, alpha, beta);
-                    score = -Search(game, depth - 1 - reduction, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
+                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, givesCheck, alpha, beta);
+                    score = -Search(game, childDepth - reduction, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
                     if (reduction > 0 && score > alpha)
                     {
-                        score = -Search(game, depth - 1, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
+                        score = -Search(game, childDepth, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
                     }
 
                     if (score > alpha && score < beta)
                     {
-                        score = -Search(game, depth - 1, -beta, -alpha, ply + 1, true, cancellationToken);
+                        score = -Search(game, childDepth, -beta, -alpha, ply + 1, true, cancellationToken);
                     }
                 }
             }
@@ -251,11 +253,12 @@ internal sealed class Negamax
             && HasNonPawnMaterial(game);
     }
 
-    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, int alpha, int beta)
+    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta)
     {
         return depth >= LateMoveReductionMinDepth
             && searchedMoves >= LateMoveReductionMinSearchedMoves
             && !inCheck
+            && !givesCheck
             && !move.IsCapture
             && move != tableMove
             && !_ordering.IsKillerMove(ply, move)

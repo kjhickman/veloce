@@ -81,6 +81,18 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenQuietCheckSetsUpMate_ScoresMateInThree()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("3k4/8/8/K7/2R5/8/4R3/8 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4));
+
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a5b6");
+        await Assert.That(result.Score.MateIn).IsEqualTo(3);
+    }
+
+    [Test]
     public async Task FindBestMove_WhenCaptureStalemates_AvoidsCapture()
     {
         var engine = new VeloceEngine();
