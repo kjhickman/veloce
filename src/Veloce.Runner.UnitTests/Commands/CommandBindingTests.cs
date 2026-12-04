@@ -89,11 +89,11 @@ public class CommandBindingTests
         await Assert.That(defaults.Roster.EngineFilters.IsEmpty).IsTrue();
         await Assert.That(defaults.Roster.MinElo).IsNull();
         await Assert.That(defaults.Roster.MaxElo).IsNull();
-        await Assert.That(defaults.Roster.AnchorMode).IsEqualTo(AnchorMode.Fixed);
+        await Assert.That(defaults.Roster.AnchorMode).IsEqualTo(AnchorMode.Loose);
         await Assert.That(defaults.Roster.Simulations).IsEqualTo(1000);
 
         var custom = (await BindAsync<GauntletCommand>("elo", "--dirty", "--roster", "a b.json", "--opponents-dir", "opponents",
-            "--engines", "first", "Second Rated", "--min-elo", "1500", "--max-elo", "2200", "--loose-anchors", "--simulations", "50",
+            "--engines", "first", "Second Rated", "--min-elo", "1500", "--max-elo", "2200", "--fixed-anchors", "--simulations", "50",
             "--rounds", "40", "--threads", "2", "--tc", "10+0.1")).BuildRequest();
         await Assert.That(custom.Source).IsEqualTo(SourcePolicy.Dirty);
         await Assert.That(custom.Play).IsEqualTo(PlayOptions.Create("10+0.1", 40, 2));
@@ -102,7 +102,7 @@ public class CommandBindingTests
         await Assert.That(custom.Roster.EngineFilters.SequenceEqual(["first", "Second Rated"])).IsTrue();
         await Assert.That(custom.Roster.MinElo).IsEqualTo(1500m);
         await Assert.That(custom.Roster.MaxElo).IsEqualTo(2200m);
-        await Assert.That(custom.Roster.AnchorMode).IsEqualTo(AnchorMode.Loose);
+        await Assert.That(custom.Roster.AnchorMode).IsEqualTo(AnchorMode.Fixed);
         await Assert.That(custom.Roster.Simulations).IsEqualTo(50);
     }
 

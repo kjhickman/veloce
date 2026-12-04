@@ -50,11 +50,12 @@ internal sealed class TournamentWorker(IChildProcesses processes)
                     onLine(line);
                 }, ct);
             }
+            await CompactEventsAsync(files.Events, CancellationToken.None);
             CheckExit(WorkerStage.Fastchess, null, fastchessExit);
 
             if (job.Match is MatchPlan.Gauntlet gauntlet)
             {
-                if (await MatchValidation.ReadFinishAsync(files, ct) != FinishReason.Completed)
+                if (await MatchValidation.ReadFinishAsync(files, ct, OpponentRoster.CandidateName) != FinishReason.Completed)
                     throw new RunnerException("A gauntlet must complete before Ordo can rate it.");
                 if (host.OrdoPath is null)
                     throw new RunnerException("Ordo is required for gauntlets.");
@@ -168,6 +169,37 @@ internal sealed class TournamentWorker(IChildProcesses processes)
             start.ArgumentList.Add(argument);
         return start;
     }
+
+    private static async Task CompactEventsAsync(string eventsPath, CancellationToken ct)
+    {
+        if (!File.Exists(eventsPath))
+            return;
+
+        var compact = eventsPath + ".compact";
+        try
+        {
+            await using (var writer = new StreamWriter(new FileStream(compact, FileMode.Create, FileAccess.Write)))
+            {
+                await foreach (var line in File.ReadLinesAsync(eventsPath, ct))
+                {
+                    if (IsVerboseEvent(line))
+                        continue;
+                    await writer.WriteLineAsync(line.AsMemory(), ct);
+                }
+            }
+
+            File.Move(compact, eventsPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(compact);
+        }
+    }
+
+    private static bool IsVerboseEvent(string line) =>
+        line.StartsWith("{\"event\":\"move\",", StringComparison.Ordinal)
+        || line.StartsWith("{\"event\":\"thinking\",", StringComparison.Ordinal)
+        || line.StartsWith("{\"event\":\"game_started\",", StringComparison.Ordinal);
 
     private static string Number<T>(T value) where T : IFormattable => value.ToString(null, CultureInfo.InvariantCulture);
 }

@@ -1,8 +1,10 @@
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0 AS tools
+FROM --platform=$BUILDPLATFORM ubuntu:24.04 AS tools
+ARG BUILDARCH
 ARG TARGETARCH
 RUN test "$TARGETARCH" = amd64 \
     && apt-get update \
-    && apt-get install -y --no-install-recommends curl gcc git libc6-dev make tar gzip \
+    && if [ "$BUILDARCH" = amd64 ]; then cc_pkgs="gcc libc6-dev"; else cc_pkgs="gcc-x86-64-linux-gnu libc6-dev-amd64-cross"; fi \
+    && apt-get install -y --no-install-recommends ca-certificates curl $cc_pkgs git make tar gzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN mkdir -p /out/bin /out/licenses \
@@ -14,29 +16,33 @@ RUN mkdir -p /out/bin /out/licenses \
     && tar -czf /out/licenses/fastchess-source.tar.gz --exclude=fastchess-linux-x86-64/fastchess fastchess-linux-x86-64
 RUN git clone --quiet --depth=1 --branch v1.2.6 https://github.com/michiguel/Ordo ordo \
     && test "$(git -C ordo rev-parse HEAD)" = 17eec774f2e4b9fdd2b1b38739f55ea221fb851a \
-    && make -C ordo CC='gcc -std=gnu17 -march=x86-64' \
+    && if [ "$BUILDARCH" = amd64 ]; then cc=gcc; else cc=x86_64-linux-gnu-gcc; fi \
+    && make -C ordo CC="$cc -std=gnu17 -march=x86-64" \
     && install -m 0755 ordo/ordo /out/bin/ordo \
     && install -m 0644 ordo/LICENSE.txt /out/licenses/ordo.LICENSE \
     && git -C ordo archive --format=tar.gz HEAD > /out/licenses/ordo-source.tar.gz
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS worker
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS worker
 WORKDIR /src
 COPY global.json .
 COPY src/Veloce.Runner/ src/Veloce.Runner/
 RUN dotnet publish src/Veloce.Runner/Veloce.Runner.csproj -c Release -r linux-x64 --self-contained true -o /out/worker
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS engines
+FROM --platform=$BUILDPLATFORM ubuntu:24.04 AS engines
+ARG BUILDARCH
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends cmake gcc g++ git golang-go jq make \
+    && if [ "$BUILDARCH" = amd64 ]; then cc_pkgs="gcc g++"; else cc_pkgs="gcc-x86-64-linux-gnu g++-x86-64-linux-gnu"; fi \
+    && apt-get install -y --no-install-recommends ca-certificates cmake $cc_pkgs git golang-go jq make \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY tools/runner/build-engines.sh tools/runner/engines.json tools/runner/
-RUN tools/runner/build-engines.sh tools/runner/engines.json /out/engines \
+RUN if [ "$BUILDARCH" = amd64 ]; then export CC=gcc CXX=g++; else export CC=x86_64-linux-gnu-gcc CXX=x86_64-linux-gnu-g++; fi \
+    && tools/runner/build-engines.sh tools/runner/engines.json /out/engines \
     && jq -er '.engines[].id' tools/runner/engines.json > /out/engine-ids
 
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0 AS runtime
+FROM ubuntu:24.04 AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends bash tar gzip ca-certificates libstdc++6 libgcc-s1 \
+    && apt-get install -y --no-install-recommends bash ca-certificates gzip libgcc-s1 libicu74 libssl3t64 libstdc++6 tar zlib1g \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /work
 COPY --from=tools /out/bin/ /usr/local/bin/

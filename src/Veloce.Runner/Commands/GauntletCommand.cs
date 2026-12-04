@@ -25,8 +25,8 @@ internal sealed class GauntletCommand(TournamentRunner runner) : TournamentOptio
     [CliOption(Name = "--max-elo", Description = "Maximum Elo when selecting from the roster")]
     public decimal? MaxElo { get; set; }
 
-    [CliOption(Name = "--loose-anchors", Description = "Use uncertainties from the roster as Ordo priors")]
-    public bool LooseAnchors { get; set; }
+    [CliOption(Name = "--fixed-anchors", Description = "Fix opponent ratings in Ordo instead of using roster uncertainties as priors")]
+    public bool FixedAnchors { get; set; }
 
     [CliOption(Name = "--simulations", Description = "Number of Ordo simulations")]
     public int Simulations { get; set; } = 1000;
@@ -41,7 +41,7 @@ internal sealed class GauntletCommand(TournamentRunner runner) : TournamentOptio
             throw new UsageException("--opponents-dir cannot be used with --fly.");
 
         var selection = new RosterSelection(Roster, OpponentsDirectory, Engines is null ? [] : [.. Engines], MinElo, MaxElo,
-            LooseAnchors ? AnchorMode.Loose : AnchorMode.Fixed, Simulations);
+            FixedAnchors ? AnchorMode.Fixed : AnchorMode.Loose, Simulations);
         return new RunRequest.Gauntlet(Source, GetPlayOptions(Rounds), target, selection);
     }
 }

@@ -12,7 +12,7 @@ public class OrdoTests
     {
         var files = new EvidenceFiles(Path.Combine("some root", "result"));
         var args = Ordo.BuildArguments(loose ? AnchorMode.Loose : AnchorMode.Fixed, files, 875, 4);
-        string[] expected = ["-q", "-p", Path.Combine(files.Root, "games.pgn"), anchorFlag,
+        string[] expected = ["-q", "-G", "-M", "-p", Path.Combine(files.Root, "games.pgn"), anchorFlag,
             Path.Combine(files.Root, "anchors.csv"), "-W", "-D", "-s", "875", "-F", "95", "-n", "4", "-o",
             Path.Combine(files.Root, "ratings.txt"), "-c", Path.Combine(files.Root, "ratings.csv")];
 

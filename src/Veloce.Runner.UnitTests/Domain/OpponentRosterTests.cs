@@ -62,7 +62,7 @@ public class OpponentRosterTests
     public async Task SelectUsesAnInclusiveEloBandForEnabledEngines()
     {
         var roster = SelectionRoster();
-        var selected = roster.Select(new RosterSelection(minElo: 2300, maxElo: 2600), 1);
+        var selected = roster.Select(new RosterSelection(minElo: 2300, maxElo: 2600, anchorMode: AnchorMode.Fixed), 1);
 
         await Assert.That(string.Join(',', selected.Engines.Select(engine => engine.Id))).IsEqualTo("minimal,blunder");
     }
@@ -71,7 +71,7 @@ public class OpponentRosterTests
     public async Task ExplicitFiltersUseExactIdOrPgnNameAndKeepRosterOrder()
     {
         var roster = SelectionRoster();
-        var selected = roster.Select(new RosterSelection(engineFilters: ["blunder", "Minimal 0.6", "minimal"], minElo: 3000), 1);
+        var selected = roster.Select(new RosterSelection(engineFilters: ["blunder", "Minimal 0.6", "minimal"], minElo: 3000, anchorMode: AnchorMode.Fixed), 1);
 
         await Assert.That(string.Join(',', selected.Engines.Select(engine => engine.Id))).IsEqualTo("minimal,blunder");
     }

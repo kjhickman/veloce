@@ -38,10 +38,10 @@ internal static partial class MatchEvidence
     public static Task<PgnValidationResult> ValidatePgnFileAsync(string path, CancellationToken ct) =>
         ReadFileAsync(path, new PgnScan(), ct);
 
-    public static LogValidationResult ValidateLog(TextReader reader) => Read(reader, new LogScan());
+    public static LogValidationResult ValidateLog(TextReader reader, string? requiredEngine = null) => Read(reader, new LogScan(requiredEngine));
 
-    public static Task<LogValidationResult> ValidateLogFileAsync(string path, CancellationToken ct) =>
-        ReadFileAsync(path, new LogScan(), ct);
+    public static Task<LogValidationResult> ValidateLogFileAsync(string path, CancellationToken ct, string? requiredEngine = null) =>
+        ReadFileAsync(path, new LogScan(requiredEngine), ct);
 
     public static FinishReason ParseFinishReason(TextReader reader) => Read(reader, new EventScan());
 
@@ -120,18 +120,22 @@ internal static partial class MatchEvidence
         }
     }
 
-    private sealed class LogScan : IScan<LogValidationResult>
+    private sealed class LogScan(string? requiredEngine) : IScan<LogValidationResult>
     {
+        private readonly string? engineSuffix = requiredEngine is null ? null : $" from {requiredEngine}";
         private int warningCount;
         private string? firstWarning;
 
         public void ReadLine(string line)
         {
-            if (line.StartsWith("Warning; Illegal PV move", StringComparison.Ordinal))
-            {
-                warningCount++;
-                firstWarning ??= line;
-            }
+            if (!line.StartsWith("Warning; Illegal PV move", StringComparison.Ordinal))
+                return;
+            if (engineSuffix is not null && line.Contains(" from ", StringComparison.Ordinal)
+                && !line.EndsWith(engineSuffix, StringComparison.Ordinal))
+                return;
+
+            warningCount++;
+            firstWarning ??= line;
         }
 
         public LogValidationResult Finish() => new(warningCount, firstWarning);

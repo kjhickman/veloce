@@ -29,27 +29,27 @@ public class RunnerIntegrationTests
     }
 
     [Test]
-    public async Task PackagedRosterSelectsFixedAnchorsAndEloBands()
+    public async Task PackagedRosterSelectsLooseAndFixedAnchorsAndEloBands()
     {
         var roster = await OpponentRoster.LoadAsync(Path.Combine(RunnerFixture.FindRepositoryRoot(), "tools", "runner", "engines.json"), default);
-        (string Id, decimal Rating)[] expected =
+        (string Id, decimal Rating, decimal? Uncertainty)[] expected =
         [
-            ("pulse-1-6-1", 1514),
-            ("cinnamon-2-2a", 2052),
-            ("minimalchess-0-6", 2416),
-            ("blunder-8-5-5", 2695),
-            ("topple-0-7-0", 2825)
+            ("pulse-1-6-1", 1514, 10.7m),
+            ("goldfish-1-13-0", 1982, 9.2m),
+            ("topple-0-2-1", 2439, 7.7m),
+            ("blunder-8-5-5", 2695, 5.6m),
+            ("topple-0-7-0", 2825, 10.7m)
         ];
 
         await Assert.That(roster.CcrlList).IsEqualTo("40/15");
         await Assert.That(roster.CcrlSnapshot).IsEqualTo("2024-11-16");
-        await Assert.That(roster.Engines.Select(engine => (engine.Id, engine.Rating)).SequenceEqual(expected)).IsTrue();
-        await Assert.That(roster.Engines.All(engine => engine.Uncertainty is null)).IsTrue();
+        await Assert.That(roster.Engines.Select(engine => (engine.Id, engine.Rating, engine.Uncertainty)).SequenceEqual(expected)).IsTrue();
+        var looseAnchors = roster.Select(new RosterSelection(), 1);
+        await Assert.That(looseAnchors.Engines.SequenceEqual(roster.Engines)).IsTrue();
         var fixedAnchors = roster.Select(new RosterSelection(anchorMode: AnchorMode.Fixed), 1);
         await Assert.That(fixedAnchors.Engines.SequenceEqual(roster.Engines)).IsTrue();
-        var band = roster.Select(new RosterSelection(minElo: 2052, maxElo: 2695), 1);
-        await Assert.That(band.Engines.Select(engine => engine.Id).SequenceEqual(["cinnamon-2-2a", "minimalchess-0-6", "blunder-8-5-5"])).IsTrue();
-        await Assert.That(() => roster.Select(new RosterSelection(anchorMode: AnchorMode.Loose), 1)).Throws<UsageException>();
+        var band = roster.Select(new RosterSelection(minElo: 1982, maxElo: 2695), 1);
+        await Assert.That(band.Engines.Select(engine => engine.Id).SequenceEqual(["goldfish-1-13-0", "topple-0-2-1", "blunder-8-5-5"])).IsTrue();
     }
 
     [Test]
