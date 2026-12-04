@@ -5,6 +5,11 @@ namespace Veloce.Uci;
 
 public static class Program
 {
+    private static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "uci", "debug", "setoption", "isready", "ucinewgame", "position", "go", "ponderhit", "bench", "stop", "quit",
+    };
+
     public static async Task Main(string[] args)
     {
         var engine = new VeloceEngine();
@@ -21,10 +26,12 @@ public static class Program
 
         while (true)
         {
-            var line = Console.ReadLine()?.Trim();
-            if (string.IsNullOrEmpty(line)) continue;
+            var line = Console.ReadLine() ?? "quit";
+            var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var commandIndex = Array.FindIndex(tokens, Commands.Contains);
+            if (commandIndex < 0) continue;
 
-            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var parts = tokens[commandIndex..];
             var command = parts[0].ToLowerInvariant();
 
             switch (command)
