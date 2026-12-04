@@ -171,6 +171,20 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task Perft_WhenCheckedByDoublePushedPawn_NonCaptureOntoEnPassantSquareIsNotAnEvasion()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("8/4k3/1R6/4Pp2/4K3/8/5r2/8 w - f6 0 119"));
+        var rootMoves = new List<string>();
+
+        var nodes = engine.Perft(1, (move, _) => rootMoves.Add(move.ToString()));
+
+        await Assert.That(nodes).IsEqualTo(5);
+        await Assert.That(rootMoves).DoesNotContain("b6f6");
+        await Assert.That(rootMoves).IsEquivalentTo(["e5f6", "e4d3", "e4e3", "e4d4", "e4d5"]);
+    }
+
+    [Test]
     public async Task Bench_RunTwiceOnSameEngine_ReturnsSameNodes()
     {
         var engine = new VeloceEngine();

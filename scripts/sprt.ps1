@@ -83,11 +83,17 @@ $fastchessExitCode = $LASTEXITCODE
 & (Join-Path $PSScriptRoot 'check-pgn.ps1') -Pgn $pgn | Tee-Object -FilePath $log -Append
 $checkExitCode = $LASTEXITCODE
 
+& (Join-Path $PSScriptRoot 'check-log.ps1') -Log $log | Tee-Object -FilePath $log -Append
+$logCheckExitCode = $LASTEXITCODE
+
 if ($fastchessExitCode -ne 0) {
     "SPRT failed: fastchess exited with code $fastchessExitCode." | Tee-Object -FilePath $log -Append
 }
 if ($checkExitCode -ne 0) {
     "SPRT failed: check-pgn found games that must not happen in a valid run." | Tee-Object -FilePath $log -Append
 }
-if ($fastchessExitCode -ne 0 -or $checkExitCode -ne 0) { exit 1 }
+if ($logCheckExitCode -ne 0) {
+    "SPRT failed: check-log found illegal PV moves from candidate." | Tee-Object -FilePath $log -Append
+}
+if ($fastchessExitCode -ne 0 -or $checkExitCode -ne 0 -or $logCheckExitCode -ne 0) { exit 1 }
 exit 0

@@ -19,8 +19,14 @@ bench:
 bench-check:
     pwsh scripts/bench-check.ps1
 
+bench-speed runs="5":
+    pwsh scripts/bench-speed.ps1 -Runs {{runs}}
+
 check-pgn pgn:
     pwsh scripts/check-pgn.ps1 {{pgn}}
+
+check-log log:
+    pwsh scripts/check-log.ps1 {{log}}
 
 sprt:
     pwsh scripts/sprt.ps1

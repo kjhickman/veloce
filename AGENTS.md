@@ -63,6 +63,8 @@ just promote-baseline
 
 Bench nodes and nps are never pass or fail signals. Only SPRT decides strength. Compare nps only when the bench node count is unchanged, i.e. for pure speed changes.
 
+For a pure speed change, run `just bench-speed` (or `just bench-speed <runs>`, default 5). It alternates candidate and baseline bench runs and reports a speedup only when the candidate's slowest run beats the baseline's fastest, and a slowdown only in the reverse case. Anything else is inconclusive. On one machine, the same binary varies by about 1% in median between runs.
+
 ## SPRT Setup
 
 The SPRT script uses:
@@ -75,7 +77,7 @@ The SPRT script uses:
 - gain SPRT (`just sprt`, `just sprt-dirty`): `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten to `[0, 5]` once gains get small.
 - non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-5 elo1=0 alpha=0.05 beta=0.05 model=normalized`
 
-A run fails if fastchess fails or if any game ends by time forfeit, illegal move, abandoned, stall or disconnect. Check a PGN by hand with `just check-pgn <pgn>`.
+A run fails if fastchess fails, if any game ends by time forfeit, illegal move, abandoned, stall or disconnect, or if the log has any `Illegal PV move ... from candidate` warning. Baseline PV warnings are ignored. Check a PGN by hand with `just check-pgn <pgn>` and a log with `just check-log <log>`.
 
 Interpretation rule:
 
