@@ -6,9 +6,6 @@ namespace Veloce.Uci;
 
 public static class UciFormatting
 {
-    private const int MateScore = 100_000;
-    private const int MateThreshold = MateScore - 1_000;
-
     public static string FormatMove(Move move)
     {
         if (move == Move.NullMove)
@@ -55,18 +52,8 @@ public static class UciFormatting
         };
     }
 
-    private static string FormatScore(int score)
+    private static string FormatScore(Score score)
     {
-        if (score > MateThreshold)
-        {
-            return $"mate {(MateScore - score + 1) / 2}";
-        }
-
-        if (score < -MateThreshold)
-        {
-            return $"mate {-((MateScore + score + 1) / 2)}";
-        }
-
-        return $"cp {score}";
+        return score.MateIn is { } mateIn ? $"mate {mateIn}" : $"cp {score.Value}";
     }
 }

@@ -5,7 +5,7 @@ namespace Veloce.Engine;
 public sealed record SearchResult(
     int Depth,
     int SelectiveDepth,
-    int Score,
+    Score Score,
     long Nodes,
     TimeSpan Elapsed,
     int HashFull,

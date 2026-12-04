@@ -64,7 +64,7 @@ public class GoCommandTests
                 searched.Add(Describe(limits)!.Value);
             }
 
-            return new SearchResult(0, 0, 0, 0, TimeSpan.Zero, 0, []);
+            return new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []);
         });
 
         await GoCommand.HandleAsync(engine, session, output, command.Split(' '));

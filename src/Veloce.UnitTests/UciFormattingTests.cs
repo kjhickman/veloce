@@ -25,7 +25,7 @@ public class UciFormattingTests
     [Test]
     public async Task FormatInfo_WithoutPrincipalVariation_OmitsPv()
     {
-        var result = new SearchResult(0, 0, 0, 0, TimeSpan.Zero, 0, []);
+        var result = new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []);
 
         await Assert.That(UciFormatting.FormatInfo(result)).IsEqualTo("info depth 0 seldepth 0 multipv 1 score cp 0 nodes 0 nps 0 time 0 hashfull 0");
     }
@@ -37,7 +37,7 @@ public class UciFormattingTests
         var firstMove = TestMoves.Find(game, "e2e4");
         game.MakeMove(firstMove);
         var principalVariation = new[] { firstMove, TestMoves.Find(game, "e7e5") };
-        var result = new SearchResult(2, 3, 34, 100, TimeSpan.FromMilliseconds(10), 0, principalVariation);
+        var result = new SearchResult(2, 3, new Score(34), 100, TimeSpan.FromMilliseconds(10), 0, principalVariation);
 
         await Assert.That(UciFormatting.FormatInfo(result)).IsEqualTo("info depth 2 seldepth 3 multipv 1 score cp 34 nodes 100 nps 10000 time 10 hashfull 0 pv e2e4 e7e5");
     }
@@ -45,7 +45,7 @@ public class UciFormattingTests
     [Test]
     public async Task FormatInfo_WithWinningMateScore_UsesMateNotation()
     {
-        var result = new SearchResult(3, 0, 99_997, 100, TimeSpan.Zero, 0, [TestMoves.Find(new Game(), "e2e4")]);
+        var result = new SearchResult(3, 0, new Score(99_997), 100, TimeSpan.Zero, 0, [TestMoves.Find(new Game(), "e2e4")]);
 
         await Assert.That(UciFormatting.FormatInfo(result)).Contains("score mate 2");
     }
@@ -53,7 +53,7 @@ public class UciFormattingTests
     [Test]
     public async Task FormatInfo_WithLosingMateScore_UsesMateNotation()
     {
-        var result = new SearchResult(3, 0, -99_997, 100, TimeSpan.Zero, 0, [TestMoves.Find(new Game(), "e2e4")]);
+        var result = new SearchResult(3, 0, new Score(-99_997), 100, TimeSpan.Zero, 0, [TestMoves.Find(new Game(), "e2e4")]);
 
         await Assert.That(UciFormatting.FormatInfo(result)).Contains("score mate -2");
     }
@@ -65,7 +65,7 @@ public class UciFormattingTests
         var firstMove = TestMoves.Find(game, "e2e4");
         game.MakeMove(firstMove);
         var principalVariation = new[] { firstMove, TestMoves.Find(game, "e7e5") };
-        var result = new SearchResult(2, 3, 34, 100, TimeSpan.FromMilliseconds(10), 0, principalVariation);
+        var result = new SearchResult(2, 3, new Score(34), 100, TimeSpan.FromMilliseconds(10), 0, principalVariation);
 
         await Assert.That(UciFormatting.FormatBestMove(result)).IsEqualTo("bestmove e2e4 ponder e7e5");
     }
@@ -74,7 +74,7 @@ public class UciFormattingTests
     public async Task FormatBestMove_WithSingleMovePrincipalVariation_OmitsPonder()
     {
         var bestMove = TestMoves.Find(new Game(), "e2e4");
-        var result = new SearchResult(1, 1, 34, 100, TimeSpan.Zero, 0, [bestMove]);
+        var result = new SearchResult(1, 1, new Score(34), 100, TimeSpan.Zero, 0, [bestMove]);
 
         await Assert.That(UciFormatting.FormatBestMove(result)).IsEqualTo("bestmove e2e4");
     }
@@ -82,7 +82,7 @@ public class UciFormattingTests
     [Test]
     public async Task FormatBestMove_WhenBestMoveIsMissing_ReturnsNullMove()
     {
-        var result = new SearchResult(0, 0, 0, 0, TimeSpan.Zero, 0, []);
+        var result = new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []);
 
         await Assert.That(UciFormatting.FormatBestMove(result)).IsEqualTo("bestmove 0000");
     }

@@ -46,14 +46,14 @@ internal sealed partial class Negamax
 
         if (IsDraw(game))
         {
-            return new SearchResult(0, 0, 0, _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
+            return new SearchResult(0, 0, new Score(0), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
         }
 
         Span<Move> moves = stackalloc Move[218];
         var moveCount = game.WriteLegalMoves(moves);
         if (moveCount == 0)
         {
-            return new SearchResult(0, 0, EvaluateTerminal(game, 0), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
+            return new SearchResult(0, 0, new Score(EvaluateTerminal(game, 0)), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
         }
 
         var bestMove = moves[0];
@@ -90,7 +90,7 @@ internal sealed partial class Negamax
                 completedDepth = depth;
                 _transpositions.Store(rootKey, ScoreToTable(bestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
                 principalVariation = BuildPrincipalVariation(game, bestMove);
-                onDepthCompleted?.Invoke(new SearchResult(completedDepth, _selectiveDepth, bestScore, _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
+                onDepthCompleted?.Invoke(new SearchResult(completedDepth, _selectiveDepth, new Score(bestScore), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
             }
             catch (OperationCanceledException) when (effectiveCancellation.IsCancellationRequested)
             {
@@ -102,7 +102,7 @@ internal sealed partial class Negamax
             }
         }
 
-        return new SearchResult(completedDepth, _selectiveDepth, bestScore, _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
+        return new SearchResult(completedDepth, _selectiveDepth, new Score(bestScore), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
     }
 
     private Move[] BuildPrincipalVariation(Game game, Move bestMove)

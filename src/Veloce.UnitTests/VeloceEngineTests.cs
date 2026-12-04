@@ -54,7 +54,7 @@ public class VeloceEngineTests
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
-        await Assert.That(result.Score).IsGreaterThan(0);
+        await Assert.That(result.Score.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -85,7 +85,7 @@ public class VeloceEngineTests
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsFalse();
-        await Assert.That(result.Score).IsEqualTo(0);
+        await Assert.That(result.Score.Value).IsEqualTo(0);
     }
 
     [Arguments("4k2r/8/8/8/8/8/8/R3K3 w - - 100 51")]
@@ -101,7 +101,7 @@ public class VeloceEngineTests
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsFalse();
-        await Assert.That(result.Score).IsEqualTo(0);
+        await Assert.That(result.Score.Value).IsEqualTo(0);
     }
 
     [Arguments(100)]
@@ -115,7 +115,7 @@ public class VeloceEngineTests
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsFalse();
-        await Assert.That(result.Score).IsLessThan(0);
+        await Assert.That(result.Score.Value).IsLessThan(0);
     }
 
     [Test]

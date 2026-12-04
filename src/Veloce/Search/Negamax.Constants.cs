@@ -1,9 +1,11 @@
+using Veloce.Engine;
+
 namespace Veloce.Search;
 
 internal sealed partial class Negamax
 {
-    private const int MateScore = 100_000;
-    private const int MateThreshold = MateScore - 1_000;
+    private const int MateScore = Score.Mate;
+    private const int MateThreshold = Score.MateThreshold;
 
     private const int MaxSearchPly = 128;
     private const int MaxQuiescencePly = 8;
