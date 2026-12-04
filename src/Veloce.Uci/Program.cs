@@ -1,3 +1,4 @@
+using System.Reflection;
 using Veloce.Engine;
 using Veloce.Uci.Commands;
 
@@ -9,6 +10,11 @@ public static class Program
     {
         "uci", "debug", "setoption", "isready", "ucinewgame", "position", "go", "ponderhit", "bench", "stop", "quit",
     };
+
+    private static readonly string EngineVersion = typeof(Program).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+        .InformationalVersion
+        .Split('+')[0];
 
     public static async Task Main(string[] args)
     {
@@ -39,14 +45,13 @@ public static class Program
                 switch (command)
                 {
                     case "uci":
-                        output.WriteLine("id name Veloce");
+                        output.WriteLine($"id name Veloce {EngineVersion}");
                         output.WriteLine("id author Kyle Hickman");
-                        output.WriteLine($"option name Threads type spin default 1 min 1 max {VeloceEngine.MaximumThreadCount}");
-                        output.WriteLine("option name Hash type spin default 16 min 1 max 1024");
-                        output.WriteLine("option name Clear Hash type button");
-                        output.WriteLine("option name MultiPV type spin default 1 min 1 max 1");
-                        output.WriteLine("option name UCI_AnalyseMode type check default false");
-                        output.WriteLine("option name Ponder type check default false");
+                        foreach (var option in UciOption.All)
+                        {
+                            output.WriteLine(option.Declaration);
+                        }
+
                         output.WriteLine("uciok");
                         break;
 

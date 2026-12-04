@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Veloce.Engine;
 
 namespace Veloce.UnitTests;
 
@@ -31,7 +32,7 @@ public class UciProcessTests
     }
 
     [Test]
-    public async Task UciProcess_Uci_AdvertisesPolishOptions()
+    public async Task UciProcess_Uci_AdvertisesVersionAndOptions()
     {
         using var process = StartUciProcess();
 
@@ -41,10 +42,16 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(output).Contains("option name Clear Hash type button");
-        await Assert.That(output).Contains("option name MultiPV type spin default 1 min 1 max 1");
-        await Assert.That(output).Contains("option name UCI_AnalyseMode type check default false");
-        await Assert.That(output).Contains("option name Ponder type check default false");
+        string[] expectedOptions =
+        [
+            $"option name Threads type spin default 1 min 1 max {VeloceEngine.MaximumThreadCount}",
+            "option name Hash type spin default 16 min 1 max 16384",
+            "option name Clear Hash type button",
+            "option name UCI_AnalyseMode type check default false",
+            "option name Ponder type check default false",
+        ];
+        await Assert.That(Regex.IsMatch(output[0], "^id name Veloce \\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?$")).IsTrue();
+        await Assert.That(output.Where(line => line.StartsWith("option ", StringComparison.Ordinal))).IsEquivalentTo(expectedOptions);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -100,9 +107,8 @@ public class UciProcessTests
         await SendLine(process, "uci");
         await ReadUntil(process, line => line == "uciok");
 
-        await SendLine(process, "setoption name Hash value 32");
+        await SendLine(process, "setoption name Hash value 2048");
         await SendLine(process, "setoption name Clear Hash");
-        await SendLine(process, "setoption name MultiPV value 1");
         await SendLine(process, "setoption name UCI_AnalyseMode value true");
         await SendLine(process, "isready");
         await ReadUntil(process, line => line == "readyok");
