@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "ccrl": {
+    "list": "40/15",
+    "snapshot": "2024-11-16",
+    "url": "https://www.computerchess.org/rating_list_all.html"
+  },
+  "engines": [
+    {
+      "id": "pulse-1-6-1",
+      "pgnName": "Pulse 1.6.1 64-bit",
+      "elo": 1514,
+      "uncertainty": null,
+      "supportsThreads": false,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/fluxroot/pulse",
+        "tag": "1.6.1",
+        "commit": "4cdbe6f6141016f3d610e849cb328b0fcd3071fe",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "cinnamon-2-2a",
+      "pgnName": "Cinnamon 2.2a 64-bit",
+      "elo": 2052,
+      "uncertainty": null,
+      "supportsThreads": false,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/gekomad/Cinnamon",
+        "tag": "v2.2a",
+        "commit": "c43c599cf7774f4478a1e1ddbc17ab1227a90511",
+        "license": "GPL-3.0-or-later"
+      }
+    },
+    {
+      "id": "minimalchess-0-6",
+      "pgnName": "MinimalChess 0.6 64-bit",
+      "elo": 2416,
+      "uncertainty": null,
+      "supportsThreads": false,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/lithander/MinimalChessEngine",
+        "tag": "v0.6",
+        "commit": "078826f821ecd142642dcb7e3b11a60c3bcc8d3d",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "blunder-8-5-5",
+      "pgnName": "Blunder 8.5.5 64-bit",
+      "elo": 2695,
+      "uncertainty": null,
+      "supportsThreads": false,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/deanmchris/blunder",
+        "tag": "v8.5.5",
+        "commit": "89230a74a966b3400610271eca49c4be241e94cd",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "topple-0-7-0",
+      "pgnName": "Topple 0.7.0 64-bit",
+      "elo": 2825,
+      "uncertainty": null,
+      "supportsThreads": false,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/konsolas/ToppleChess",
+        "tag": "v0.7.0",
+        "commit": "9579fc27d82f2963b343b9ec42b123d74e641c4a",
+        "license": "MIT"
+      }
+    }
+  ]
+}

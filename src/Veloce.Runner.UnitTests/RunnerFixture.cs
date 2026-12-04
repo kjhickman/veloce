@@ -9,11 +9,16 @@ internal sealed class RunnerFixture : IDisposable
 {
     public RunnerFixture()
     {
+        Root = Directory.CreateDirectory(Path.Combine(FindRepositoryRoot(), "artifacts", "runner-tests", Guid.NewGuid().ToString("N"))).FullName;
+    }
+
+    public static string FindRepositoryRoot()
+    {
         var repo = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(repo.FullName, "Veloce.slnx")))
             repo = repo.Parent ?? throw new InvalidOperationException("Cannot locate the test repository.");
 
-        Root = Directory.CreateDirectory(Path.Combine(repo.FullName, "artifacts", "runner-tests", Guid.NewGuid().ToString("N"))).FullName;
+        return repo.FullName;
     }
 
     public string Root { get; }
