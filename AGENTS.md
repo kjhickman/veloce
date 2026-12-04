@@ -4,6 +4,8 @@
 
 Veloce is a UCI chess engine. The current workflow is designed for small search and evaluation iterations measured against the last accepted baseline with fastchess SPRT.
 
+`Veloce.Runner` runs local and Fly.io tournaments. Its integration tests are in `Veloce.Runner.UnitTests`.
+
 ## ChessLite
 
 Veloce depends on the ChessLite NuGet package for board representation and move generation. We also maintain ChessLite. If a change or new API in ChessLite would make Veloce simpler or faster, tell the user, for example a missing query, an allocation-free overload, or a cheaper check. Don't work around a ChessLite gap silently.
@@ -49,7 +51,7 @@ just sprt
 just sprt-nonreg
 ```
 
-If the commit has the same source tree as a finished dirty run with the same settings, the reproducible SPRT reuses that result instead of replaying it. Commit exactly what the dirty run tested to get the reuse.
+If the committed engine inputs and run settings match a verified decision from a dirty run, the runner reuses that decision. Commit the engine inputs the dirty run tested to get the reuse.
 
 To confirm a borderline result at a longer time control:
 
@@ -90,19 +92,20 @@ Concurrency is divided by engine threads, so a 4-thread SPRT on a 6-performance-
 
 To find where search time goes before a speed change, run `just profile` and follow `.agents/skills/profiling/SKILL.md`.
 
-## SPRT Setup
+## SPRT setup
 
-The SPRT script uses:
+Use the `just sprt*` recipes for local matches. Use `just sprt-fly` or `just sprt-dirty-fly` to stream a match from an ephemeral Fly Machine. The default organization is `personal`. The Machine uses `performance-16x` in `iad`.
 
-- opening book: `data/openings/8moves_v3.pgn`
-- opening plies: `16`
-- time control: `5+0.05`. `-Tc` overrides it, and `just sprt-tc` / `just sprt-nonreg-tc` default to `10+0.1`.
-- adjudication: `-resign movecount=3 score=1000 twosided=true`, with `-maxmoves 200` as a backstop. No `-draw`.
-- concurrency: performance cores minus 1 on macOS (`hw.perflevel0.physicalcpu`), physical cores minus 1 on Windows, logical CPUs minus 1 elsewhere, divided by engine threads. `-Concurrency` overrides it.
-- gain SPRT (`just sprt`, `just sprt-dirty`): `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten to `[0, 5]` once gains get small.
-- non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`
+The runner uses these settings:
 
-A run fails if fastchess fails, if any game ends by time forfeit, illegal move, abandoned, stall or disconnect, or if the log has any `Illegal PV move` warning from either engine. An illegal PV move is a serious bug: investigate it before trusting any result. Check a PGN by hand with `just check-pgn <pgn>` and a log with `just check-log <log>`.
+- The opening book is `data/openings/8moves_v3.pgn` at 16 plies.
+- The time control is `5+0.05`. Use `--tc` to override it. The `just sprt-tc` and `just sprt-nonreg-tc` recipes default to `10+0.1`.
+- Adjudication uses `-resign movecount=3 score=1000 twosided=true` and `-maxmoves 200`. It does not use `-draw`.
+- Default concurrency is the host core count minus one, divided by engine threads and rounded down to at least one. The runner counts performance cores on macOS, physical cores on Windows, logical CPUs on Linux, and vCPUs on Fly. Use `--concurrency` to override the default.
+- Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` once gains get small.
+- Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
+
+A run fails if fastchess fails, if any game ends by time forfeit, illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/`. Use `just check-pgn` on `games.pgn` and `just check-log` on the raw `fastchess.log` in that directory.
 
 Interpretation rule:
 
@@ -117,9 +120,15 @@ The `baseline` branch represents the last accepted engine.
 
 Do not move or promote `baseline` unless explicitly asked.
 
-Do not compare against stale artifacts. SPRT should publish fresh binaries for both candidate and baseline.
+On a reuse miss, the runner publishes both engines from frozen source snapshots. It does not check out or move `baseline`.
 
-Dirty SPRT results are useful for iteration. Each log records a `Reuse key` with the candidate and baseline source trees, mode, time control, rounds and engine threads. A run whose key matches a finished run with an SPRT decision reuses that result. A finished run writes `SPRT result: H0 accepted` or `SPRT result: H1 accepted` as its last log line. A run that was interrupted, failed a check or ran out of rounds is never reused. To force a fresh run, delete the old log.
+The `v=2` reuse key hashes candidate and baseline inputs within `global.json`, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, and execution target and runtime. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
+
+## Fly image and Elo gauntlets
+
+Run `just fly-build-image` once per checkout to build and record the Fly image digest. Rebuild when the worker, opening book, or packaged engine releases change. Use `just fly-status` to list runner Machines and `just fly-cleanup --dry-run` to preview expired Machines. Use `just fly-cleanup` to remove those Machines.
+
+Run `just gauntlet-fly` to estimate Veloce's Elo against the CCRL 40/15 opponents pinned in `tools/runner/engines.json`. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 
 ## Generated Files
 

@@ -1,3 +1,5 @@
+runner := "dotnet run --project src/Veloce.Runner --"
+
 default:
     @just --list --unsorted
 
@@ -35,46 +37,73 @@ check-log log:
     pwsh scripts/check-log.ps1 {{log}}
 
 sprt:
-    pwsh scripts/sprt.ps1
+    {{runner}} sprt
 
 sprt-rounds rounds:
-    pwsh scripts/sprt.ps1 -Rounds {{rounds}}
+    {{runner}} sprt --rounds {{rounds}}
 
 sprt-threads threads="4":
-    pwsh scripts/sprt.ps1 -EngineThreads {{threads}}
+    {{runner}} sprt --engine-threads {{threads}}
 
 sprt-tc tc="10+0.1":
-    pwsh scripts/sprt.ps1 -Tc {{tc}}
+    {{runner}} sprt --tc '{{tc}}'
 
 sprt-nonreg:
-    pwsh scripts/sprt.ps1 -Mode nonreg
+    {{runner}} sprt --mode nonreg
 
 sprt-nonreg-tc tc="10+0.1":
-    pwsh scripts/sprt.ps1 -Mode nonreg -Tc {{tc}}
+    {{runner}} sprt --mode nonreg --tc '{{tc}}'
 
 sprt-nonreg-threads threads="4":
-    pwsh scripts/sprt.ps1 -Mode nonreg -EngineThreads {{threads}}
+    {{runner}} sprt --mode nonreg --engine-threads {{threads}}
 
 sprt-dirty:
-    pwsh scripts/sprt.ps1 -Dirty
+    {{runner}} sprt --dirty
 
 sprt-dirty-rounds rounds:
-    pwsh scripts/sprt.ps1 -Dirty -Rounds {{rounds}}
+    {{runner}} sprt --dirty --rounds {{rounds}}
 
 sprt-dirty-nonreg:
-    pwsh scripts/sprt.ps1 -Dirty -Mode nonreg
+    {{runner}} sprt --dirty --mode nonreg
 
 sprt-dirty-nonreg-rounds rounds:
-    pwsh scripts/sprt.ps1 -Dirty -Mode nonreg -Rounds {{rounds}}
+    {{runner}} sprt --dirty --mode nonreg --rounds {{rounds}}
 
 sprt-dirty-threads threads="4":
-    pwsh scripts/sprt.ps1 -Dirty -EngineThreads {{threads}}
+    {{runner}} sprt --dirty --engine-threads {{threads}}
 
 sprt-dirty-rounds-threads rounds threads="4":
-    pwsh scripts/sprt.ps1 -Dirty -Rounds {{rounds}} -EngineThreads {{threads}}
+    {{runner}} sprt --dirty --rounds {{rounds}} --engine-threads {{threads}}
 
 sprt-dirty-nonreg-threads threads="4":
-    pwsh scripts/sprt.ps1 -Dirty -Mode nonreg -EngineThreads {{threads}}
+    {{runner}} sprt --dirty --mode nonreg --engine-threads {{threads}}
+
+sprt-fly *args:
+    {{runner}} sprt --fly {{args}}
+
+sprt-dirty-fly *args:
+    {{runner}} sprt --fly --dirty {{args}}
+
+sprt-nonreg-fly *args:
+    {{runner}} sprt --fly --mode nonreg {{args}}
+
+sprt-dirty-nonreg-fly *args:
+    {{runner}} sprt --fly --dirty --mode nonreg {{args}}
+
+gauntlet *args:
+    {{runner}} gauntlet {{args}}
+
+gauntlet-fly *args:
+    {{runner}} gauntlet --fly {{args}}
+
+fly-build-image *args:
+    {{runner}} fly build-image {{args}}
+
+fly-status *args:
+    {{runner}} fly status {{args}}
+
+fly-cleanup *args:
+    {{runner}} fly cleanup {{args}}
 
 promote-baseline:
     pwsh scripts/promote-baseline.ps1
