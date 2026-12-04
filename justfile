@@ -43,8 +43,14 @@ sprt-rounds rounds:
 sprt-threads threads="4":
     pwsh scripts/sprt.ps1 -EngineThreads {{threads}}
 
+sprt-tc tc="10+0.1":
+    pwsh scripts/sprt.ps1 -Tc {{tc}}
+
 sprt-nonreg:
     pwsh scripts/sprt.ps1 -Mode nonreg
+
+sprt-nonreg-tc tc="10+0.1":
+    pwsh scripts/sprt.ps1 -Mode nonreg -Tc {{tc}}
 
 sprt-nonreg-threads threads="4":
     pwsh scripts/sprt.ps1 -Mode nonreg -EngineThreads {{threads}}
