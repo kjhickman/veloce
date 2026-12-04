@@ -95,7 +95,7 @@ function Run-Position {
         }
     }
 
-    if ($lastInfo -notmatch 'depth (?<depth>\d+) score cp (?<score>-?\d+) nodes (?<nodes>\d+) time (?<time>\d+)') {
+    if ($lastInfo -notmatch 'depth (?<depth>\d+) .*score (cp|mate) (?<score>-?\d+) nodes (?<nodes>\d+) .*time (?<time>\d+)') {
         throw "Could not parse info line: $lastInfo"
     }
 
