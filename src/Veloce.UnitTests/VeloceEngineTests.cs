@@ -128,6 +128,17 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenEnemyPawnCannotBeStopped_ScoresDisadvantage()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("4k2N/8/8/3K4/8/2p5/8/8 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4));
+
+        await Assert.That(result.Score.Value).IsLessThan(0);
+    }
+
+    [Test]
     public async Task FindBestMove_WhenCurrentPositionIsDrawnByRepetition_ScoresDraw()
     {
         var engine = new VeloceEngine();
