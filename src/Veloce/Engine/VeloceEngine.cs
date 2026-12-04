@@ -1,5 +1,6 @@
 using ChessLite;
 using ChessLite.Movement;
+using ChessLite.Parsing;
 using ChessLite.State;
 using Veloce.Search;
 
@@ -7,6 +8,8 @@ namespace Veloce.Engine;
 
 public class VeloceEngine
 {
+    public const int DefaultBenchDepth = 7;
+
     private readonly LazySmpSearch _search = new();
     private Game _game = new();
 
@@ -62,6 +65,33 @@ public class VeloceEngine
     public int WriteLegalMoves(Span<Move> moves)
     {
         return _game.WriteLegalMoves(moves);
+    }
+
+    public BenchResult Bench(int depth = DefaultBenchDepth)
+    {
+        var threadCount = _search.ThreadCount;
+        _search.SetThreadCount(1);
+        long nodes = 0;
+        var elapsed = TimeSpan.Zero;
+
+        try
+        {
+            foreach (var fen in BenchPositions.Fens)
+            {
+                ClearHash();
+                NewGame();
+                SetPosition(Fen.Parse(fen));
+                var result = FindBestMove(SearchSettings.DepthLimited(depth));
+                nodes += result.Nodes;
+                elapsed += result.Elapsed;
+            }
+        }
+        finally
+        {
+            _search.SetThreadCount(threadCount);
+        }
+
+        return new BenchResult(nodes, elapsed);
     }
 
     public long Perft(int depth, Action<Move, long>? rootMoveCount = null)

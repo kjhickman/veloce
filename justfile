@@ -13,6 +13,15 @@ publish-baseline:
 compliance:
     pwsh scripts/compliance.ps1
 
+bench:
+    pwsh scripts/bench.ps1
+
+bench-check:
+    pwsh scripts/bench-check.ps1
+
+check-pgn pgn:
+    pwsh scripts/check-pgn.ps1 {{pgn}}
+
 sprt:
     pwsh scripts/sprt.ps1
 
@@ -22,11 +31,20 @@ sprt-rounds rounds:
 sprt-threads threads:
     pwsh scripts/sprt.ps1 -EngineThreads {{threads}}
 
+sprt-nonreg:
+    pwsh scripts/sprt.ps1 -Mode nonreg
+
 sprt-dirty:
     pwsh scripts/sprt.ps1 -Dirty
 
 sprt-dirty-rounds rounds:
     pwsh scripts/sprt.ps1 -Dirty -Rounds {{rounds}}
+
+sprt-dirty-nonreg:
+    pwsh scripts/sprt.ps1 -Dirty -Mode nonreg
+
+sprt-dirty-nonreg-rounds rounds:
+    pwsh scripts/sprt.ps1 -Dirty -Mode nonreg -Rounds {{rounds}}
 
 sprt-dirty-threads threads:
     pwsh scripts/sprt.ps1 -Dirty -EngineThreads {{threads}}

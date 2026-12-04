@@ -243,7 +243,20 @@ public class UciProcessTests
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
-    private static Process StartUciProcess()
+    [Test]
+    public async Task UciProcess_BenchArgument_PrintsBenchLineAndExits()
+    {
+        using var process = StartUciProcess("bench", "3");
+
+        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var lastLine = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[^1];
+        await Assert.That(Regex.IsMatch(lastLine, "^Bench: \\d+ nodes \\d+ nps$")).IsTrue();
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    private static Process StartUciProcess(params string[] arguments)
     {
         var repoRoot = FindRepoRoot();
         var projectPath = Path.Combine(repoRoot, "src", "Veloce.Uci", "Veloce.Uci.csproj");
@@ -259,6 +272,11 @@ public class UciProcessTests
         startInfo.ArgumentList.Add("--project");
         startInfo.ArgumentList.Add(projectPath);
         startInfo.ArgumentList.Add("--no-restore");
+        startInfo.ArgumentList.Add("--");
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
 
         return Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start UCI process.");
     }

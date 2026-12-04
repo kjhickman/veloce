@@ -5,10 +5,18 @@ namespace Veloce.Uci;
 
 public static class Program
 {
-    public static async Task Main()
+    public static async Task Main(string[] args)
     {
         var engine = new VeloceEngine();
         var output = new UciWriter();
+
+        if (args.Length > 0 && args[0].Equals("bench", StringComparison.OrdinalIgnoreCase))
+        {
+            BenchCommand.Handle(engine, output, args);
+            output.Flush();
+            return;
+        }
+
         var session = new SearchSession(output);
 
         while (true)
@@ -67,6 +75,11 @@ public static class Program
                         }
                     }
 
+                    break;
+
+                case "bench":
+                    await session.StopAsync();
+                    BenchCommand.Handle(engine, output, parts);
                     break;
 
                 case "stop":

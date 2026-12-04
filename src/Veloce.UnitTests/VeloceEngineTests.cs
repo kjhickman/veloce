@@ -170,6 +170,32 @@ public class VeloceEngineTests
         await Assert.That(rootCounts["e2e4"]).IsEqualTo(20);
     }
 
+    [Test]
+    public async Task Bench_RunTwiceOnSameEngine_ReturnsSameNodes()
+    {
+        var engine = new VeloceEngine();
+
+        var first = engine.Bench(4);
+        var second = engine.Bench(4);
+
+        await Assert.That(first.Nodes).IsGreaterThan(0);
+        await Assert.That(second.Nodes).IsEqualTo(first.Nodes);
+    }
+
+    [Test]
+    public async Task Bench_OnEngineWithThreadsAndPriorSearch_ReturnsSameNodesAsFreshEngine()
+    {
+        var fresh = new VeloceEngine();
+        var used = new VeloceEngine();
+        used.SetThreadCount(4);
+        used.FindBestMove(SearchSettings.DepthLimited(4));
+
+        var expected = fresh.Bench(4);
+        var actual = used.Bench(4);
+
+        await Assert.That(actual.Nodes).IsEqualTo(expected.Nodes);
+    }
+
     private static bool IsLegal(VeloceEngine engine, Move move)
     {
         Span<Move> moves = stackalloc Move[218];

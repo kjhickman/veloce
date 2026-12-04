@@ -13,22 +13,36 @@ just test
 just compliance
 ```
 
-For search or evaluation changes, run a dirty SPRT before committing:
+Check whether a change alters search behavior:
+
+```bash
+just bench-check
+```
+
+For changes meant to gain strength, run a dirty SPRT before committing:
 
 ```bash
 just sprt-dirty
+```
+
+For changes not meant to gain strength, run a dirty non-regression SPRT before committing:
+
+```bash
+just sprt-dirty-nonreg
 ```
 
 For a shorter exploratory run:
 
 ```bash
 just sprt-dirty-rounds 200
+just sprt-dirty-nonreg-rounds 200
 ```
 
 After committing a candidate, run the reproducible SPRT:
 
 ```bash
 just sprt
+just sprt-nonreg
 ```
 
 Only promote the baseline when explicitly instructed:
@@ -37,21 +51,37 @@ Only promote the baseline when explicitly instructed:
 just promote-baseline
 ```
 
+## Bench
+
+`just bench` searches a fixed set of positions to a fixed depth on 1 thread and prints `Bench: <nodes> nodes <nps> nps`. The node count is a fingerprint of search behavior.
+
+- Run `just bench-check`.
+- If bench is unchanged, `just test` and `just compliance` are enough.
+- If bench changed and the change is meant to gain strength, run `just sprt-dirty`.
+- If bench changed and the change is not meant to gain (simplification, refactor, dependency bump), run `just sprt-dirty-nonreg`.
+- Put `Bench: <nodes>` in each commit message body.
+
+Bench nodes and nps are never pass or fail signals. Only SPRT decides strength. Compare nps only when the bench node count is unchanged, i.e. for pure speed changes.
+
 ## SPRT Setup
 
 The SPRT script uses:
 
 - opening book: `data/openings/8moves_v3.pgn`
 - opening plies: `16`
-- time control: `30+0.3`
-- max moves: `80`
-- SPRT: `elo0=0 elo1=5 alpha=0.05 beta=0.05`
+- time control: `10+0.1`
+- adjudication: `-resign movecount=3 score=1000 twosided=true`, with `-maxmoves 200` as a backstop. No `-draw`: the evaluator is material-only and scores many unresolved middlegames as 0.
+- concurrency: performance cores minus 1 on macOS (`hw.perflevel0.physicalcpu`), logical CPUs minus 1 elsewhere, divided by engine threads. `-Concurrency` overrides it.
+- gain SPRT (`just sprt`, `just sprt-dirty`): `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten to `[0, 5]` once gains get small.
+- non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-5 elo1=0 alpha=0.05 beta=0.05 model=normalized`
+
+A run fails if fastchess fails or if any game ends by time forfeit, illegal move, abandoned, stall or disconnect. Check a PGN by hand with `just check-pgn <pgn>`.
 
 Interpretation rule:
 
 - `candidate` is engine 1.
 - `baseline` is engine 2.
-- `H1 accepted` means the candidate is stronger.
+- `H1 accepted` means the candidate is stronger (gain) or not weaker (non-regression).
 - `H0 accepted` means the candidate is not accepted.
 
 ## Baseline Rules
@@ -92,10 +122,10 @@ just test
 just compliance
 ```
 
-For strength changes, also report:
+For changes that alter bench, also report:
 
 ```bash
 just sprt-dirty
 ```
 
-or explain why SPRT was not run.
+or `just sprt-dirty-nonreg`, or explain why SPRT was not run.
