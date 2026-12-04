@@ -84,7 +84,7 @@ The SPRT script uses:
 - opening book: `data/openings/8moves_v3.pgn`
 - opening plies: `16`
 - time control: `10+0.1`
-- adjudication: `-resign movecount=3 score=1000 twosided=true`, with `-maxmoves 200` as a backstop. No `-draw`: the evaluator is material-only and scores many unresolved middlegames as 0.
+- adjudication: `-resign movecount=3 score=1000 twosided=true`, with `-maxmoves 200` as a backstop. No `-draw`.
 - concurrency: performance cores minus 1 on macOS (`hw.perflevel0.physicalcpu`), logical CPUs minus 1 elsewhere, divided by engine threads. `-Concurrency` overrides it.
 - gain SPRT (`just sprt`, `just sprt-dirty`): `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten to `[0, 5]` once gains get small.
 - non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-5 elo1=0 alpha=0.05 beta=0.05 model=normalized`
