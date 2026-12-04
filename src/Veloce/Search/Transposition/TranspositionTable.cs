@@ -10,7 +10,7 @@ internal sealed class TranspositionTable
     private const int GenerationMask = 0x3F;
     private const int ReplacementAgePenalty = 8;
 
-    private long[] _keys = [];
+    private long[] _keysXorPacked = [];
     private long[] _packedEntries = [];
     private int _mask;
     private byte _generation;
@@ -26,7 +26,7 @@ internal sealed class TranspositionTable
         var bucketCount = PreviousPowerOfTwo(Math.Max(1, bytes / BucketSizeBytes));
         var entryCount = bucketCount * EntriesPerBucket;
 
-        _keys = new long[entryCount];
+        _keysXorPacked = new long[entryCount];
         _packedEntries = new long[entryCount];
         _mask = bucketCount - 1;
         _generation = 0;
@@ -34,7 +34,7 @@ internal sealed class TranspositionTable
 
     public void Clear()
     {
-        Array.Clear(_keys);
+        Array.Clear(_keysXorPacked);
         Array.Clear(_packedEntries);
         _generation = 0;
     }
@@ -43,7 +43,7 @@ internal sealed class TranspositionTable
     {
         get
         {
-            var sampleCount = Math.Min(1000, _keys.Length);
+            var sampleCount = Math.Min(1000, _keysXorPacked.Length);
             if (sampleCount == 0)
             {
                 return 0;
@@ -52,7 +52,7 @@ internal sealed class TranspositionTable
             var used = 0;
             for (var i = 0; i < sampleCount; i++)
             {
-                if (Volatile.Read(ref _keys[i]) != 0)
+                if (!ReadEntry(i).IsEmpty)
                 {
                     used++;
                 }
@@ -72,24 +72,11 @@ internal sealed class TranspositionTable
         var startIndex = GetBucketStartIndex(key);
         for (var i = 0; i < EntriesPerBucket; i++)
         {
-            var index = startIndex + i;
-            var storedKey = (ulong)Volatile.Read(ref _keys[index]);
-            if (storedKey != key)
+            entry = ReadEntry(startIndex + i);
+            if (entry.Key == key)
             {
-                continue;
+                return true;
             }
-
-            var packed = (ulong)Volatile.Read(ref _packedEntries[index]);
-            // A concurrent writer can change the slot between reading the key and entry.
-            // Re-check the key so callers never receive an entry for a different position.
-            if ((ulong)Volatile.Read(ref _keys[index]) != key)
-            {
-                entry = default;
-                return false;
-            }
-
-            entry = new TranspositionEntry(key, packed);
-            return true;
         }
 
         entry = default;
@@ -106,7 +93,7 @@ internal sealed class TranspositionTable
 
         var entry = new TranspositionEntry(key, score, move, depth, bound, _generation);
         Volatile.Write(ref _packedEntries[index], (long)entry.Packed);
-        Volatile.Write(ref _keys[index], (long)key);
+        Volatile.Write(ref _keysXorPacked[index], (long)(key ^ entry.Packed));
     }
 
     private int FindReplacementIndex(ulong key, int depth)
@@ -140,8 +127,7 @@ internal sealed class TranspositionTable
         for (var i = 0; i < EntriesPerBucket; i++)
         {
             var index = startIndex + i;
-            var storedKey = (ulong)Volatile.Read(ref _keys[index]);
-            if (storedKey == key)
+            if (ReadEntry(index).Key == key)
             {
                 return index;
             }
@@ -155,7 +141,7 @@ internal sealed class TranspositionTable
         for (var i = 0; i < EntriesPerBucket; i++)
         {
             var index = startIndex + i;
-            if (Volatile.Read(ref _keys[index]) == 0)
+            if (ReadEntry(index).IsEmpty)
             {
                 return index;
             }
@@ -202,9 +188,9 @@ internal sealed class TranspositionTable
 
     private TranspositionEntry ReadEntry(int index)
     {
-        var storedKey = (ulong)Volatile.Read(ref _keys[index]);
         var packed = (ulong)Volatile.Read(ref _packedEntries[index]);
-        return new TranspositionEntry(storedKey, packed);
+        var keyXorPacked = (ulong)Volatile.Read(ref _keysXorPacked[index]);
+        return new TranspositionEntry(keyXorPacked ^ packed, packed);
     }
 
     private int GetBucketStartIndex(ulong key)

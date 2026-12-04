@@ -85,4 +85,36 @@ public class TranspositionTableTests
         await Assert.That(table.TryGet(currentKey, out _)).IsTrue();
         await Assert.That(table.TryGet(replacementKey, out _)).IsTrue();
     }
+
+    [Test]
+    public async Task TryGet_WhenThreadsReplaceTheSameBucket_NeverReturnsAnotherKeysEntry()
+    {
+        var table = new TranspositionTable();
+        table.Resize(1);
+        var keys = Enumerable.Range(0, 8).Select(i => 1UL + ((ulong)i * OneMegabyteBucketCount)).ToArray();
+        var mismatches = 0;
+        var deadline = DateTime.UtcNow.AddMilliseconds(500);
+
+        void Run(bool writer, int seed)
+        {
+            var random = new Random(seed);
+            while (DateTime.UtcNow < deadline)
+            {
+                var index = random.Next(keys.Length);
+                if (writer)
+                {
+                    table.Store(keys[index], index, 0, 1, TranspositionBound.Exact);
+                }
+                else if (table.TryGet(keys[index], out var entry) && entry.Score != index)
+                {
+                    Interlocked.Increment(ref mismatches);
+                }
+            }
+        }
+
+        var threadCount = Math.Max(2, Environment.ProcessorCount / 2);
+        await Task.WhenAll(Enumerable.Range(0, threadCount).Select(i => Task.Run(() => Run(i % 2 == 0, i))));
+
+        await Assert.That(mismatches).IsEqualTo(0);
+    }
 }
