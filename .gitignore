@@ -1,4 +1,3 @@
-# .NET
 [Oo]bj/
 [Bb]in/
 .nuget/
@@ -13,7 +12,5 @@ config.json
 *.userprefs
 *DS_Store
 *.sln.ide
-
-# IDEs
 .idea
 .vscode

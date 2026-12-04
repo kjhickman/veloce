@@ -78,7 +78,7 @@ The SPRT script uses:
 - gain SPRT (`just sprt`, `just sprt-dirty`): `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten to `[0, 5]` once gains get small.
 - non-regression SPRT (`just sprt-nonreg`, `just sprt-dirty-nonreg`): `elo0=-5 elo1=0 alpha=0.05 beta=0.05 model=normalized`
 
-A run fails if fastchess fails, if any game ends by time forfeit, illegal move, abandoned, stall or disconnect, or if the log has any `Illegal PV move ... from candidate` warning. Baseline PV warnings are ignored. Check a PGN by hand with `just check-pgn <pgn>` and a log with `just check-log <log>`.
+A run fails if fastchess fails, if any game ends by time forfeit, illegal move, abandoned, stall or disconnect, or if the log has any `Illegal PV move` warning from either engine. An illegal PV move is a serious bug: investigate it before trusting any result. Check a PGN by hand with `just check-pgn <pgn>` and a log with `just check-log <log>`.
 
 Interpretation rule:
 
@@ -113,6 +113,8 @@ Fastchess may generate `config.json` after interrupted runs. It is disposable.
 Keep search changes small and measurable.
 
 Prefer simple implementations before adding infrastructure.
+
+Do not add code comments without the user's consent. Put the reason in a name, a test or the commit subject instead.
 
 For search or evaluation changes, add at least one focused test when the behavior can be expressed with a simple position.
 
