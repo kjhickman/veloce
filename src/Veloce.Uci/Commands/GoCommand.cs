@@ -16,12 +16,12 @@ internal static class GoCommand
         if (settings.Ponder)
         {
             var ponderSettings = SearchSettings.InfiniteSearch(settings.NodeLimit);
-            await session.StartAsync((cancellationToken, searchInfo) => engine.FindBestMove(ponderSettings, searchInfo, cancellationToken));
+            await session.StartAsync(ponderSettings);
             session.PendingPonderSettings = settings;
             return;
         }
 
-        await session.StartAsync((cancellationToken, searchInfo) => engine.FindBestMove(settings, searchInfo, cancellationToken));
+        await session.StartAsync(settings);
     }
 
     private static bool TryHandlePerft(VeloceEngine engine, UciWriter output, string[] commandParts)

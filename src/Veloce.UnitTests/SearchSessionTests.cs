@@ -14,9 +14,9 @@ public class SearchSessionTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse(fen));
         var writer = new StringWriter();
-        var session = new SearchSession(new UciWriter(writer), engine);
+        var session = new SearchSession(new UciWriter(writer), engine, (_, _, _) => throw new InvalidOperationException("search exploded"));
 
-        await session.StartAsync((_, _) => throw new InvalidOperationException("search exploded"));
+        await session.StartAsync(SearchSettings.DepthLimited(1));
         await session.StopAsync();
 
         var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

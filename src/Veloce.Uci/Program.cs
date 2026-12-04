@@ -80,7 +80,7 @@ public static class Program
                             {
                                 session.PendingPonderSettings = null;
                                 await session.StopAsync(emitBestMove: false);
-                                await session.StartAsync((cancellationToken, searchInfo) => engine.FindBestMove(pendingSettings, searchInfo, cancellationToken));
+                                await session.StartAsync(pendingSettings);
                             }
                         }
 

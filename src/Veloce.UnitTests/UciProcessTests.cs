@@ -136,7 +136,7 @@ public class UciProcessTests
     }
 
     [Test]
-    public async Task UciProcess_GoNodesPonder_ReturnsBestMove()
+    public async Task UciProcess_GoNodesPonder_HoldsBestMoveUntilStop()
     {
         using var process = StartUciProcess();
 
@@ -145,11 +145,18 @@ public class UciProcessTests
 
         await SendLine(process, "position startpos");
         await SendLine(process, "go ponder nodes 10");
+        var prematureBestMove = await ReadLineMatchingWithin(
+            process,
+            line => line.StartsWith("bestmove ", StringComparison.Ordinal),
+            TimeSpan.FromMilliseconds(300));
+
+        await SendLine(process, "stop");
         var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
 
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
+        await Assert.That(prematureBestMove).IsNull();
         await AssertBestMoveLine(bestMove);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
@@ -220,6 +227,32 @@ public class UciProcessTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
         await AssertBestMoveLine(bestMove);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_GoInfiniteMated_HoldsBestMoveUntilStop()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position fen rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3");
+        await SendLine(process, "go infinite");
+        var prematureBestMove = await ReadLineMatchingWithin(
+            process,
+            line => line.StartsWith("bestmove ", StringComparison.Ordinal),
+            TimeSpan.FromMilliseconds(300));
+
+        await SendLine(process, "stop");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(prematureBestMove).IsNull();
+        await Assert.That(bestMove).IsEqualTo("bestmove 0000");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
