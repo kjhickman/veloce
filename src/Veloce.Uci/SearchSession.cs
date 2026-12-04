@@ -6,11 +6,11 @@ namespace Veloce.Uci;
 internal sealed class SearchSession(
     UciWriter output,
     VeloceEngine engine,
-    Func<SearchLimits, Action<SearchInfo>, CancellationToken, SearchResult>? search = null)
+    Func<SearchLimits, Action<SearchResult>, CancellationToken, SearchResult>? search = null)
 {
     private readonly Lock _stateLock = new();
     private readonly UciWriter _output = output;
-    private readonly Func<SearchLimits, Action<SearchInfo>, CancellationToken, SearchResult> _search = search ?? engine.FindBestMove;
+    private readonly Func<SearchLimits, Action<SearchResult>, CancellationToken, SearchResult> _search = search ?? engine.FindBestMove;
     private Task? _activeSearch;
     private CancellationTokenSource? _activeSearchCancellation;
     private int _activeSearchId;
@@ -106,11 +106,11 @@ internal sealed class SearchSession(
         {
             var result = _search(limits, info =>
             {
-                _output.WriteLine(UciFormatting.FormatSearchInfo(info));
+                _output.WriteLine(UciFormatting.FormatInfo(info));
                 _output.Flush();
             }, cancellationToken);
 
-            return [UciFormatting.FormatSearchResult(result), UciFormatting.FormatBestMove(result)];
+            return [UciFormatting.FormatInfo(result), UciFormatting.FormatBestMove(result)];
         }
         catch (Exception exception)
         {

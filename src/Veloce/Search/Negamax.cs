@@ -29,7 +29,7 @@ internal sealed partial class Negamax
     public SearchResult FindBestMove(
         Game game,
         SearchLimits limits,
-        Action<SearchInfo>? searchInfo = null,
+        Action<SearchResult>? onDepthCompleted = null,
         CancellationToken cancellationToken = default)
     {
         var now = Stopwatch.GetTimestamp();
@@ -46,20 +46,20 @@ internal sealed partial class Negamax
 
         if (IsDraw(game))
         {
-            return new SearchResult(null, 0, 0, _nodes, Stopwatch.GetElapsedTime(now));
+            return new SearchResult(0, 0, 0, _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
         }
 
         Span<Move> moves = stackalloc Move[218];
         var moveCount = game.WriteLegalMoves(moves);
         if (moveCount == 0)
         {
-            return new SearchResult(null, EvaluateTerminal(game, 0), 0, _nodes, Stopwatch.GetElapsedTime(now));
+            return new SearchResult(0, 0, EvaluateTerminal(game, 0), _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
         }
 
         var bestMove = moves[0];
         var bestScore = MaterialEvaluator.Evaluate(game.Position);
         var completedDepth = 0;
-        var principalVariation = Array.Empty<Move>();
+        Move[] principalVariation = [bestMove];
         var rootKey = GetTranspositionKey(game);
         var diversifiedRootMove = _rootMoveOffset == 0 ? Move.NullMove : moves[_rootMoveOffset % moveCount];
 
@@ -90,7 +90,7 @@ internal sealed partial class Negamax
                 completedDepth = depth;
                 _transpositions.Store(rootKey, ScoreToTable(bestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
                 principalVariation = BuildPrincipalVariation(game, bestMove);
-                searchInfo?.Invoke(new SearchInfo(bestMove, bestScore, completedDepth, _nodes, Stopwatch.GetElapsedTime(now), 0, _selectiveDepth, principalVariation));
+                onDepthCompleted?.Invoke(new SearchResult(completedDepth, _selectiveDepth, bestScore, _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
             }
             catch (OperationCanceledException) when (effectiveCancellation.IsCancellationRequested)
             {
@@ -102,7 +102,7 @@ internal sealed partial class Negamax
             }
         }
 
-        return new SearchResult(bestMove, bestScore, completedDepth, _nodes, Stopwatch.GetElapsedTime(now), 0, _selectiveDepth, principalVariation);
+        return new SearchResult(completedDepth, _selectiveDepth, bestScore, _nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
     }
 
     private Move[] BuildPrincipalVariation(Game game, Move bestMove)

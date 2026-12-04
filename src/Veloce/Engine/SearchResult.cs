@@ -3,11 +3,13 @@ using ChessLite.Movement;
 namespace Veloce.Engine;
 
 public sealed record SearchResult(
-    Move? BestMove,
-    int Score,
     int Depth,
+    int SelectiveDepth,
+    int Score,
     long Nodes,
     TimeSpan Elapsed,
-    int HashFull = 0,
-    int SelectiveDepth = 0,
-    Move[]? PrincipalVariation = null);
+    int HashFull,
+    Move[] PrincipalVariation)
+{
+    public Move? BestMove => PrincipalVariation.Length > 0 ? PrincipalVariation[0] : null;
+}

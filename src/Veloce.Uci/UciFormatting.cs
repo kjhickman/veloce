@@ -34,40 +34,25 @@ public static class UciFormatting
         return $"info string {message.ReplaceLineEndings(" ")}";
     }
 
-    public static string FormatSearchInfo(SearchInfo info)
+    public static string FormatInfo(SearchResult result)
     {
-        return FormatInfoLine(info.Depth, info.SelectiveDepth, info.Score, info.Nodes, info.Elapsed, info.HashFull, info.BestMove, info.PrincipalVariation);
-    }
+        var elapsedMilliseconds = (long)result.Elapsed.TotalMilliseconds;
+        var nodesPerSecond = elapsedMilliseconds > 0 ? result.Nodes * 1000 / elapsedMilliseconds : result.Nodes;
+        var line = $"info depth {result.Depth} seldepth {result.SelectiveDepth} multipv 1 score {FormatScore(result.Score)} nodes {result.Nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {result.HashFull}";
 
-    public static string FormatSearchResult(SearchResult result)
-    {
-        return FormatInfoLine(result.Depth, result.SelectiveDepth, result.Score, result.Nodes, result.Elapsed, result.HashFull, result.BestMove, result.PrincipalVariation);
+        return result.PrincipalVariation.Length > 0
+            ? $"{line} pv {string.Join(' ', result.PrincipalVariation.Select(FormatMove))}"
+            : line;
     }
 
     public static string FormatBestMove(SearchResult result)
     {
-        var bestMove = result.BestMove.HasValue ? FormatMove(result.BestMove.Value) : "0000";
-
-        if (result.BestMove.HasValue && result.PrincipalVariation is { Length: >= 2 } principalVariation)
+        return result.PrincipalVariation switch
         {
-            return $"bestmove {bestMove} ponder {FormatMove(principalVariation[1])}";
-        }
-
-        return $"bestmove {bestMove}";
-    }
-
-    private static string FormatInfoLine(int depth, int selectiveDepth, int score, long nodes, TimeSpan elapsed, int hashFull, Move? bestMove, Move[]? principalVariation)
-    {
-        var elapsedMilliseconds = (long)elapsed.TotalMilliseconds;
-        var nodesPerSecond = elapsedMilliseconds > 0 ? nodes * 1000 / elapsedMilliseconds : nodes;
-        var line = $"info depth {depth} seldepth {selectiveDepth} multipv 1 score {FormatScore(score)} nodes {nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {hashFull}";
-
-        if (principalVariation is { Length: > 0 })
-        {
-            return $"{line} pv {string.Join(' ', principalVariation.Select(FormatMove))}";
-        }
-
-        return bestMove.HasValue ? $"{line} pv {FormatMove(bestMove.Value)}" : line;
+            [] => "bestmove 0000",
+            [var bestMove] => $"bestmove {FormatMove(bestMove)}",
+            [var bestMove, var ponderMove, ..] => $"bestmove {FormatMove(bestMove)} ponder {FormatMove(ponderMove)}",
+        };
     }
 
     private static string FormatScore(int score)

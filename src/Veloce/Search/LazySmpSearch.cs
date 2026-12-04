@@ -35,7 +35,7 @@ internal sealed class LazySmpSearch
     public SearchResult FindBestMove(
         Game game,
         SearchLimits limits,
-        Action<SearchInfo>? searchInfo = null,
+        Action<SearchResult>? onDepthCompleted = null,
         CancellationToken cancellationToken = default)
     {
         _transpositions.NewSearch();
@@ -43,8 +43,7 @@ internal sealed class LazySmpSearch
         var threadCount = ThreadCount;
         if (threadCount == 1)
         {
-            var result = new Negamax(_transpositions).FindBestMove(game.Clone(), limits, WithHashFull(searchInfo), cancellationToken);
-            return result with { HashFull = HashFull };
+            return new Negamax(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, cancellationToken);
         }
 
         using var helperCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -59,7 +58,7 @@ internal sealed class LazySmpSearch
                 CancellationToken.None);
         }
 
-        var mainResult = new Negamax(_transpositions).FindBestMove(game.Clone(), limits, WithHashFull(searchInfo), helperCancellation.Token);
+        var mainResult = new Negamax(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, helperCancellation.Token);
         helperCancellation.Cancel();
 
         var bestResult = mainResult;
@@ -81,10 +80,5 @@ internal sealed class LazySmpSearch
         }
 
         return bestResult with { Nodes = nodes, HashFull = HashFull };
-    }
-
-    private Action<SearchInfo>? WithHashFull(Action<SearchInfo>? searchInfo)
-    {
-        return searchInfo is null ? null : info => searchInfo(info with { HashFull = HashFull });
     }
 }
