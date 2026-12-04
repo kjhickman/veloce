@@ -390,21 +390,14 @@ public class UciProcessTests
 
     private static Process StartUciProcess(params string[] arguments)
     {
-        var repoRoot = FindRepoRoot();
-        var projectPath = Path.Combine(repoRoot, "src", "Veloce.Uci", "Veloce.Uci.csproj");
         var startInfo = new ProcessStartInfo("dotnet")
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-            WorkingDirectory = repoRoot,
         };
-        startInfo.ArgumentList.Add("run");
-        startInfo.ArgumentList.Add("--project");
-        startInfo.ArgumentList.Add(projectPath);
-        startInfo.ArgumentList.Add("--no-restore");
-        startInfo.ArgumentList.Add("--");
+        startInfo.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Veloce.Uci.dll"));
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -488,17 +481,5 @@ public class UciProcessTests
         {
             return "<stderr still open>";
         }
-    }
-
-    private static string FindRepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Veloce.slnx"))) return directory.FullName;
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Could not find repository root.");
     }
 }
