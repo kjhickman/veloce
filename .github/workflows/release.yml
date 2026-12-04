@@ -60,11 +60,9 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-          NOTES: On macOS and Linux, run `chmod +x` on the downloaded binary before starting it. Release assets do not keep the executable bit.
         run: |
           version="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" assets/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Veloce $version" \
-            --notes "$NOTES" \
             --generate-notes
