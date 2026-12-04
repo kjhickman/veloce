@@ -20,6 +20,20 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task NewGame_AfterSearch_ClearsHash()
+    {
+        var engine = new VeloceEngine();
+        engine.SetHashSize(1);
+        engine.FindBestMove(SearchSettings.DepthLimited(6));
+        var hashFullBeforeNewGame = engine.HashFull;
+
+        engine.NewGame();
+
+        await Assert.That(hashFullBeforeNewGame).IsGreaterThan(0);
+        await Assert.That(engine.HashFull).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task FindBestMove_FromFen_ReturnsLegalMove()
     {
         var engine = new VeloceEngine();

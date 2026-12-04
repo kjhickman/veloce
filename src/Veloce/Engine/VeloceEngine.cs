@@ -55,6 +55,7 @@ public class VeloceEngine
     public void NewGame()
     {
         _game = new Game();
+        _search.ClearHash();
     }
 
     public void SetPosition(Position position)
@@ -78,7 +79,6 @@ public class VeloceEngine
         {
             foreach (var fen in BenchPositions.Fens)
             {
-                ClearHash();
                 NewGame();
                 SetPosition(Fen.Parse(fen));
                 var result = FindBestMove(SearchSettings.DepthLimited(depth));
