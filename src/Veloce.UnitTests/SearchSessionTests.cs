@@ -16,7 +16,7 @@ public class SearchSessionTests
         var writer = new StringWriter();
         var session = new SearchSession(new UciWriter(writer), engine, (_, _, _) => throw new InvalidOperationException("search exploded"));
 
-        await session.StartAsync(SearchSettings.DepthLimited(1));
+        await session.StartAsync(new SearchLimits(Depth: 1));
         await session.StopAsync();
 
         var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

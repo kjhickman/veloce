@@ -11,11 +11,11 @@ public class VeloceEngineTests
     {
         var engine = new VeloceEngine();
 
-        var result = engine.FindBestMove();
+        var result = engine.FindBestMove(new SearchLimits(Depth: 8));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
-        await Assert.That(result.Depth).IsEqualTo(SearchSettings.Default.Depth);
+        await Assert.That(result.Depth).IsEqualTo(8);
         await Assert.That(result.Nodes).IsGreaterThan(0);
     }
 
@@ -24,7 +24,7 @@ public class VeloceEngineTests
     {
         var engine = new VeloceEngine();
         engine.SetHashSize(1);
-        engine.FindBestMove(SearchSettings.DepthLimited(6));
+        engine.FindBestMove(new SearchLimits(Depth: 6));
         var hashFullBeforeNewGame = engine.HashFull;
 
         engine.NewGame();
@@ -39,7 +39,7 @@ public class VeloceEngineTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15"));
 
-        var result = engine.FindBestMove();
+        var result = engine.FindBestMove(new SearchLimits(Depth: 8));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -51,7 +51,7 @@ public class VeloceEngineTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1"));
 
-        var result = engine.FindBestMove(SearchSettings.DepthLimited(1));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
         await Assert.That(result.Score).IsGreaterThan(0);
@@ -63,7 +63,7 @@ public class VeloceEngineTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("rk6/8/8/8/8/8/8/Q3K3 w - - 0 1"));
 
-        var result = engine.FindBestMove(SearchSettings.DepthLimited(1));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove?.ToString()).IsNotEqualTo("a1a8");
     }
@@ -82,7 +82,7 @@ public class VeloceEngineTests
         engine.MakeUciMove("d2b1");
         engine.MakeUciMove("f6g8");
 
-        var result = engine.FindBestMove(SearchSettings.DepthLimited(1));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsFalse();
         await Assert.That(result.Score).IsEqualTo(0);
@@ -98,7 +98,7 @@ public class VeloceEngineTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse(fen));
 
-        var result = engine.FindBestMove(SearchSettings.DepthLimited(1));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsFalse();
         await Assert.That(result.Score).IsEqualTo(0);
@@ -112,7 +112,7 @@ public class VeloceEngineTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse($"7k/6Q1/6K1/8/8/8/8/8 b - - {halfmoveClock} 76"));
 
-        var result = engine.FindBestMove(SearchSettings.DepthLimited(1));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsFalse();
         await Assert.That(result.Score).IsLessThan(0);
@@ -123,7 +123,7 @@ public class VeloceEngineTests
     {
         var engine = new VeloceEngine();
 
-        var result = engine.FindBestMove(SearchSettings.Timed(TimeSpan.FromMilliseconds(100)));
+        var result = engine.FindBestMove(new SearchLimits(MoveTime: TimeSpan.FromMilliseconds(100)));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -136,8 +136,8 @@ public class VeloceEngineTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15"));
 
-        var first = engine.FindBestMove(SearchSettings.DepthLimited(3));
-        var second = engine.FindBestMove(SearchSettings.DepthLimited(3));
+        var first = engine.FindBestMove(new SearchLimits(Depth: 3));
+        var second = engine.FindBestMove(new SearchLimits(Depth: 3));
 
         await Assert.That(second.BestMove).IsEqualTo(first.BestMove);
         await Assert.That(second.Nodes).IsLessThan(first.Nodes);
@@ -150,7 +150,7 @@ public class VeloceEngineTests
         engine.SetThreadCount(2);
         var legalMovesBefore = CountLegalMoves(engine);
 
-        var result = engine.FindBestMove(SearchSettings.DepthLimited(2));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 2));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();

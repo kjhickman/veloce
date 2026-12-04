@@ -4,6 +4,8 @@ namespace Veloce.Uci.Commands;
 
 internal static class GoCommand
 {
+    private const int DefaultDepth = 8;
+
     public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, string[] commandParts)
     {
         if (TryHandlePerft(engine, output, commandParts))
@@ -11,17 +13,17 @@ internal static class GoCommand
             return;
         }
 
-        var settings = ParseSearchSettings(engine, commandParts);
+        var infinite = commandParts.Any(part => IsToken(part, "infinite"));
+        var limits = ParseLimits(engine, commandParts, infinite);
 
-        if (settings.Ponder)
+        if (commandParts.Any(part => IsToken(part, "ponder")))
         {
-            var ponderSettings = SearchSettings.InfiniteSearch(settings.NodeLimit);
-            await session.StartAsync(ponderSettings);
-            session.PendingPonderSettings = settings;
+            await session.StartAsync(new SearchLimits(Nodes: limits.Nodes), waitForStop: true);
+            session.PendingPonderHit = (limits, infinite);
             return;
         }
 
-        await session.StartAsync(settings);
+        await session.StartAsync(limits, waitForStop: infinite);
     }
 
     private static bool TryHandlePerft(VeloceEngine engine, UciWriter output, string[] commandParts)
@@ -46,18 +48,15 @@ internal static class GoCommand
         return false;
     }
 
-    private static SearchSettings ParseSearchSettings(VeloceEngine engine, string[] commandParts)
+    private static SearchLimits ParseLimits(VeloceEngine engine, string[] commandParts, bool infinite)
     {
-        var depth = SearchSettings.Default.Depth;
-        var hasDepth = false;
+        int? depth = null;
         int? whiteTime = null;
         int? blackTime = null;
         var whiteIncrement = 0;
         var blackIncrement = 0;
         int? moveTime = null;
         var movesToGo = 30;
-        var infinite = commandParts.Any(part => IsToken(part, "infinite"));
-        var ponder = commandParts.Any(part => IsToken(part, "ponder"));
         long? nodeLimit = null;
 
         for (var i = 1; i < commandParts.Length - 1; i++)
@@ -68,7 +67,6 @@ internal static class GoCommand
             if (IsToken(parameter, "depth") && int.TryParse(value, out var parsedDepth))
             {
                 depth = Math.Max(1, parsedDepth);
-                hasDepth = true;
             }
             else if (IsToken(parameter, "movetime") && int.TryParse(value, out var parsedMoveTime))
             {
@@ -102,12 +100,12 @@ internal static class GoCommand
 
         if (infinite)
         {
-            return SearchSettings.InfiniteSearch(nodeLimit, ponder);
+            return new SearchLimits(Nodes: nodeLimit);
         }
 
         if (moveTime.HasValue)
         {
-            return SearchSettings.Timed(TimeSpan.FromMilliseconds(moveTime.Value), hasDepth ? depth : null, nodeLimit, ponder);
+            return new SearchLimits(depth, TimeSpan.FromMilliseconds(moveTime.Value), nodeLimit);
         }
 
         var remaining = engine.WhiteToMove ? whiteTime : blackTime;
@@ -115,10 +113,10 @@ internal static class GoCommand
         {
             var increment = engine.WhiteToMove ? whiteIncrement : blackIncrement;
             var budget = CalculateMoveTime(remaining.Value, increment, movesToGo);
-            return SearchSettings.Timed(budget, hasDepth ? depth : null, nodeLimit, ponder);
+            return new SearchLimits(depth, budget, nodeLimit);
         }
 
-        return SearchSettings.DepthLimited(depth, nodeLimit, ponder);
+        return new SearchLimits(depth ?? DefaultDepth, null, nodeLimit);
     }
 
     private static TimeSpan CalculateMoveTime(int remainingMilliseconds, int incrementMilliseconds, int movesToGo)

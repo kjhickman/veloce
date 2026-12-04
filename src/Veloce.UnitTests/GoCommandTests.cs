@@ -41,14 +41,14 @@ public class GoCommandTests
         return (depth, moveTimeMilliseconds is { } milliseconds ? TimeSpan.FromMilliseconds(milliseconds) : null, nodes);
     }
 
-    private static (int? Depth, TimeSpan? MoveTime, long? Nodes)? Describe(SearchSettings? settings)
+    private static (int? Depth, TimeSpan? MoveTime, long? Nodes)? Describe(SearchLimits? limits)
     {
-        if (settings is null)
+        if (limits is null)
         {
             return null;
         }
 
-        return (settings.Depth == SearchSettings.UnlimitedDepth ? null : settings.Depth, settings.MoveTime, settings.NodeLimit);
+        return (limits.Depth, limits.MoveTime, limits.Nodes);
     }
 
     private static async Task<(List<(int? Depth, TimeSpan? MoveTime, long? Nodes)> Searched, (int? Depth, TimeSpan? MoveTime, long? Nodes)? Pending)> RunGo(string fen, string command)
@@ -57,18 +57,18 @@ public class GoCommandTests
         engine.SetPosition(Fen.Parse(fen));
         var output = new UciWriter(new StringWriter());
         var searched = new List<(int? Depth, TimeSpan? MoveTime, long? Nodes)>();
-        var session = new SearchSession(output, engine, (settings, _, _) =>
+        var session = new SearchSession(output, engine, (limits, _, _) =>
         {
             lock (searched)
             {
-                searched.Add(Describe(settings)!.Value);
+                searched.Add(Describe(limits)!.Value);
             }
 
             return new SearchResult(null, 0, 0, 0, TimeSpan.Zero);
         });
 
         await GoCommand.HandleAsync(engine, session, output, command.Split(' '));
-        var pending = Describe(session.PendingPonderSettings);
+        var pending = Describe(session.PendingPonderHit?.Limits);
         await session.StopAsync();
 
         return (searched, pending);

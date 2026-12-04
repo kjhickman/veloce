@@ -80,12 +80,11 @@ public static class Program
 
                     case "ponderhit":
                         {
-                            var pendingSettings = session.PendingPonderSettings;
-                            if (pendingSettings is not null)
+                            if (session.PendingPonderHit is { } ponderHit)
                             {
-                                session.PendingPonderSettings = null;
+                                session.PendingPonderHit = null;
                                 await session.StopAsync(emitBestMove: false);
-                                await session.StartAsync(pendingSettings);
+                                await session.StartAsync(ponderHit.Limits, ponderHit.WaitForStop);
                             }
                         }
 

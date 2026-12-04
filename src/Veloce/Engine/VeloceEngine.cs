@@ -14,11 +14,11 @@ public class VeloceEngine
     private Game _game = new();
 
     public SearchResult FindBestMove(
-        SearchSettings? settings = null,
+        SearchLimits limits,
         Action<SearchInfo>? searchInfo = null,
         CancellationToken cancellationToken = default)
     {
-        return _search.FindBestMove(_game, settings ?? SearchSettings.Default, searchInfo, cancellationToken);
+        return _search.FindBestMove(_game, limits, searchInfo, cancellationToken);
     }
 
     public void SetHashSize(int megabytes)
@@ -73,7 +73,7 @@ public class VeloceEngine
         {
             engine.NewGame();
             engine.SetPosition(Fen.Parse(fen));
-            var result = engine.FindBestMove(SearchSettings.DepthLimited(depth));
+            var result = engine.FindBestMove(new SearchLimits(Depth: depth));
             nodes += result.Nodes;
             elapsed += result.Elapsed;
         }

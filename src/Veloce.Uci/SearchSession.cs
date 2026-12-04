@@ -6,19 +6,19 @@ namespace Veloce.Uci;
 internal sealed class SearchSession(
     UciWriter output,
     VeloceEngine engine,
-    Func<SearchSettings, Action<SearchInfo>, CancellationToken, SearchResult>? search = null)
+    Func<SearchLimits, Action<SearchInfo>, CancellationToken, SearchResult>? search = null)
 {
     private readonly Lock _stateLock = new();
     private readonly UciWriter _output = output;
-    private readonly Func<SearchSettings, Action<SearchInfo>, CancellationToken, SearchResult> _search = search ?? engine.FindBestMove;
+    private readonly Func<SearchLimits, Action<SearchInfo>, CancellationToken, SearchResult> _search = search ?? engine.FindBestMove;
     private Task? _activeSearch;
     private CancellationTokenSource? _activeSearchCancellation;
     private int _activeSearchId;
     private bool _suppressBestMove;
 
-    public SearchSettings? PendingPonderSettings { get; set; }
+    public (SearchLimits Limits, bool WaitForStop)? PendingPonderHit { get; set; }
 
-    public async ValueTask StartAsync(SearchSettings settings)
+    public async ValueTask StartAsync(SearchLimits limits, bool waitForStop = false)
     {
         await StopAsync();
 
@@ -27,7 +27,7 @@ internal sealed class SearchSession(
             _activeSearchCancellation = new CancellationTokenSource();
             var searchCancellation = _activeSearchCancellation;
             var searchId = ++_activeSearchId;
-            _activeSearch = Task.Run(() => CompleteSearch(settings, searchCancellation, searchId), CancellationToken.None);
+            _activeSearch = Task.Run(() => CompleteSearch(limits, waitForStop, searchCancellation, searchId), CancellationToken.None);
         }
     }
 
@@ -36,7 +36,7 @@ internal sealed class SearchSession(
         Task? activeSearch;
         lock (_stateLock)
         {
-            PendingPonderSettings = null;
+            PendingPonderHit = null;
 
             if (!emitBestMove)
             {
@@ -56,14 +56,15 @@ internal sealed class SearchSession(
     }
 
     private void CompleteSearch(
-        SearchSettings settings,
+        SearchLimits limits,
+        bool waitForStop,
         CancellationTokenSource searchCancellation,
         int searchId)
     {
         try
         {
-            var resultLines = RunSearch(settings, searchCancellation.Token);
-            if (settings.Infinite)
+            var resultLines = RunSearch(limits, searchCancellation.Token);
+            if (waitForStop)
             {
                 searchCancellation.Token.WaitHandle.WaitOne();
             }
@@ -99,11 +100,11 @@ internal sealed class SearchSession(
         }
     }
 
-    private string[] RunSearch(SearchSettings settings, CancellationToken cancellationToken)
+    private string[] RunSearch(SearchLimits limits, CancellationToken cancellationToken)
     {
         try
         {
-            var result = _search(settings, info =>
+            var result = _search(limits, info =>
             {
                 _output.WriteLine(UciFormatting.FormatSearchInfo(info));
                 _output.Flush();

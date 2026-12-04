@@ -28,17 +28,17 @@ internal sealed partial class Negamax
 
     public SearchResult FindBestMove(
         Game game,
-        SearchSettings settings,
+        SearchLimits limits,
         Action<SearchInfo>? searchInfo = null,
         CancellationToken cancellationToken = default)
     {
         var now = Stopwatch.GetTimestamp();
         _nodes = 0;
-        _nodeLimit = settings.NodeLimit ?? long.MaxValue;
+        _nodeLimit = limits.Nodes ?? long.MaxValue;
         _selectiveDepth = 0;
         ResetSearchHeuristics();
 
-        using var timeLimit = settings.MoveTime.HasValue ? new CancellationTokenSource(settings.MoveTime.Value) : null;
+        using var timeLimit = limits.MoveTime.HasValue ? new CancellationTokenSource(limits.MoveTime.Value) : null;
         using var linkedCancellation = timeLimit is null
             ? null
             : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
@@ -63,8 +63,9 @@ internal sealed partial class Negamax
         var rootKey = GetTranspositionKey(game);
         var diversifiedRootMove = _rootMoveOffset == 0 ? Move.NullMove : moves[_rootMoveOffset % moveCount];
 
-        var startDepth = Math.Min(settings.Depth, 1 + _depthOffset);
-        for (var depth = startDepth; depth <= settings.Depth; depth++)
+        var maxDepth = Math.Max(1, limits.Depth ?? int.MaxValue);
+        var startDepth = Math.Min(maxDepth, 1 + _depthOffset);
+        for (var depth = startDepth; depth <= maxDepth; depth++)
         {
             try
             {
