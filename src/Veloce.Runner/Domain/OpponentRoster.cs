@@ -23,7 +23,7 @@ internal sealed class OpponentRoster
 {
     public const string CandidateName = "Veloce";
 
-    private OpponentRoster(string ccrlList, string ccrlSnapshot, ImmutableArray<RatedOpponent> engines)
+    internal OpponentRoster(string ccrlList, string ccrlSnapshot, ImmutableArray<RatedOpponent> engines)
     {
         CcrlList = ccrlList;
         CcrlSnapshot = ccrlSnapshot;
@@ -164,7 +164,7 @@ internal sealed class OpponentRoster
         element.GetProperty(property).GetString() is { } value && IsText(value)
             ? value : throw new UsageException($"'{property}' must be non-empty text without control characters.");
 
-    private static bool IsText(string? value) => !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
+    internal static bool IsText(string? value) => !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
 
     private static decimal ReadPositive(JsonElement element, string property) =>
         element.TryGetDecimal(out var value) && value > 0

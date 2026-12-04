@@ -34,23 +34,6 @@ internal interface IRemoteWorkerProtocol
 
 internal sealed record RunnerMachine(string Id, string Name, string State, string Region, DateTimeOffset Deadline);
 
-internal sealed class NotImplementedYetFlyService : IFlyHostProvider, IFlyAdmin, IRemoteWorkerProtocol
-{
-    public Task<IExecutionHost> ResolveAsync(Target.Fly target, Repository repo, OpponentRoster? opponents, OpeningSnapshot book, CancellationToken ct) =>
-        throw Unavailable();
-
-    public Task<ImageDigest> BuildImageAsync(Repository repo, FlyApp app, string tag, bool remote, Action<RunLine> onLine, CancellationToken ct) =>
-        throw Unavailable();
-
-    public Task<IReadOnlyList<RunnerMachine>> StatusAsync(FlyApp app, CancellationToken ct) => throw Unavailable();
-
-    public Task<IReadOnlyList<RunnerMachine>> CleanupAsync(FlyApp app, string? machineId, bool dryRun, CancellationToken ct) => throw Unavailable();
-
-    public Task<int> ExecuteAsync(RunId id, Action<RunLine> onLine, CancellationToken ct) => throw Unavailable();
-
-    private static RunnerException Unavailable() => new("Fly execution is not available in this build.");
-}
-
 internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IFlyHostProvider fly)
 {
     public Task<IExecutionHost> ResolveAsync(RunRequest request, Repository repo, OpponentRoster? opponents, OpeningSnapshot book, CancellationToken ct) =>
