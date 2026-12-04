@@ -4,6 +4,10 @@
 
 Veloce is a UCI chess engine. The current workflow is designed for small search and evaluation iterations measured against the last accepted baseline with fastchess SPRT.
 
+## ChessLite
+
+Veloce depends on the ChessLite NuGet package for board representation and move generation. We also maintain ChessLite. If a change or new API in ChessLite would make Veloce simpler or faster, tell the user, for example a missing query, an allocation-free overload, or a cheaper check. Don't work around a ChessLite gap silently.
+
 ## Commands
 
 Run fast checks for all code changes:
