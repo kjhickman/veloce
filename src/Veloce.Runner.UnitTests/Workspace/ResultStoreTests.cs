@@ -1,0 +1,171 @@
+using Veloce.Runner.Domain;
+using Veloce.Runner.Execution;
+using Veloce.Runner.Workspace;
+
+namespace Veloce.Runner.UnitTests.Workspace;
+
+public class ResultStoreTests
+{
+    [Test]
+    [Arguments("sprt_h0", "H0")]
+    [Arguments("sprt_h1", "H1")]
+    public async Task ReusesOnlyExactDecisionsAndPrintsTheLastFourSummaries(string reason, string decision)
+    {
+        using var sandbox = new RunnerFixture();
+        var (repo, store, id, key, plan, run) = BeginSprt(sandbox);
+        await using var disposable = run;
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, reason,
+            "Elo: old\nElo: 6\nGames: 20\nPtnml(0-2): 1 1 3 2 3\nLLR: 3\nhuman text\n");
+
+        var fresh = await run.FinalizeAsync(evidence, default);
+        var hit = await store.FindReusableAsync(repo, key, plan, default);
+
+        await Assert.That(fresh).IsEqualTo(new RunOutcome.Decided(run.Files.Root, Enum.Parse<SprtDecision>(decision), Reused: false));
+        await Assert.That(hit!.Outcome).IsEqualTo(new RunOutcome.Decided(run.Files.Root, Enum.Parse<SprtDecision>(decision), Reused: true));
+        await Assert.That(hit.SummaryLines.SequenceEqual(["Elo: 6", "Games: 20", "Ptnml(0-2): 1 1 3 2 3", "LLR: 3"])).IsTrue();
+        await Assert.That(hit.DecisionLine).IsEqualTo($"SPRT result: {decision} accepted");
+        await Assert.That(File.ReadLines(run.Files.RunLog).Last()).IsEqualTo(hit.DecisionLine);
+        await Assert.That(File.Exists(run.Files.RunLog + ".partial")).IsFalse();
+
+        var changed = new[]
+        {
+            new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, RunnerFixture.Schedule(10), key.BookSha256, key.Target, key.Runtime),
+            new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, key.Schedule, key.BookSha256, "fly:performance-16x:iad", key.Runtime),
+            new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, key.Schedule, new string('b', 64), key.Target, key.Runtime),
+            new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, key.Schedule, key.BookSha256, key.Target, "osx-arm64:other"),
+            new ReuseKey(key.CandidateTree, key.BaselineTree, SprtBounds.Create(SprtMode.Gain, 0, 5), key.Schedule, key.BookSha256, key.Target, key.Runtime)
+        };
+        foreach (var other in changed)
+            await Assert.That(await store.FindReusableAsync(repo, other, new MatchPlan.Sprt(other.Schedule, other.BookSha256, other.Bounds), default)).IsNull();
+    }
+
+    [Test]
+    public async Task CompletedEventOverridesMisleadingHumanH1AndChildCannotSpoofMetadata()
+    {
+        using var sandbox = new RunnerFixture();
+        var (repo, store, id, key, plan, run) = BeginSprt(sandbox);
+        await using var disposable = run;
+        run.Append(new RunLine($"a child line\n{key.Format()}\r\nSPRT result: H1 accepted", false));
+        run.Append(new RunLine("SPRT result: H0 accepted", true));
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "completed", "SPRT: H1 was accepted\n");
+
+        await Assert.That(await run.FinalizeAsync(evidence, default)).IsEqualTo(new RunOutcome.Inconclusive(run.Files.Root));
+        var log = await File.ReadAllLinesAsync(run.Files.RunLog);
+        await Assert.That(log.Count(line => line.StartsWith("Reuse key: ", StringComparison.Ordinal))).IsEqualTo(1);
+        await Assert.That(log.Any(line => line.StartsWith("SPRT result:", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(log.Contains("[out] SPRT result: H1 accepted")).IsTrue();
+        await Assert.That(log.Contains("[err] SPRT result: H0 accepted")).IsTrue();
+        await Assert.That(await store.FindReusableAsync(repo, key, plan, default)).IsNull();
+    }
+
+    [Test]
+    [Arguments("games.pgn")]
+    [Arguments("status.json")]
+    [Arguments("foreign-artifact")]
+    [Arguments("missing-digest")]
+    [Arguments("wrong-exit")]
+    [Arguments("wrong-marker")]
+    [Arguments("partial-log")]
+    public async Task ReuseRejectsTamperedOrUnfinalizedEvidence(string tamper)
+    {
+        using var sandbox = new RunnerFixture();
+        var (repo, store, id, key, plan, run) = BeginSprt(sandbox);
+        await using var disposable = run;
+        var files = run.Files;
+        var evidence = await WriteEvidenceAsync(files, id, plan, "sprt_h1");
+        await run.FinalizeAsync(evidence, default);
+        await Assert.That(await store.FindReusableAsync(repo, key, plan, default)).IsNotNull();
+
+        if (tamper == "games.pgn")
+            File.WriteAllText(files.Pgn, File.ReadAllText(files.Pgn).Replace("1. e4", "1. d4", StringComparison.Ordinal));
+        else if (tamper == "wrong-marker")
+            File.WriteAllText(files.RunLog, File.ReadAllText(files.RunLog).Replace("H1 accepted", "H0 accepted", StringComparison.Ordinal));
+        else if (tamper == "partial-log")
+            File.Move(files.RunLog, files.RunLog + ".partial");
+        else
+        {
+            var receipt = evidence.Receipt;
+            receipt = tamper switch
+            {
+                "status.json" => receipt with { RunId = "other" },
+                "foreign-artifact" => receipt with { Artifacts = receipt.Artifacts.Add(new("../other.pgn", 0, BookHash)) },
+                "missing-digest" => receipt with { Artifacts = [.. receipt.Artifacts.Where(item => item.Name != "games.pgn")] },
+                _ => receipt with { Stages = receipt.Stages.SetItem(0, receipt.Stages[0] with { Exit = new(7, null, false) }) }
+            };
+            File.Delete(files.Status);
+            await ReceiptFile.WriteAsync(files, receipt, default);
+        }
+
+        await Assert.That(await store.FindReusableAsync(repo, key, plan, default)).IsNull();
+    }
+
+    [Test]
+    [Arguments("time forfeit", "")]
+    [Arguments("normal", "Warning; Illegal PV move baseline: e2e5")]
+    public async Task InvalidPgnOrLogFinalizesFailureWithoutDecision(string termination, string rawLog)
+    {
+        using var sandbox = new RunnerFixture();
+        var (repo, store, id, key, plan, run) = BeginSprt(sandbox);
+        await using var disposable = run;
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "sprt_h1", rawLog, termination);
+
+        await Assert.That(await run.FinalizeAsync(evidence, default) is RunOutcome.Failed).IsTrue();
+        var log = await File.ReadAllTextAsync(run.Files.RunLog);
+        await Assert.That(log).Contains("[runner] SPRT failed:");
+        await Assert.That(log.Contains("SPRT result:", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(await store.FindReusableAsync(repo, key, plan, default)).IsNull();
+    }
+
+    [Test]
+    public async Task GauntletFinalizesWithTheVeloceRating()
+    {
+        using var sandbox = new RunnerFixture();
+        var repo = new Repository(sandbox.Root);
+        var id = RunId.New();
+        var plan = RunnerFixture.Gauntlet(BookHash);
+        await using var run = new ResultStore().Begin(repo, id, plan, null, Snapshots(repo), isDirty: true);
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "completed");
+
+        await Assert.That(await run.FinalizeAsync(evidence, default)).IsEqualTo(
+            new RunOutcome.Rated(run.Files.Root, new EngineRating("Veloce", 1934.5m, 12.5m, 200)));
+        await Assert.That(run.Files.Root).IsEqualTo(Path.Combine(repo.Root, "artifacts", "results", "gauntlet", id.Value));
+        await Assert.That(await File.ReadAllTextAsync(run.Files.RunLog)).Contains("Dirty candidate:");
+        await Assert.That(File.Exists(run.Files.RunLog + ".partial")).IsFalse();
+    }
+
+    private static readonly string BookHash = new('a', 64);
+
+    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.Sprt, ResultRun) BeginSprt(RunnerFixture sandbox)
+    {
+        var repo = new Repository(sandbox.Root);
+        var id = RunId.New();
+        var store = new ResultStore();
+        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), BookHash, SprtBounds.Create(SprtMode.Gain));
+        var snapshots = Snapshots(repo);
+        var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, plan.Bounds, plan.Schedule, plan.BookSha256, "local", "osx-arm64:tool");
+        return (repo, store, id, key, plan, store.Begin(repo, id, plan, key, snapshots, isDirty: false));
+    }
+
+    private static SourceSnapshots Snapshots(Repository repo) => new(new EngineSnapshot(repo.Root, new string('c', 40), new string('d', 40)),
+        new EngineSnapshot(repo.Root, new string('e', 40), new string('f', 40)), new OpeningSnapshot("book", BookHash));
+
+    private static async Task<ExecutionEvidence> WriteEvidenceAsync(EvidenceFiles files, RunId id, MatchPlan plan,
+        string reason, string rawLog = "Games: 20\n", string termination = "normal")
+    {
+        RunnerFixture.WriteMatch(files, reason, termination);
+        File.WriteAllText(files.FastchessLog, rawLog);
+        var exit = RunnerFixture.Success;
+        StageExit[] stages = [new(WorkerStage.Compliance, "candidate", exit), new(WorkerStage.Compliance, "baseline", exit), new(WorkerStage.Fastchess, null, exit)];
+        if (plan is MatchPlan.Gauntlet gauntlet)
+        {
+            File.WriteAllText(files.Anchors, "\"First, Rated\",1800\n\"Second Rated\",2100\n");
+            RunnerFixture.WriteRatings(files);
+            stages = [new(WorkerStage.Compliance, "Veloce", exit), .. gauntlet.Roster.Engines.Select(opponent => new StageExit(WorkerStage.Compliance, opponent.PgnName, exit)),
+                new(WorkerStage.Fastchess, null, exit), new(WorkerStage.Ordo, null, exit)];
+        }
+
+        var receipt = new WorkerReceipt(1, id.Value, WorkerStop.Finished, [.. stages], await ReceiptFile.HashArtifactsAsync(files, default), null);
+        await ReceiptFile.WriteAsync(files, receipt, default);
+        return new ExecutionEvidence(files, receipt);
+    }
+}

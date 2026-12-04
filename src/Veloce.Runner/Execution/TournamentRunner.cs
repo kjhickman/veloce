@@ -1,0 +1,95 @@
+using Veloce.Runner.Domain;
+using Veloce.Runner.Workspace;
+
+namespace Veloce.Runner.Execution;
+
+internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hosts, ResultStore results)
+{
+    public async Task<RunOutcome> RunAsync(RunRequest request, Action<RunLine> onLine, CancellationToken ct)
+    {
+        var repo = await sources.FindRepositoryAsync(Environment.CurrentDirectory, ct);
+        var scratch = Directory.CreateTempSubdirectory("veloce-runner-");
+        try
+        {
+            var snapshots = await sources.CaptureAsync(repo, request, scratch.FullName, ct);
+            OpponentRoster? opponents = null;
+            if (request is RunRequest.Gauntlet gauntlet)
+            {
+                var selection = gauntlet.Roster;
+                if (request.Target is Target.Fly && selection.LocalOpponentsDirectory is not null)
+                    throw new UsageException("--opponents-dir cannot be used with --fly.");
+
+                var path = selection.File ?? Path.Combine(repo.Root, "tools", "runner", "engines.json");
+                opponents = (await OpponentRoster.LoadAsync(path, ct)).Select(selection, request.Play.EngineThreads);
+            }
+
+            var host = await hosts.ResolveAsync(request, repo, opponents, snapshots.Book, ct);
+            var profile = host.Profile;
+            var play = request.Play;
+            if (play.Concurrency is { } explicitConcurrency && (long)explicitConcurrency * play.EngineThreads > profile.Cores)
+                throw new UsageException($"Concurrency {explicitConcurrency} with {play.EngineThreads} engine threads exceeds {profile.Cores} host cores.");
+
+            var schedule = new MatchSchedule(play.TimeControl, play.Rounds, play.EngineThreads,
+                play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads));
+            MatchPlan plan;
+            ReuseKey? key = null;
+            if (request is RunRequest.Sprt sprt)
+            {
+                var sprtPlan = new MatchPlan.Sprt(schedule, snapshots.Book.Sha256, sprt.Bounds);
+                plan = sprtPlan;
+                key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
+                    snapshots.Book.Sha256, profile.TargetKey, profile.RuntimeKey);
+                if (sprt.Reuse && await results.FindReusableAsync(repo, key, sprtPlan, ct) is { } hit)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    onLine(new RunLine($"Reusing SPRT result in '{hit.Outcome.ResultDirectory}'.", false));
+                    onLine(new RunLine(hit.Key.Format(), false));
+                    foreach (var line in hit.SummaryLines)
+                        onLine(new RunLine(line, false));
+                    onLine(new RunLine(hit.DecisionLine, false));
+                    return hit.Outcome;
+                }
+            }
+            else
+            {
+                var selection = ((RunRequest.Gauntlet)request).Roster;
+                plan = new MatchPlan.Gauntlet(schedule, snapshots.Book.Sha256, opponents!, selection.AnchorMode, selection.Simulations);
+            }
+
+            var id = RunId.New();
+            await using var run = results.Begin(repo, id, plan, key, snapshots, request.Source == SourcePolicy.Dirty);
+            var location = $"Results: {run.Files.Root}";
+            run.AppendDiagnostic(location);
+            onLine(new RunLine(location, false));
+            ExecutionEvidence evidence;
+            try
+            {
+                var job = await sources.PublishAsync(snapshots, id, plan, profile.EngineRid, scratch.FullName, Forward, ct);
+                evidence = await host.ExecuteAsync(job, run.Files, Forward, ct);
+            }
+            catch (Exception ex) when (ex is RunnerException or IOException or UnauthorizedAccessException)
+            {
+                return await run.FailAsync(ex.Message, ct);
+            }
+
+            return await run.FinalizeAsync(evidence, ct);
+
+            void Forward(RunLine line)
+            {
+                run.Append(line);
+                onLine(line);
+            }
+        }
+        finally
+        {
+            try
+            {
+                scratch.Delete(recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                onLine(new RunLine($"Cannot remove scratch directory '{scratch.FullName}': {ex.Message}", true));
+            }
+        }
+    }
+}

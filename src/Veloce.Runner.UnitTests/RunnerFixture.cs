@@ -1,0 +1,88 @@
+using System.Diagnostics;
+using Veloce.Runner.Domain;
+using Veloce.Runner.Execution;
+using Veloce.Runner.Processes;
+
+namespace Veloce.Runner.UnitTests;
+
+internal sealed class RunnerFixture : IDisposable
+{
+    public RunnerFixture()
+    {
+        var repo = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(repo.FullName, "Veloce.slnx")))
+            repo = repo.Parent ?? throw new InvalidOperationException("Cannot locate the test repository.");
+
+        Root = Directory.CreateDirectory(Path.Combine(repo.FullName, "artifacts", "runner-tests", Guid.NewGuid().ToString("N"))).FullName;
+    }
+
+    public string Root { get; }
+    public void Dispose() => Directory.Delete(Root, recursive: true);
+
+    public static string Write(string root, string relative, string text)
+    {
+        var path = Path.Combine(root, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    public static readonly ChildExit Success = new(0, null, false);
+
+    public static readonly string RosterJson = """
+        {
+          "schemaVersion": 1,
+          "ccrl": { "list": "40/15", "snapshot": "2024-11-16" },
+          "engines": [
+            {
+              "id": "first", "pgnName": "First, Rated", "elo": 1800, "uncertainty": 20, "supportsThreads": true,
+              "uciOptions": { "Own Book": "book with spaces.bin", "Threads": "2" },
+              "source": { "repo": "https://example.test/first", "tag": "v1", "commit": "1111111111111111111111111111111111111111", "license": "MIT" }
+            },
+            {
+              "id": "second", "pgnName": "Second Rated", "elo": 2100, "uncertainty": 30, "supportsThreads": true,
+              "source": { "repo": "https://example.test/second", "tag": "v1", "commit": "2222222222222222222222222222222222222222", "license": "MIT" }
+            },
+            {
+              "id": "disabled", "pgnName": "Disabled", "elo": 2600, "enabled": false,
+              "source": { "repo": "https://example.test/disabled", "tag": "v1", "commit": "3333333333333333333333333333333333333333", "license": "MIT" }
+            }
+          ]
+        }
+        """;
+
+    public static MatchSchedule Schedule(int threads = 1) => new(TimeControl.Parse("5+0.05"), 100, threads, 2);
+
+    public static MatchPlan.Gauntlet Gauntlet(string bookHash, int threads = 1, AnchorMode mode = AnchorMode.Fixed) =>
+        new(Schedule(threads), bookHash, OpponentRoster.ParseJson(RosterJson).Select(new RosterSelection(anchorMode: mode), threads), mode);
+
+    public static void WriteMatch(EvidenceFiles files, string reason, string termination = "normal")
+    {
+        File.WriteAllText(files.Pgn, $"[Event \"Tournament\"]\n[Termination \"{termination}\"]\n\n1. e4 1-0\n");
+        File.WriteAllText(files.Events, $$"""{"event":"tournament_finished","reason":"{{reason}}"}""");
+    }
+
+    public static void WriteRatings(EvidenceFiles files)
+    {
+        File.WriteAllText(files.RatingsCsv, "PLAYER,RATING,ERROR,PLAYED\nVeloce,1934.5,12.5,200\n");
+        File.WriteAllText(files.RatingsText, "Veloce Ordo report");
+    }
+}
+
+internal sealed class FakeProcesses : IChildProcesses
+{
+    public Func<ProcessStartInfo, CancellationToken, string?, Task<CapturedChild>>? Capture { get; init; }
+    public Func<ProcessStartInfo, CancellationToken, Task<ChildExit>>? Run { get; init; }
+    public Func<ProcessStartInfo, Action<RunLine>, CancellationToken, Task<ChildExit>>? Stream { get; set; }
+
+    public Task<CapturedChild> CaptureAsync(ProcessStartInfo start, CancellationToken ct, string? standardInput = null) =>
+        Capture?.Invoke(start, ct, standardInput) ?? throw Unexpected(start);
+
+    public Task<ChildExit> RunAsync(ProcessStartInfo start, CancellationToken ct) => Run?.Invoke(start, ct) ?? throw Unexpected(start);
+
+    public Task<ChildExit> StreamAsync(ProcessStartInfo start, Action<RunLine> onLine, CancellationToken ct) =>
+        Stream?.Invoke(start, onLine, ct) ?? throw Unexpected(start);
+
+    private static InvalidOperationException Unexpected(ProcessStartInfo start) =>
+        new($"Unexpected child: {start.FileName} {string.Join(' ', start.ArgumentList)}");
+}
