@@ -24,7 +24,7 @@ internal interface IFlyAdmin
 {
     Task<ImageDigest> BuildImageAsync(Repository repo, FlyApp app, string tag, bool remote, Action<RunLine> onLine, CancellationToken ct);
     Task<IReadOnlyList<RunnerMachine>> StatusAsync(FlyApp app, CancellationToken ct);
-    Task<IReadOnlyList<RunnerMachine>> CleanupAsync(FlyApp app, string? machineId, bool dryRun, CancellationToken ct);
+    Task<IReadOnlyList<RunnerMachine>> CleanupAsync(FlyApp app, string? machineId, bool all, bool dryRun, CancellationToken ct);
 }
 
 internal interface IRemoteWorkerProtocol

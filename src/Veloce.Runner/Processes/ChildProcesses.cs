@@ -11,7 +11,6 @@ internal sealed record CapturedChild(ChildExit Exit, string StandardOutput, stri
 internal interface IChildProcesses
 {
     Task<CapturedChild> CaptureAsync(ProcessStartInfo start, CancellationToken ct, string? standardInput = null);
-    Task<ChildExit> RunAsync(ProcessStartInfo start, CancellationToken ct);
     Task<ChildExit> StreamAsync(ProcessStartInfo start, Action<RunLine> onLine, CancellationToken ct);
 }
 
@@ -28,12 +27,6 @@ internal sealed class ChildProcesses : IChildProcesses
         start.RedirectStandardInput = standardInput is not null;
         try
         {
-            if (!ct.CanBeCanceled && standardInput is null)
-            {
-                var result = await Process.RunAndCaptureTextAsync(start, ct);
-                return new CapturedChild(ToChildExit(result.ExitStatus), result.StandardOutput, result.StandardError);
-            }
-
             using var process = Process.Start(start)!;
             using var drain = new CancellationTokenSource();
             var output = process.ReadAllTextAsync(drain.Token);
@@ -41,28 +34,6 @@ internal sealed class ChildProcesses : IChildProcesses
             var exit = await CompleteAsync(process, io, drain, ct);
             var (stdout, stderr) = await output;
             return new CapturedChild(exit, stdout, stderr);
-        }
-        catch (Win32Exception ex)
-        {
-            throw new RunnerException($"Cannot run '{start.FileName}': {ex.Message}", ex);
-        }
-    }
-
-    public async Task<ChildExit> RunAsync(ProcessStartInfo start, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        if (start.RedirectStandardInput || start.RedirectStandardOutput || start.RedirectStandardError)
-            throw new ArgumentException("Use CaptureAsync or StreamAsync for redirected output.", nameof(start));
-
-        start.UseShellExecute = false;
-        try
-        {
-            if (!ct.CanBeCanceled)
-                return ToChildExit(await Process.RunAsync(start, ct));
-
-            using var process = Process.Start(start)!;
-            using var drain = new CancellationTokenSource();
-            return await CompleteAsync(process, Task.CompletedTask, drain, ct);
         }
         catch (Win32Exception ex)
         {

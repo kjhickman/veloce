@@ -108,13 +108,17 @@ public class FlyHostTests
         using var sandbox = new RunnerFixture();
         using var run = new Lifecycle(sandbox, false, Fault.LostAttach);
 
-        await Assert.That(async () => await run.ExecuteAsync()).Throws<RunnerException>().WithMessageContaining("Cannot recover 'status.json'");
+        await Assert.That(async () => await run.ExecuteAsync()).Throws<RunnerException>()
+            .WithMessageContaining("Cannot recover 'status.json'")
+            .And.WithMessageContaining("fastchess.salvaged.log")
+            .And.WithMessageContaining("games.salvaged.pgn");
 
         await Assert.That(run.Calls.Count(call => call == "attach")).IsEqualTo(1);
         await Assert.That(File.Exists(run.LocalFiles.Pgn)).IsFalse();
         await Assert.That(File.Exists(run.LocalFiles.FastchessLog)).IsFalse();
-        await Assert.That(Directory.EnumerateFiles(run.LocalFiles.Root, "games.pgn.partial.*").Count()).IsEqualTo(1);
-        await Assert.That(Directory.EnumerateFiles(run.LocalFiles.Root, "fastchess.log.partial.*").Count()).IsEqualTo(1);
+        await Assert.That(File.Exists(Path.Combine(run.LocalFiles.Root, "games.salvaged.pgn"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(run.LocalFiles.Root, "fastchess.salvaged.log"))).IsTrue();
+        await Assert.That(Directory.EnumerateFiles(run.LocalFiles.Root, "*.partial.*").Any()).IsFalse();
         run.AssertDestroyed();
     }
 

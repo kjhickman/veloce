@@ -77,13 +77,10 @@ internal sealed class RunnerFixture : IDisposable
 internal sealed class FakeProcesses : IChildProcesses
 {
     public Func<ProcessStartInfo, CancellationToken, string?, Task<CapturedChild>>? Capture { get; init; }
-    public Func<ProcessStartInfo, CancellationToken, Task<ChildExit>>? Run { get; init; }
     public Func<ProcessStartInfo, Action<RunLine>, CancellationToken, Task<ChildExit>>? Stream { get; set; }
 
     public Task<CapturedChild> CaptureAsync(ProcessStartInfo start, CancellationToken ct, string? standardInput = null) =>
         Capture?.Invoke(start, ct, standardInput) ?? throw Unexpected(start);
-
-    public Task<ChildExit> RunAsync(ProcessStartInfo start, CancellationToken ct) => Run?.Invoke(start, ct) ?? throw Unexpected(start);
 
     public Task<ChildExit> StreamAsync(ProcessStartInfo start, Action<RunLine> onLine, CancellationToken ct) =>
         Stream?.Invoke(start, onLine, ct) ?? throw Unexpected(start);

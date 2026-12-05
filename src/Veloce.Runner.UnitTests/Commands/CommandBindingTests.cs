@@ -83,7 +83,7 @@ public class CommandBindingTests
     public async Task GauntletAliasDefaultsAndRosterSettingsBind()
     {
         var defaults = (await BindAsync<GauntletCommand>("gauntlet")).BuildRequest();
-        await Assert.That(defaults.Play).IsEqualTo(PlayOptions.Create("5+0.05", 100));
+        await Assert.That(defaults.Play).IsEqualTo(PlayOptions.Create("10+0.1", 100));
         await Assert.That(defaults.Roster.File).IsNull();
         await Assert.That(defaults.Roster.LocalOpponentsDirectory).IsNull();
         await Assert.That(defaults.Roster.EngineFilters.IsEmpty).IsTrue();
@@ -129,10 +129,15 @@ public class CommandBindingTests
         await Assert.That(status.GetApp()).IsEqualTo(new FlyApp("test-org", "test-app"));
         var defaultCleanup = await BindAsync<FlyCleanupCommand>("fly", "cleanup");
         await Assert.That(defaultCleanup.Machine).IsNull();
+        await Assert.That(defaultCleanup.All).IsFalse();
         await Assert.That(defaultCleanup.DryRun).IsFalse();
         var cleanup = await BindAsync<FlyCleanupCommand>("fly", "cleanup", "--machine", "abc123", "--dry-run");
         await Assert.That(cleanup.Machine).IsEqualTo("abc123");
+        await Assert.That(cleanup.All).IsFalse();
         await Assert.That(cleanup.DryRun).IsTrue();
+        var cleanupAll = await BindAsync<FlyCleanupCommand>("fly", "cleanup", "--all", "--dry-run");
+        await Assert.That(cleanupAll.All).IsTrue();
+        await Assert.That(cleanupAll.DryRun).IsTrue();
         const string runId = "20261204-121212-abcdef01";
         var worker = await BindAsync<ImageWorkerCommand>("__execute", runId);
         await Assert.That(worker.RunId).IsEqualTo(runId);

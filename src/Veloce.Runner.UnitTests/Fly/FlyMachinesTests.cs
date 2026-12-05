@@ -94,7 +94,11 @@ public class FlyMachinesTests
         File.WriteAllText(Path.Combine(imageDirectory, "zz-invalid.json"), "not JSON");
         File.WriteAllText(Path.Combine(imageDirectory, "zzz.json.partial"),
             (await File.ReadAllTextAsync(receipt)).Replace(FlyTest.Sha, $"sha256:{new string('c', 64)}", StringComparison.Ordinal));
-        await Assert.That(FlyMachines.ResolveImage(repo, FlyTest.App, null)).IsEqualTo(image);
+        var resolved = FlyMachines.ResolveImageWithStatus(repo, FlyTest.App, null);
+        await Assert.That(resolved.Digest).IsEqualTo(image);
+        await Assert.That(resolved.IsStale).IsFalse();
+        RunnerFixture.Write(repo.Root, "tools/runner/engines.json", "changed");
+        await Assert.That(FlyMachines.ResolveImageWithStatus(repo, FlyTest.App, null).IsStale).IsTrue();
 
         var tagged = "registry.fly.io/veloce-runner:test_v2.1";
         if (method == "local")
@@ -279,7 +283,7 @@ public class FlyMachinesTests
 
         if (scenario == "still-present")
             await Assert.That(async () => await fly.DestroyOwnedAsync(FlyTest.App, FlyTest.Name, FlyTest.Machine, default))
-                .Throws<RunnerException>().WithMessageContaining($"'{FlyTest.App.Name}' for Machine '{FlyTest.Name}' (ID 'my-machine')");
+                .Throws<RunnerException>().WithMessageContaining("just fly-cleanup --machine my-machine");
         else
             await fly.DestroyOwnedAsync(FlyTest.App, FlyTest.Name, scenario is "reconciled" or "already-gone" ? null : FlyTest.Machine, default);
 
@@ -309,15 +313,20 @@ public class FlyMachinesTests
 
         var status = await fly.StatusAsync(FlyTest.App, default);
         await Assert.That(status.Select(machine => machine.Id).SequenceEqual(["ready", "recovering", "active"])).IsTrue();
-        var preview = await fly.CleanupAsync(FlyTest.App, null, dryRun: true, default);
+        var preview = await fly.CleanupAsync(FlyTest.App, null, all: false, dryRun: true, default);
         await Assert.That(preview.Single().Id).IsEqualTo("ready");
         await Assert.That(destroyed.Count).IsEqualTo(0);
-        var expired = await fly.CleanupAsync(FlyTest.App, null, dryRun: false, default);
+        var previewAll = await fly.CleanupAsync(FlyTest.App, null, all: true, dryRun: true, default);
+        await Assert.That(previewAll.Select(machine => machine.Id).SequenceEqual(["ready", "recovering", "active"])).IsTrue();
+        await Assert.That(destroyed.Count).IsEqualTo(0);
+        await Assert.That(async () => await fly.CleanupAsync(FlyTest.App, "active", all: true, dryRun: true, default))
+            .Throws<UsageException>().WithMessageContaining("--all");
+        var expired = await fly.CleanupAsync(FlyTest.App, null, all: false, dryRun: false, default);
         await Assert.That(expired.Single().Id).IsEqualTo("ready");
         await Assert.That(destroyed.SequenceEqual(["ready"])).IsTrue();
-        await Assert.That(async () => await fly.CleanupAsync(FlyTest.App, "not-owned", dryRun: false, default))
+        await Assert.That(async () => await fly.CleanupAsync(FlyTest.App, "not-owned", all: false, dryRun: false, default))
             .Throws<RunnerException>().WithMessageContaining("not runner-owned");
-        var selected = await fly.CleanupAsync(FlyTest.App, "active", dryRun: false, default);
+        var selected = await fly.CleanupAsync(FlyTest.App, "active", all: false, dryRun: false, default);
         await Assert.That(selected.Single().Id).IsEqualTo("active");
         await Assert.That(destroyed.SequenceEqual(["ready", "active"])).IsTrue();
         await Assert.That(async () => await fly.StatusAsync(new FlyApp("other"), default)).Throws<RunnerException>().WithMessageContaining("organization 'other'");

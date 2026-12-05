@@ -56,12 +56,14 @@ public class EngineSourcesGitTests
         RunnerFixture.Write(repo.Root, "src/Veloce/engine.txt", "unstaged");
         File.Delete(Path.Combine(repo.Root, "src/Veloce/delete.txt"));
         RunnerFixture.Write(repo.Root, "src/Veloce/extra file, with space.txt", "untracked");
+        RunnerFixture.Write(repo.Root, "Directory.Build.props", "<Project />");
         var after = await sources.CaptureAsync(repo, Request(SourcePolicy.Dirty), Path.Combine(sandbox.Root, "after"), default);
 
         await Assert.That(after.Candidate.TreeHash).IsNotEqualTo(before.Candidate.TreeHash);
         await Assert.That(after.Baseline!.TreeHash).IsEqualTo(before.Baseline!.TreeHash);
         await Assert.That(File.ReadAllText(Path.Combine(after.Candidate.Root, "src/Veloce/engine.txt"))).IsEqualTo("unstaged");
         await Assert.That(File.ReadAllText(Path.Combine(after.Candidate.Root, "src/Veloce/extra file, with space.txt"))).IsEqualTo("untracked");
+        await Assert.That(File.ReadAllText(Path.Combine(after.Candidate.Root, "Directory.Build.props"))).IsEqualTo("<Project />");
         await Assert.That(File.Exists(Path.Combine(after.Candidate.Root, "src/Veloce/delete.txt"))).IsFalse();
         await Assert.That(Directory.Exists(Path.Combine(after.Candidate.Root, "src/Veloce/bin"))).IsFalse();
         await Assert.That(File.Exists(Path.Combine(after.Candidate.Root, "README.md"))).IsFalse();

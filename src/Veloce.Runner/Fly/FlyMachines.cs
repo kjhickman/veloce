@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -10,7 +12,8 @@ using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Fly;
 
-internal sealed record FlyJobLocation(FlyApp App, FlyVm Vm, ImageDigest Image, int MaxSeconds);
+internal sealed record FlyJobLocation(FlyApp App, FlyVm Vm, ImageDigest Image, int MaxSeconds, bool StaleImage = false);
+internal sealed record ResolvedImage(ImageDigest Digest, bool IsStale);
 
 internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvider timeProvider) : IFlyAdmin, IFlyHostProvider
 {
@@ -35,9 +38,9 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var image = ResolveImage(repo, target.App, target.Image);
-        var profile = new ExecutionProfile("linux-x64", target.Vm.VirtualCpus, $"fly:{target.Vm.Preset}:{target.Vm.Region}", image.Reference);
-        return Task.FromResult<IExecutionHost>(new FlyHost(profile, new FlyJobLocation(target.App, target.Vm, image, target.MaxSeconds),
+        var resolved = ResolveImageWithStatus(repo, target.App, target.Image);
+        var profile = new ExecutionProfile("linux-x64", target.Vm.VirtualCpus, $"fly:{target.Vm.Preset}:{target.Vm.Region}", resolved.Digest.Reference);
+        return Task.FromResult<IExecutionHost>(new FlyHost(profile, new FlyJobLocation(target.App, target.Vm, resolved.Digest, target.MaxSeconds, resolved.IsStale),
             this, processes, timeProvider));
     }
 
@@ -57,6 +60,7 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
         if (string.IsNullOrEmpty(tag) || tag[0] is '.' or '-' || !tag.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
             throw new UsageException("Image tags must use ASCII letters, digits, '.', '_' or '-' and cannot start with '.' or '-'.");
 
+        var sourceHash = ComputeImageSourceHash(repo);
         await EnsureAppAsync(app, ct);
         var image = remote ? await BuildRemoteAsync(repo, app, tag, onLine, ct) : await BuildLocalAsync(repo, app, tag, onLine, ct);
         var now = timeProvider.GetUtcNow();
@@ -66,18 +70,22 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
         var path = Path.Combine(directory, name);
         var partial = path + ".partial";
         await using (var stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write))
-            await JsonSerializer.SerializeAsync(stream, new ImageReceipt(app.Organization, app.Name, tag, image.Reference, now), ReceiptJson, ct);
+            await JsonSerializer.SerializeAsync(stream, new ImageReceipt(app.Organization, app.Name, tag, image.Reference, now, sourceHash), ReceiptJson, ct);
 
         ct.ThrowIfCancellationRequested();
         File.Move(partial, path);
         return image;
     }
 
-    public static ImageDigest ResolveImage(Repository repo, FlyApp app, ImageDigest? requested)
+    public static ImageDigest ResolveImage(Repository repo, FlyApp app, ImageDigest? requested) =>
+        ResolveImageWithStatus(repo, app, requested).Digest;
+
+    public static ResolvedImage ResolveImageWithStatus(Repository repo, FlyApp app, ImageDigest? requested)
     {
         if (requested is not null)
-            return NormalizeImageDigest(app, requested);
+            return new ResolvedImage(NormalizeImageDigest(app, requested), false);
 
+        var currentHash = ComputeImageSourceHash(repo);
         var directory = ImageDirectory(repo, app);
         if (Directory.Exists(directory))
         {
@@ -88,7 +96,11 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
                     using var stream = File.OpenRead(path);
                     var receipt = JsonSerializer.Deserialize<ImageReceipt>(stream, ReceiptJson);
                     if (receipt is not null && receipt.Organization == app.Organization && receipt.App == app.Name)
-                        return NormalizeImageDigest(app, new ImageDigest(receipt.Image));
+                    {
+                        var digest = NormalizeImageDigest(app, new ImageDigest(receipt.Image));
+                        var stale = currentHash is not null && receipt.SourceHash != currentHash;
+                        return new ResolvedImage(digest, stale);
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or UsageException)
                 {
@@ -97,6 +109,52 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
         }
 
         throw new UsageException($"No pinned image for Fly app '{app.Name}' in organization '{app.Organization}'. Run `fly build-image` or pass `--image`.");
+    }
+
+    internal static string? ComputeImageSourceHash(Repository repo)
+    {
+        var files = new List<string>();
+        foreach (var single in new[] { "global.json", "data/openings/8moves_v3.pgn" })
+        {
+            var full = Path.Combine(repo.Root, single);
+            if (File.Exists(full))
+                files.Add(single);
+        }
+
+        foreach (var folder in new[] { "src/Veloce.Runner", "tools/runner" })
+        {
+            var full = Path.Combine(repo.Root, folder);
+            if (!Directory.Exists(full))
+                continue;
+
+            foreach (var file in Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(repo.Root, file).Replace(Path.DirectorySeparatorChar, '/');
+                if (IsBuildOutput(relative))
+                    continue;
+
+                files.Add(relative);
+            }
+        }
+
+        if (files.Count == 0)
+            return null;
+
+        files.Sort(StringComparer.Ordinal);
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var separator = new byte[] { 0 };
+        foreach (var relative in files)
+        {
+            hasher.AppendData(Encoding.UTF8.GetBytes(relative));
+            hasher.AppendData(separator);
+            hasher.AppendData(File.ReadAllBytes(Path.Combine(repo.Root, relative)));
+            hasher.AppendData(separator);
+        }
+
+        return Convert.ToHexStringLower(hasher.GetHashAndReset());
+
+        static bool IsBuildOutput(string relative) =>
+            relative.Split('/').Any(segment => segment is "bin" or "obj");
     }
 
     public static ImageDigest NormalizeImageDigest(FlyApp app, ImageDigest digest)
@@ -109,7 +167,8 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
         return digest;
     }
 
-    public async Task<RunnerMachine> StartAsync(FlyJobLocation location, string uniqueName, CancellationToken ct)
+    public async Task<RunnerMachine> StartAsync(FlyJobLocation location, string uniqueName, CancellationToken ct,
+        Action<RunLine>? onLine = null)
     {
         RequireOwnedName(uniqueName);
         var app = location.App;
@@ -137,6 +196,11 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
             {
                 if (reportedId is not null && machine.Id != reportedId)
                     throw new RunnerException($"Fly app '{app.Name}' lists Machine '{uniqueName}' as '{machine.Id}', but launch reported '{reportedId}'.");
+
+                var otherOwned = listed.Count(item => item.Name != uniqueName
+                    && TryParseOwnedMachine(item.Id, item.Name, item.State, item.Region) is not null);
+                if (otherOwned > 0)
+                    onLine?.Invoke(new RunLine($"Warning: {otherOwned} other runner Machine(s) are active in Fly app '{app.Name}'. Run 'just fly-status' to inspect.", true));
 
                 return machine;
             }
@@ -206,7 +270,10 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
         }
         catch (Exception ex) when (ex is RunnerException or OperationCanceledException)
         {
-            throw new RunnerException($"Could not confirm destruction in Fly app '{app.Name}' for Machine '{uniqueName}' (ID '{machine?.Id ?? "unknown"}'). {ex.Message}", ex);
+            var nextStep = machine?.Id is { } id
+                ? $"Run 'just fly-cleanup --machine {id}' to remove it."
+                : "Run 'just fly-status' and 'just fly-cleanup --all' to inspect and remove it.";
+            throw new RunnerException($"Could not confirm destruction in Fly app '{app.Name}' for Machine '{uniqueName}' (ID '{machine?.Id ?? "unknown"}'). {nextStep} {ex.Message}", ex);
         }
     }
 
@@ -219,14 +286,19 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
             .OfType<RunnerMachine>().OrderBy(machine => machine.Deadline).ToArray();
     }
 
-    public async Task<IReadOnlyList<RunnerMachine>> CleanupAsync(FlyApp app, string? machineId, bool dryRun, CancellationToken ct)
+    public async Task<IReadOnlyList<RunnerMachine>> CleanupAsync(FlyApp app, string? machineId, bool all, bool dryRun, CancellationToken ct)
     {
+        if (all && machineId is not null)
+            throw new UsageException("--all cannot be combined with --machine.");
+
         var owned = await StatusAsync(app, ct);
         var now = timeProvider.GetUtcNow();
-        RunnerMachine[] selected = machineId is null
-            ? [.. owned.Where(machine => now - machine.Deadline >= CleanupGrace)]
-            : [owned.FirstOrDefault(machine => machine.Id == machineId)
-                ?? throw new RunnerException($"Machine '{machineId}' was not found or is not runner-owned in Fly app '{app.Name}'.")];
+        RunnerMachine[] selected = all
+            ? [.. owned]
+            : machineId is null
+                ? [.. owned.Where(machine => now - machine.Deadline >= CleanupGrace)]
+                : [owned.FirstOrDefault(machine => machine.Id == machineId)
+                    ?? throw new RunnerException($"Machine '{machineId}' was not found or is not runner-owned in Fly app '{app.Name}'.")];
 
         if (!dryRun)
             foreach (var machine in selected)
@@ -456,7 +528,7 @@ internal sealed partial class FlyMachines(IChildProcesses processes, TimeProvide
     [GeneratedRegex(@"(?<reference>[a-zA-Z0-9._:/-]*)(?<digest>@sha256:[0-9a-f]{64})(?![a-zA-Z0-9])")]
     private static partial Regex ImageRefs();
 
-    private sealed record ImageReceipt(string Organization, string App, string Tag, string Image, DateTimeOffset CreatedAt);
+    private sealed record ImageReceipt(string Organization, string App, string Tag, string Image, DateTimeOffset CreatedAt, string? SourceHash = null);
     private sealed record ListedApp(string Name, ListedOrganization Organization);
     private sealed record ListedOrganization(string Slug);
     private sealed record ListedMachine([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name,

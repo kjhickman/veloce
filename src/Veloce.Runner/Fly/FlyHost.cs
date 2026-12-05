@@ -22,6 +22,9 @@ internal sealed class FlyHost(ExecutionProfile profile, FlyJobLocation location,
         var scratch = Directory.CreateTempSubdirectory("veloce-fly-");
         try
         {
+            if (location.StaleImage)
+                onLine(new RunLine("Warning: Pinned Fly image was built from different runner inputs. Run 'just fly-build-image' to update it.", true));
+
             var bundle = await RemoteJobProtocol.PackAsync(job, scratch.FullName, ct);
             await fly.EnsureAppAsync(location.App, ct);
 
@@ -35,7 +38,7 @@ internal sealed class FlyHost(ExecutionProfile profile, FlyJobLocation location,
             {
                 try
                 {
-                    machine = await fly.StartAsync(location, machineName, ct);
+                    machine = await fly.StartAsync(location, machineName, ct, onLine);
                     await fly.WaitForSshAsync(location.App, machine, ct);
                     await StageAsync(job.Id, machine, bundle, ct);
 
@@ -145,13 +148,24 @@ internal sealed class FlyHost(ExecutionProfile profile, FlyJobLocation location,
         var (status, error) = await DownloadAsync(id, machine, files.Status, ct);
         if (status is null)
         {
+            var salvaged = new List<string>();
             if (salvage)
             {
-                foreach (var diagnostic in new[] { files.FastchessLog, files.Pgn })
+                foreach (var (source, salvagedName) in new[]
+                {
+                    (files.FastchessLog, "fastchess.salvaged.log"),
+                    (files.Pgn, "games.salvaged.pgn")
+                })
                 {
                     try
                     {
-                        await DownloadAsync(id, machine, diagnostic, ct);
+                        var (partial, _) = await DownloadAsync(id, machine, source, ct);
+                        if (partial is not null)
+                        {
+                            var target = Path.Combine(files.Root, salvagedName);
+                            File.Move(partial, target, overwrite: true);
+                            salvaged.Add(target);
+                        }
                     }
                     catch (Exception ex) when (IsTransferFailure(ex))
                     {
@@ -159,7 +173,8 @@ internal sealed class FlyHost(ExecutionProfile profile, FlyJobLocation location,
                 }
             }
 
-            throw new RunnerException(error);
+            var suffix = salvaged.Count > 0 ? $" Salvaged unverified diagnostics: {string.Join(", ", salvaged)}." : "";
+            throw new RunnerException(error + suffix);
         }
 
         var receipt = await ReceiptFile.ReadAsync(status, files, id, ct);

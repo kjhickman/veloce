@@ -30,8 +30,8 @@ internal abstract class TournamentOptions : FlyAppOptions
     [CliOption(Name = "--concurrency", Description = "Parallel games (0 selects automatically)")]
     public int Concurrency { get; set; }
 
-    [CliOption(Name = "--tc", Description = "Time control in fastchess notation")]
-    public string TimeControl { get; set; } = "5+0.05";
+    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for SPRT, 10+0.1 for gauntlet)")]
+    public string? TimeControl { get; set; }
 
     [CliOption(Name = "--fly", Description = "Run on an ephemeral Fly Machine")]
     public bool Fly { get; set; }
@@ -50,7 +50,8 @@ internal abstract class TournamentOptions : FlyAppOptions
 
     protected SourcePolicy Source => Dirty ? SourcePolicy.Dirty : SourcePolicy.Clean;
 
-    protected PlayOptions GetPlayOptions(int rounds) => PlayOptions.Create(TimeControl, rounds, EngineThreads, Concurrency);
+    protected PlayOptions GetPlayOptions(int rounds, string defaultTimeControl) =>
+        PlayOptions.Create(TimeControl ?? defaultTimeControl, rounds, EngineThreads, Concurrency);
 
     protected Target GetTarget()
     {

@@ -65,7 +65,26 @@ case "$1" in
         [[ -f "$job_dir/job.json" ]] || fail "Job $run_id is not staged."
         mkdir -- "$job_dir/.claimed"
         cd -- "$job_dir"
-        exec "$WORKER_BIN" __execute "$run_id"
+        set +e
+        "$WORKER_BIN" __execute "$run_id"
+        worker_status=$?
+        set -e
+        grace="${VELOCE_WATCHDOG_GRACE:-900}"
+        if [[ -d /proc && $grace =~ ^[1-9][0-9]*$ ]]; then
+            (
+                sleep "$grace"
+                for cmdline in /proc/[0-9]*/cmdline; do
+                    pid=${cmdline#/proc/}
+                    pid=${pid%/cmdline}
+                    [[ $pid -gt 1 ]] || continue
+                    cmd=$(tr '\0' ' ' < "$cmdline" 2>/dev/null || true)
+                    if [[ $cmd =~ ^/bin/sleep\ [0-9]+\ $ ]]; then
+                        kill -TERM "$pid" 2>/dev/null || true
+                    fi
+                done
+            ) </dev/null >/dev/null 2>&1 &
+        fi
+        exit "$worker_status"
         ;;
     *)
         usage

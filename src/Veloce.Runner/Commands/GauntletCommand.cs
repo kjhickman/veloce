@@ -42,6 +42,6 @@ internal sealed class GauntletCommand(TournamentRunner runner) : TournamentOptio
 
         var selection = new RosterSelection(Roster, OpponentsDirectory, Engines is null ? [] : [.. Engines], MinElo, MaxElo,
             FixedAnchors ? AnchorMode.Fixed : AnchorMode.Loose, Simulations);
-        return new RunRequest.Gauntlet(Source, GetPlayOptions(Rounds), target, selection);
+        return new RunRequest.Gauntlet(Source, GetPlayOptions(Rounds, "10+0.1"), target, selection);
     }
 }
