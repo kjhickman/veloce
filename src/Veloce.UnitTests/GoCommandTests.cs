@@ -11,20 +11,87 @@ public class GoCommandTests
     private const string BlackToMove = "4k3/8/8/8/8/8/8/4K3 b - - 0 1";
 
     [Test]
-    [Arguments(WhiteToMove, "go", 8, null, null)]
+    [Arguments(WhiteToMove, "go", null, null, null)]
     [Arguments(WhiteToMove, "go depth 5 nodes 300", 5, null, 300L)]
     [Arguments(WhiteToMove, "go depth 0", 1, null, null)]
-    [Arguments(WhiteToMove, "go movetime 250", null, 250, null)]
-    [Arguments(WhiteToMove, "go movetime 250 depth 4 nodes 900", 4, 250, 900L)]
-    [Arguments(WhiteToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 2716, null)]
-    [Arguments(BlackToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 1341, null)]
-    [Arguments(WhiteToMove, "go wtime 10000 btime 10000 movestogo 5 depth 6", 6, 1900, null)]
+    [Arguments(WhiteToMove, "go movetime 250", null, 250L, null)]
+    [Arguments(WhiteToMove, "go movetime 250 depth 4 nodes 900", 4, 250L, 900L)]
+    [Arguments(WhiteToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 2716L, null)]
+    [Arguments(BlackToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 1341L, null)]
+    [Arguments(WhiteToMove, "go wtime 10000 btime 10000 movestogo 5 depth 6", 6, 1900L, null)]
+    [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000", null, 99_999_966L, null)]
+    [Arguments(WhiteToMove, "go wtime 30000000000 btime 30000000000", null, 999_999_966L, null)]
+    [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000 movestogo 1", null, 2_999_999_000L, null)]
+    [Arguments(WhiteToMove, "go movetime 3000000000", null, 3_000_000_000L, null)]
+    [Arguments(WhiteToMove, "go movetime 9223372036854775807", null, 922_337_203_685_477L, null)]
+    [Arguments(WhiteToMove, "go wtime 9223372036854775807 winc 9223372036854775807 movestogo 1", null, 922_337_203_685_477L, null)]
+    [Arguments(WhiteToMove, "go wtime 1000 btime 1000 winc 9223372036854775807", null, 950L, null)]
+    [Arguments(BlackToMove, "go btime 60000 binc 9223372036854775807", null, 59_000L, null)]
+    [Arguments(WhiteToMove, "go wtime 0 btime 60000", null, 1L, null)]
+    [Arguments(WhiteToMove, "go btime 60000", null, null, null)]
+    [Arguments(WhiteToMove, "go nodes 300", null, null, 300L)]
+    [Arguments(WhiteToMove, "go perft invalid depth 2", 2, null, null)]
     [Arguments(WhiteToMove, "go infinite nodes 400", null, null, 400L)]
-    public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, int? moveTimeMilliseconds, long? nodes)
+    public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? moveTimeMilliseconds, long? nodes)
     {
         var (searched, _) = await RunGo(fen, command);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(depth, moveTimeMilliseconds, nodes) });
+    }
+
+    [Test]
+    [Arguments("go")]
+    [Arguments("go infinite")]
+    [Arguments("go depth abc")]
+    [Arguments("go infinite nodes 400")]
+    [Arguments("go nodes 400 infinite")]
+    public async Task GoParse_SearchWaitsForStop(string command)
+    {
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true);
+
+        await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnStop);
+    }
+
+    [Test]
+    [Arguments("go nodes 400")]
+    [Arguments("go depth 5")]
+    [Arguments("go movetime 250")]
+    [Arguments("go wtime 3000000000 btime 3000000000")]
+    [Arguments("go wtime 0 btime 60000")]
+    public async Task GoParse_SearchDeliversBestMoveOnCompletion(string command)
+    {
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true);
+
+        await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnCompletion);
+    }
+
+    [Test]
+    public async Task GoParse_PonderWithoutLimits_WaitsForStopAfterPonderHit()
+    {
+        var request = GoCommand.Parse(["go", "ponder"], whiteToMove: true);
+        GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(new SearchLimits(), BestMoveDelivery.OnStop));
+
+        await Assert.That(request).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task GoParse_PonderWithClock_DeliversBestMoveOnCompletionAfterPonderHit()
+    {
+        var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), whiteToMove: true);
+        var limits = new SearchLimits(MoveTime: TimeSpan.FromMilliseconds(1966));
+        GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(limits, BestMoveDelivery.OnCompletion));
+
+        await Assert.That(request).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("go perft 3", 3)]
+    [Arguments("go perft -2", 0)]
+    public async Task GoParse_PerftUsesNonNegativeDepth(string command, int depth)
+    {
+        var request = GoCommand.Parse(command.Split(' '), whiteToMove: true);
+
+        await Assert.That(request).IsEqualTo(new GoRequest.Perft(depth));
     }
 
     [Test]
@@ -36,7 +103,31 @@ public class GoCommandTests
         await Assert.That(pending).IsEqualTo(Limits(null, 1966, 700));
     }
 
-    private static (int? Depth, TimeSpan? MoveTime, long? Nodes) Limits(int? depth, int? moveTimeMilliseconds, long? nodes)
+    [Test]
+    public async Task GoPerft_StopsPonderSearchBeforeWritingCounts()
+    {
+        var engine = new VeloceEngine();
+        using var transcript = new StringWriter();
+        var output = new UciWriter(transcript);
+        var session = new SearchSession(output, engine, (_, _, _) => new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []));
+
+        await GoCommand.HandleAsync(engine, session, output, ["go", "ponder"]);
+        var pendingBeforePerft = session.PendingPonderHit;
+        await GoCommand.HandleAsync(engine, session, output, ["go", "perft", "1"]);
+        var pendingAfterPerft = session.PendingPonderHit;
+        var lines = transcript.ToString().Split(Environment.NewLine);
+        await session.StopAsync();
+
+        var bestMoveIndex = Array.IndexOf(lines, "bestmove 0000");
+        var firstRootCountIndex = Array.FindIndex(lines, line => line.EndsWith(": 1", StringComparison.Ordinal));
+        await Assert.That(pendingBeforePerft.HasValue).IsTrue();
+        await Assert.That(pendingAfterPerft.HasValue).IsFalse();
+        await Assert.That(bestMoveIndex).IsGreaterThanOrEqualTo(0);
+        await Assert.That(bestMoveIndex).IsLessThan(firstRootCountIndex);
+        await Assert.That(lines).Contains("Nodes searched: 20");
+    }
+
+    private static (int? Depth, TimeSpan? MoveTime, long? Nodes) Limits(int? depth, long? moveTimeMilliseconds, long? nodes)
     {
         return (depth, moveTimeMilliseconds is { } milliseconds ? TimeSpan.FromMilliseconds(milliseconds) : null, nodes);
     }

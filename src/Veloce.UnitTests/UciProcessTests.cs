@@ -75,6 +75,27 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_GoMoveTimeAboveTimerMax_SearchesWithoutError()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position startpos");
+        await SendLine(process, "go movetime 5000000000 depth 1");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(output.Any(line => line.StartsWith("info string ", StringComparison.Ordinal))).IsFalse();
+        await AssertBestMoveLine(output[^1]);
+        new VeloceEngine().MakeUciMove(output[^1].Split(' ')[1]);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_GoDepth_EmitsSearchInfoBeforeBestMove()
     {
         using var process = StartUciProcess();
@@ -237,7 +258,37 @@ public class UciProcessTests
     }
 
     [Test]
-    public async Task UciProcess_GoInfiniteMated_HoldsBestMoveUntilStop()
+    public async Task UciProcess_BareGo_HoldsBestMoveUntilStop()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position startpos");
+        await SendLine(process, "go");
+        await ReadUntil(process, line => line.StartsWith("info depth ", StringComparison.Ordinal));
+        var prematureBestMove = await ReadLineMatchingWithin(
+            process,
+            line => line.StartsWith("bestmove ", StringComparison.Ordinal),
+            TimeSpan.FromMilliseconds(300));
+
+        await SendLine(process, "stop");
+        var bestMove = prematureBestMove ?? await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(prematureBestMove).IsNull();
+        await AssertBestMoveLine(bestMove);
+        new VeloceEngine().MakeUciMove(bestMove.Split(' ')[1]);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("go")]
+    [Arguments("go infinite")]
+    public async Task UciProcess_GoWithoutLimitsWhenMated_HoldsBestMoveUntilStop(string command)
     {
         using var process = StartUciProcess();
 
@@ -245,14 +296,14 @@ public class UciProcessTests
         await ReadUntil(process, line => line == "uciok");
 
         await SendLine(process, "position fen rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3");
-        await SendLine(process, "go infinite");
+        await SendLine(process, command);
         var prematureBestMove = await ReadLineMatchingWithin(
             process,
             line => line.StartsWith("bestmove ", StringComparison.Ordinal),
             TimeSpan.FromMilliseconds(300));
 
         await SendLine(process, "stop");
-        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+        var bestMove = prematureBestMove ?? await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
 
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -279,6 +330,31 @@ public class UciProcessTests
 
         await Assert.That(output).Contains("e2e4: 20");
         await Assert.That(output).Contains("Nodes searched: 400");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_GoInfiniteThenPerft_StopsSearchAndPrintsPerft()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position startpos");
+        await SendLine(process, "go infinite");
+        await ReadUntil(process, line => line.StartsWith("info depth ", StringComparison.Ordinal));
+        await SendLine(process, "go perft 1");
+        var output = await ReadUntilOutput(process, line => line == "Nodes searched: 20");
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var bestMoveIndex = output.FindIndex(line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+        var firstRootCountIndex = output.FindIndex(line => line.EndsWith(": 1", StringComparison.Ordinal));
+        await Assert.That(bestMoveIndex).IsGreaterThanOrEqualTo(0);
+        await Assert.That(bestMoveIndex).IsLessThan(firstRootCountIndex);
+        await Assert.That(output).Contains("Nodes searched: 20");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
