@@ -203,6 +203,8 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMoveTime_ReturnsLegalMove()
     {
+        var jitWarmUpEngine = new VeloceEngine();
+        jitWarmUpEngine.FindBestMove(new SearchLimits(Depth: 1));
         var engine = new VeloceEngine();
 
         var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.FromMilliseconds(100))));
