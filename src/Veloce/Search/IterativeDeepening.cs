@@ -11,6 +11,7 @@ internal sealed class IterativeDeepening
 {
     private const int InitialAspirationWindow = 25;
     private const int MaxAspirationWindow = Score.Mate * 2;
+    private static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private readonly TranspositionTable _transpositions;
     private readonly int _rootMoveOffset;
@@ -32,7 +33,7 @@ internal sealed class IterativeDeepening
         var now = Stopwatch.GetTimestamp();
         var negamax = new Negamax(_transpositions, limits.Nodes ?? long.MaxValue);
 
-        using var timeLimit = limits.MoveTime.HasValue ? new CancellationTokenSource(limits.MoveTime.Value) : null;
+        using var timeLimit = CreateTimeLimit(limits.MoveTime);
         using var linkedCancellation = timeLimit is null
             ? null
             : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
@@ -98,6 +99,16 @@ internal sealed class IterativeDeepening
         }
 
         return new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
+    }
+
+    private static CancellationTokenSource? CreateTimeLimit(TimeSpan? moveTime)
+    {
+        if (moveTime is not { } delay || delay == Timeout.InfiniteTimeSpan)
+        {
+            return null;
+        }
+
+        return new CancellationTokenSource(TimeSpan.FromTicks(Math.Clamp(delay.Ticks, 0, MaxTimerDelay.Ticks)));
     }
 
     private static (Move BestMove, int BestScore) SearchRootWithAspiration(
