@@ -1,5 +1,6 @@
 using Veloce.Engine;
 using Veloce.Uci;
+using Veloce.Uci.Commands;
 
 namespace Veloce.UnitTests;
 
@@ -14,7 +15,7 @@ public class UciOptionTests
         int? applied = null;
         var option = new SpinOption("Test", 1, 1, 4, (_, parsed) => applied = parsed);
 
-        option.Apply(new VeloceEngine(), value);
+        option.Apply(new UciOptions(new VeloceEngine()), value);
 
         await Assert.That(applied).IsEqualTo(expected);
     }
@@ -25,8 +26,22 @@ public class UciOptionTests
         int? applied = null;
         var option = new SpinOption("Test", 1, 1, 4, (_, parsed) => applied = parsed);
 
-        option.Apply(new VeloceEngine(), "many");
+        option.Apply(new UciOptions(new VeloceEngine()), "many");
 
         await Assert.That(applied).IsNull();
+    }
+
+    [Test]
+    [Arguments("1000", 1000)]
+    [Arguments("9000", 5000)]
+    [Arguments("-5", 0)]
+    [Arguments("many", 10)]
+    public async Task SetOption_MoveOverhead_StoresClampedValue(string value, int expected)
+    {
+        var options = new UciOptions(new VeloceEngine());
+
+        SetOptionCommand.Handle(options, $"setoption name Move Overhead value {value}".Split(' '));
+
+        await Assert.That(options.MoveOverheadMilliseconds).IsEqualTo(expected);
     }
 }

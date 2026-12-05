@@ -25,9 +25,9 @@ internal static class GoCommand
 
     private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
 
-    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, string[] commandParts)
+    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, int moveOverheadMilliseconds, string[] commandParts)
     {
-        switch (Parse(commandParts, engine.WhiteToMove))
+        switch (Parse(commandParts, engine.WhiteToMove, moveOverheadMilliseconds))
         {
             case GoRequest.Perft(var depth):
                 await session.StopAsync();
@@ -45,7 +45,7 @@ internal static class GoCommand
         }
     }
 
-    internal static GoRequest Parse(string[] commandParts, bool whiteToMove)
+    internal static GoRequest Parse(string[] commandParts, bool whiteToMove, int moveOverheadMilliseconds)
     {
         var infinite = false;
         var ponder = false;
@@ -118,7 +118,7 @@ internal static class GoCommand
 
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit)
-            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo), nodeLimit);
+            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds), nodeLimit);
         var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
@@ -137,7 +137,7 @@ internal static class GoCommand
         output.WriteLine($"Nodes searched: {nodes}");
     }
 
-    private static TimeBudget? ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo)
+    private static TimeBudget? ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo, int moveOverheadMilliseconds)
     {
         if (moveTimeMilliseconds is { } explicitMoveTime)
         {
@@ -146,7 +146,7 @@ internal static class GoCommand
 
         if (clock.RemainingMilliseconds is { } remaining)
         {
-            var hard = ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo));
+            var hard = ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo, moveOverheadMilliseconds));
             return new TimeBudget(TimeSpan.FromTicks(hard.Ticks / 2), hard);
         }
 
@@ -158,10 +158,11 @@ internal static class GoCommand
         return TimeSpan.FromMilliseconds(Math.Min(milliseconds, MaxTimeSpanMilliseconds));
     }
 
-    private static long CalculateMoveTimeMilliseconds(long remainingMilliseconds, long incrementMilliseconds, int movesToGo)
+    private static long CalculateMoveTimeMilliseconds(long remainingMilliseconds, long incrementMilliseconds, int movesToGo, int moveOverheadMilliseconds)
     {
-        var reserve = Math.Min(1000L, remainingMilliseconds / 20);
-        var usable = Math.Max(1L, remainingMilliseconds - reserve);
+        var available = Math.Max(0L, remainingMilliseconds - moveOverheadMilliseconds);
+        var reserve = Math.Min(1000L, available / 20);
+        var usable = Math.Max(1L, available - reserve);
         var baseTime = usable / Math.Max(1, movesToGo);
         var timeWithIncrement = baseTime + (Int128)incrementMilliseconds * 3 / 4;
         return (long)Int128.Clamp(timeWithIncrement, 1, usable);

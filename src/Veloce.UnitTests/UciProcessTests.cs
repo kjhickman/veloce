@@ -49,6 +49,7 @@ public class UciProcessTests
             "option name Clear Hash type button",
             "option name UCI_AnalyseMode type check default false",
             "option name Ponder type check default false",
+            "option name Move Overhead type spin default 10 min 0 max 5000",
         ];
         await Assert.That(Regex.IsMatch(output[0], "^id name Veloce \\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?$")).IsTrue();
         await Assert.That(output.Where(line => line.StartsWith("option ", StringComparison.Ordinal))).IsEquivalentTo(expectedOptions);

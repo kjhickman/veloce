@@ -42,6 +42,27 @@ public class GoCommandTests
     }
 
     [Test]
+    [Arguments(WhiteToMove, "go wtime 1500 btime 1500", 1000, 7_500L, 15L)]
+    [Arguments(WhiteToMove, "go wtime 2000 winc 100000", 1000, 475_000L, 950L)]
+    [Arguments(WhiteToMove, "go wtime 800 btime 800", 1000, 500L, 1L)]
+    [Arguments(BlackToMove, "go wtime 60000 btime 3000", 5000, 500L, 1L)]
+    [Arguments(WhiteToMove, "go movetime 250 wtime 1500", 1000, 250_000L, 250L)]
+    public async Task Go_SubtractsMoveOverheadFromClock(string fen, string command, int moveOverhead, long softMicroseconds, long hardMilliseconds)
+    {
+        var (searched, _) = await RunGo(fen, command, moveOverhead);
+
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, softMicroseconds, hardMilliseconds, null) });
+    }
+
+    [Test]
+    public async Task Go_AppliesDefaultMoveOverhead()
+    {
+        var (searched, _) = await RunGo(WhiteToMove, "go wtime 8000 movestogo 4", new UciOptions(new VeloceEngine()).MoveOverheadMilliseconds);
+
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, 948_500, 1897, null) });
+    }
+
+    [Test]
     [Arguments("go")]
     [Arguments("go infinite")]
     [Arguments("go depth abc")]
@@ -49,7 +70,7 @@ public class GoCommandTests
     [Arguments("go nodes 400 infinite")]
     public async Task GoParse_SearchWaitsForStop(string command)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0);
 
         await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnStop);
     }
@@ -62,7 +83,7 @@ public class GoCommandTests
     [Arguments("go wtime 0 btime 60000")]
     public async Task GoParse_SearchDeliversBestMoveOnCompletion(string command)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0);
 
         await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnCompletion);
     }
@@ -70,7 +91,7 @@ public class GoCommandTests
     [Test]
     public async Task GoParse_PonderWithoutLimits_WaitsForStopAfterPonderHit()
     {
-        var request = GoCommand.Parse(["go", "ponder"], whiteToMove: true);
+        var request = GoCommand.Parse(["go", "ponder"], whiteToMove: true, moveOverheadMilliseconds: 0);
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(new SearchLimits(), BestMoveDelivery.OnStop));
 
         await Assert.That(request).IsEqualTo(expected);
@@ -79,7 +100,7 @@ public class GoCommandTests
     [Test]
     public async Task GoParse_PonderWithClock_DeliversBestMoveOnCompletionAfterPonderHit()
     {
-        var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), whiteToMove: true);
+        var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0);
         var limits = new SearchLimits(Time: new TimeBudget(TimeSpan.FromMilliseconds(983), TimeSpan.FromMilliseconds(1966)));
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(limits, BestMoveDelivery.OnCompletion));
 
@@ -91,7 +112,7 @@ public class GoCommandTests
     [Arguments("go perft -2", 0)]
     public async Task GoParse_PerftUsesNonNegativeDepth(string command, int depth)
     {
-        var request = GoCommand.Parse(command.Split(' '), whiteToMove: true);
+        var request = GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0);
 
         await Assert.That(request).IsEqualTo(new GoRequest.Perft(depth));
     }
@@ -106,6 +127,15 @@ public class GoCommandTests
     }
 
     [Test]
+    public async Task GoPonder_KeepsMoveOverheadAdjustedBudgetForPonderHit()
+    {
+        var (searched, pending) = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700", 1000);
+
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
+        await Assert.That(pending).IsEqualTo(Limits(null, 966_500, 1933, 700));
+    }
+
+    [Test]
     public async Task GoPerft_StopsPonderSearchBeforeWritingCounts()
     {
         var engine = new VeloceEngine();
@@ -113,9 +143,9 @@ public class GoCommandTests
         var output = new UciWriter(transcript);
         var session = new SearchSession(output, engine, (_, _, _) => new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []));
 
-        await GoCommand.HandleAsync(engine, session, output, ["go", "ponder"]);
+        await GoCommand.HandleAsync(engine, session, output, 0, ["go", "ponder"]);
         var pendingBeforePerft = session.PendingPonderHit;
-        await GoCommand.HandleAsync(engine, session, output, ["go", "perft", "1"]);
+        await GoCommand.HandleAsync(engine, session, output, 0, ["go", "perft", "1"]);
         var pendingAfterPerft = session.PendingPonderHit;
         var lines = transcript.ToString().Split(Environment.NewLine);
         await session.StopAsync();
@@ -147,7 +177,7 @@ public class GoCommandTests
         return (limits.Depth, limits.Time?.Soft, limits.Time?.Hard, limits.Nodes);
     }
 
-    private static async Task<(List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)> Searched, (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)? Pending)> RunGo(string fen, string command)
+    private static async Task<(List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)> Searched, (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)? Pending)> RunGo(string fen, string command, int moveOverheadMilliseconds = 0)
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse(fen));
@@ -163,7 +193,7 @@ public class GoCommandTests
             return new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []);
         });
 
-        await GoCommand.HandleAsync(engine, session, output, command.Split(' '));
+        await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds, command.Split(' '));
         var pending = Describe(session.PendingPonderHit?.Limits);
         await session.StopAsync();
 
