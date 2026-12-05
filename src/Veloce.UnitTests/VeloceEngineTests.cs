@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using Veloce.Engine;
@@ -204,7 +205,7 @@ public class VeloceEngineTests
     {
         var engine = new VeloceEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(MoveTime: TimeSpan.FromMilliseconds(100)));
+        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.FromMilliseconds(100))));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -216,7 +217,7 @@ public class VeloceEngineTests
     {
         var engine = new VeloceEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(MoveTime: TimeSpan.MaxValue, Nodes: 2_000));
+        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.MaxValue), Nodes: 2_000));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -227,7 +228,7 @@ public class VeloceEngineTests
     {
         var engine = new VeloceEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(MoveTime: TimeSpan.FromMilliseconds(-5), Depth: 1));
+        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.FromMilliseconds(-5)), Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -238,9 +239,57 @@ public class VeloceEngineTests
     {
         var engine = new VeloceEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(MoveTime: Timeout.InfiniteTimeSpan, Depth: 1));
+        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(Timeout.InfiniteTimeSpan), Depth: 1));
 
         await Assert.That(result.Depth).IsEqualTo(1);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    public async Task FindBestMove_WithElapsedSoftLimit_CompletesOnlyFirstDepth()
+    {
+        var engine = new VeloceEngine();
+        var budget = new TimeBudget(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4, Time: budget));
+
+        await Assert.That(result.Depth).IsEqualTo(1);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    public async Task FindBestMove_WithMultipleThreadsAndElapsedSoftLimit_ReturnsBeforeHardLimit()
+    {
+        var engine = new VeloceEngine();
+        engine.SetThreadCount(4);
+        var budget = new TimeBudget(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
+
+        var start = Stopwatch.GetTimestamp();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(11));
+        var result = engine.FindBestMove(new SearchLimits(Time: budget), cancellationToken: timeout.Token);
+        var elapsed = Stopwatch.GetElapsedTime(start);
+
+        await Assert.That(elapsed).IsLessThan(TimeSpan.FromSeconds(10));
+        await Assert.That(result.Depth).IsGreaterThanOrEqualTo(1);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    public async Task FindBestMove_WithMultipleThreadsAndFixedTime_ReturnsLegalMove()
+    {
+        var engine = new VeloceEngine();
+        engine.SetThreadCount(4);
+        var budget = TimeBudget.Fixed(TimeSpan.FromMilliseconds(200));
+
+        var start = Stopwatch.GetTimestamp();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var result = engine.FindBestMove(new SearchLimits(Time: budget), cancellationToken: timeout.Token);
+        var elapsed = Stopwatch.GetElapsedTime(start);
+
+        await Assert.That(elapsed).IsLessThan(TimeSpan.FromSeconds(5));
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
     }
