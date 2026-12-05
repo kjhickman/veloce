@@ -46,6 +46,8 @@ internal sealed class Negamax
 
     public int SelectiveDepth => _selectiveDepth;
 
+    internal readonly record struct ProvenRootMove(Move Move, int Score);
+
     public (Move BestMove, int BestScore) SearchRoot(
         Game game,
         Span<Move> moves,
@@ -56,6 +58,7 @@ internal sealed class Negamax
         Move diversifiedRootMove,
         int alpha,
         int beta,
+        ref ProvenRootMove? provenBest,
         CancellationToken cancellationToken)
     {
         var depthBestMove = previousBestMove;
@@ -68,10 +71,11 @@ internal sealed class Negamax
 
             var move = _ordering.PickNextRootMove(moves, moveCount, i, rootTableMove, diversifiedRootMove);
             game.MakeMoveUnchecked(move);
+            var searchedPvWindow = searchedMoves == 0;
             int score;
             try
             {
-                if (searchedMoves == 0)
+                if (searchedPvWindow)
                 {
                     score = -Search(game, depth - 1, -beta, -alpha, 1, true, cancellationToken);
                 }
@@ -81,6 +85,7 @@ internal sealed class Negamax
                     if (score > alpha && score < beta)
                     {
                         score = -Search(game, depth - 1, -beta, -alpha, 1, true, cancellationToken);
+                        searchedPvWindow = true;
                     }
                 }
             }
@@ -100,6 +105,10 @@ internal sealed class Negamax
             if (score > alpha)
             {
                 alpha = score;
+                if (searchedPvWindow)
+                {
+                    provenBest = new ProvenRootMove(move, score);
+                }
             }
 
             if (alpha >= beta)

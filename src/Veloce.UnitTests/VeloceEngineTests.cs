@@ -213,6 +213,18 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenNodeLimitInterruptsDepthAfterNewBestMove_ReturnsNewBestMove()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("2rqkb1r/ppp2p2/2npb1p1/1N1Nn2p/2P1PP2/8/PP2B1PP/R1BQK2R b KQ - 0 11"));
+
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 3_000));
+
+        await Assert.That(result.Depth).IsEqualTo(2);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("e6d5");
+    }
+
+    [Test]
     public async Task FindBestMove_WithMoveTimeAboveTimerMax_ReturnsLegalMove()
     {
         var engine = new VeloceEngine();

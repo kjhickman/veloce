@@ -61,6 +61,7 @@ internal sealed class IterativeDeepening
         var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
         for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, deadline); depth++)
         {
+            Negamax.ProvenRootMove? provenBest = null;
             try
             {
                 var rootTableMove = _transpositions.TryGet(rootKey, out var rootEntry)
@@ -76,6 +77,7 @@ internal sealed class IterativeDeepening
                     bestScore,
                     rootTableMove,
                     diversifiedRootMove,
+                    ref provenBest,
                     token);
 
                 bestMove = depthBestMove;
@@ -85,12 +87,16 @@ internal sealed class IterativeDeepening
                 principalVariation = BuildPrincipalVariation(game, bestMove);
                 onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            catch (Exception ex) when (ex is Negamax.NodeLimitReachedException
+                || ex is OperationCanceledException && token.IsCancellationRequested)
             {
-                break;
-            }
-            catch (Negamax.NodeLimitReachedException)
-            {
+                if (provenBest is { } proven)
+                {
+                    bestMove = proven.Move;
+                    bestScore = proven.Score;
+                    principalVariation = BuildPrincipalVariation(game, bestMove);
+                }
+
                 break;
             }
         }
@@ -111,6 +117,7 @@ internal sealed class IterativeDeepening
         int previousBestScore,
         Move rootTableMove,
         Move diversifiedRootMove,
+        ref Negamax.ProvenRootMove? provenBest,
         CancellationToken cancellationToken)
     {
         const int fullAlpha = int.MinValue + 1;
@@ -132,6 +139,7 @@ internal sealed class IterativeDeepening
                 diversifiedRootMove,
                 alpha,
                 beta,
+                ref provenBest,
                 cancellationToken);
 
             if (!useAspiration || (bestScore > alpha && bestScore < beta))
