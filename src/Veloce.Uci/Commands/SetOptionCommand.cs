@@ -1,10 +1,8 @@
-using Veloce.Engine;
-
 namespace Veloce.Uci.Commands;
 
 internal static class SetOptionCommand
 {
-    public static void Handle(VeloceEngine engine, string[] commandParts)
+    public static void Handle(UciOptions options, string[] commandParts)
     {
         var nameIndex = FindTokenIndex(commandParts, "name");
         if (nameIndex < 0)
@@ -17,7 +15,7 @@ internal static class SetOptionCommand
         var name = string.Join(' ', commandParts[(nameIndex + 1)..nameEnd]);
         var value = valueIndex < 0 ? string.Empty : string.Join(' ', commandParts[(valueIndex + 1)..]);
 
-        UciOption.Find(name)?.Apply(engine, value);
+        options.Set(name, value);
     }
 
     private static int FindTokenIndex(string[] commandParts, string token)

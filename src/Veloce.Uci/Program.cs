@@ -29,6 +29,7 @@ public static class Program
         }
 
         var session = new SearchSession(output, engine);
+        var options = new UciOptions(engine);
 
         while (true)
         {
@@ -47,9 +48,9 @@ public static class Program
                     case "uci":
                         output.WriteLine($"id name Veloce {EngineVersion}");
                         output.WriteLine("id author Kyle Hickman");
-                        foreach (var option in UciOption.All)
+                        foreach (var declaration in UciOptions.Declarations)
                         {
-                            output.WriteLine(option.Declaration);
+                            output.WriteLine(declaration);
                         }
 
                         output.WriteLine("uciok");
@@ -57,7 +58,7 @@ public static class Program
 
                     case "setoption":
                         await session.StopAsync();
-                        SetOptionCommand.Handle(engine, parts);
+                        SetOptionCommand.Handle(options, parts);
                         break;
 
                     case "isready":
@@ -75,7 +76,7 @@ public static class Program
                         break;
 
                     case "go":
-                        await GoCommand.HandleAsync(engine, session, output, parts);
+                        await GoCommand.HandleAsync(engine, session, output, options.MoveOverheadMilliseconds, parts);
                         break;
 
                     case "ponderhit":
