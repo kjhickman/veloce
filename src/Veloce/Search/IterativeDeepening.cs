@@ -38,7 +38,7 @@ internal sealed class IterativeDeepening
             : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
         var effectiveCancellation = linkedCancellation?.Token ?? cancellationToken;
 
-        if (Negamax.IsDraw(game))
+        if (game.IsSearchDraw(0))
         {
             return new SearchResult(0, 0, new Score(0), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
         }
@@ -174,7 +174,7 @@ internal sealed class IterativeDeepening
         try
         {
             Span<Move> moves = stackalloc Move[218];
-            while (!Negamax.IsDraw(game)
+            while (!game.IsSearchDraw(principalVariation.Count)
                 && principalVariation.Count < Negamax.MaxSearchPly
                 && seenKeys.Add(Negamax.GetTranspositionKey(game)))
             {

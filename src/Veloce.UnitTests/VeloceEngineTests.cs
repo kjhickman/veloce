@@ -121,7 +121,7 @@ public class VeloceEngineTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("7k/8/6n1/8/8/8/6Q1/1K6 w - - 0 1"));
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 2));
 
         await Assert.That(result.BestMove?.ToString()).IsNotEqualTo("g2g6");
         await Assert.That(result.Score.Value).IsGreaterThan(0);
@@ -155,6 +155,17 @@ public class VeloceEngineTests
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsFalse();
+        await Assert.That(result.Score.Value).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenPerpetualCheckRepeatsInSearch_ScoresDraw()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("7k/q2QN1p1/8/7P/r7/r7/8/1K6 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4));
+
         await Assert.That(result.Score.Value).IsEqualTo(0);
     }
 

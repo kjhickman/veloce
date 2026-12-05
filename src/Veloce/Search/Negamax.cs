@@ -117,7 +117,7 @@ internal sealed class Negamax
         RecordNode();
         RecordSelectiveDepth(ply);
 
-        if (IsDraw(game))
+        if (game.IsSearchDraw(ply))
         {
             return 0;
         }
@@ -336,7 +336,7 @@ internal sealed class Negamax
         RecordNode();
         RecordSelectiveDepth(ply);
 
-        if (IsDraw(game))
+        if (game.IsSearchDraw(ply))
         {
             return 0;
         }
@@ -420,11 +420,6 @@ internal sealed class Negamax
 
     internal sealed class NodeLimitReachedException : Exception
     {
-    }
-
-    public static bool IsDraw(Game game)
-    {
-        return game.GetCurrentDrawClaims() != DrawClaim.None || game.GetOutcome() is { IsDraw: true };
     }
 
     public static ulong GetTranspositionKey(Game game)
