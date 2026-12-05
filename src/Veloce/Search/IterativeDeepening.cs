@@ -11,33 +11,32 @@ internal sealed class IterativeDeepening
 {
     private const int InitialAspirationWindow = 25;
     private const int MaxAspirationWindow = Score.Mate * 2;
-    private static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private readonly TranspositionTable _transpositions;
-    private readonly int _rootMoveOffset;
-    private readonly int _depthOffset;
+    private readonly int _helperNumber;
+    private readonly bool _stopsAtSoftLimit;
 
-    public IterativeDeepening(TranspositionTable transpositions, int rootMoveOffset = 0, int depthOffset = 0)
+    private IterativeDeepening(TranspositionTable transpositions, int helperNumber, bool stopsAtSoftLimit)
     {
         _transpositions = transpositions;
-        _rootMoveOffset = rootMoveOffset;
-        _depthOffset = depthOffset;
+        _helperNumber = helperNumber;
+        _stopsAtSoftLimit = stopsAtSoftLimit;
     }
+
+    public static IterativeDeepening Main(TranspositionTable transpositions) => new(transpositions, 0, stopsAtSoftLimit: true);
+
+    public static IterativeDeepening Helper(TranspositionTable transpositions, int helperNumber) =>
+        new(transpositions, helperNumber, stopsAtSoftLimit: false);
 
     public SearchResult FindBestMove(
         Game game,
         SearchLimits limits,
-        Action<SearchResult>? onDepthCompleted = null,
-        CancellationToken cancellationToken = default)
+        Action<SearchResult>? onDepthCompleted,
+        SearchDeadline deadline)
     {
         var now = Stopwatch.GetTimestamp();
         var negamax = new Negamax(_transpositions, limits.Nodes ?? long.MaxValue);
-
-        using var timeLimit = CreateTimeLimit(limits.MoveTime);
-        using var linkedCancellation = timeLimit is null
-            ? null
-            : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeLimit.Token);
-        var effectiveCancellation = linkedCancellation?.Token ?? cancellationToken;
+        var token = deadline.Token;
 
         if (game.IsSearchDraw(0))
         {
@@ -56,16 +55,14 @@ internal sealed class IterativeDeepening
         var completedDepth = 0;
         Move[] principalVariation = [bestMove];
         var rootKey = Negamax.GetTranspositionKey(game);
-        var diversifiedRootMove = _rootMoveOffset == 0 ? Move.NullMove : moves[_rootMoveOffset % moveCount];
+        var diversifiedRootMove = _helperNumber == 0 ? Move.NullMove : moves[_helperNumber % moveCount];
 
         var maxDepth = Math.Max(1, limits.Depth ?? int.MaxValue);
-        var startDepth = Math.Min(maxDepth, 1 + _depthOffset);
-        for (var depth = startDepth; depth <= maxDepth; depth++)
+        var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
+        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, deadline); depth++)
         {
             try
             {
-                effectiveCancellation.ThrowIfCancellationRequested();
-
                 var rootTableMove = _transpositions.TryGet(rootKey, out var rootEntry)
                     ? rootEntry.Move.FindMatchingMove(moves, moveCount)
                     : Move.NullMove;
@@ -79,7 +76,7 @@ internal sealed class IterativeDeepening
                     bestScore,
                     rootTableMove,
                     diversifiedRootMove,
-                    effectiveCancellation);
+                    token);
 
                 bestMove = depthBestMove;
                 bestScore = depthBestScore;
@@ -88,7 +85,7 @@ internal sealed class IterativeDeepening
                 principalVariation = BuildPrincipalVariation(game, bestMove);
                 onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
             }
-            catch (OperationCanceledException) when (effectiveCancellation.IsCancellationRequested)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 break;
             }
@@ -101,15 +98,8 @@ internal sealed class IterativeDeepening
         return new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
     }
 
-    private static CancellationTokenSource? CreateTimeLimit(TimeSpan? moveTime)
-    {
-        if (moveTime is not { } delay || delay == Timeout.InfiniteTimeSpan)
-        {
-            return null;
-        }
-
-        return new CancellationTokenSource(TimeSpan.FromTicks(Math.Clamp(delay.Ticks, 0, MaxTimerDelay.Ticks)));
-    }
+    private bool ShouldStartDepth(int depth, int startDepth, SearchDeadline deadline) =>
+        depth == startDepth || !_stopsAtSoftLimit || deadline.AllowsNewDepth;
 
     private static (Move BestMove, int BestScore) SearchRootWithAspiration(
         Negamax negamax,

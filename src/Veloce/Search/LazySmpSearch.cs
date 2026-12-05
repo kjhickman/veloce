@@ -40,26 +40,31 @@ internal sealed class LazySmpSearch
     {
         _transpositions.NewSearch();
 
-        var threadCount = ThreadCount;
-        if (threadCount == 1)
+        using var deadline = new SearchDeadline(cancellationToken);
+        if (limits.Time is { } budget)
         {
-            return new IterativeDeepening(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, cancellationToken);
+            deadline.Arm(budget);
         }
 
-        using var helperCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var helpers = new Task<SearchResult>[threadCount - 1];
+        var helpers = new Task<SearchResult>[ThreadCount - 1];
         for (var i = 0; i < helpers.Length; i++)
         {
             var helperGame = game.Clone();
-            var rootMoveOffset = i + 1;
-            var depthOffset = i + 1;
+            var helperNumber = i + 1;
             helpers[i] = Task.Run(
-                () => new IterativeDeepening(_transpositions, rootMoveOffset, depthOffset).FindBestMove(helperGame, limits, null, helperCancellation.Token),
+                () => IterativeDeepening.Helper(_transpositions, helperNumber).FindBestMove(helperGame, limits, null, deadline),
                 CancellationToken.None);
         }
 
-        var mainResult = new IterativeDeepening(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, helperCancellation.Token);
-        helperCancellation.Cancel();
+        SearchResult mainResult;
+        try
+        {
+            mainResult = IterativeDeepening.Main(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
+        }
+        finally
+        {
+            deadline.Expire();
+        }
 
         var bestResult = mainResult;
         var nodes = mainResult.Nodes;

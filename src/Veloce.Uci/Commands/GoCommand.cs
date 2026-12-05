@@ -118,8 +118,8 @@ internal static class GoCommand
 
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit)
-            : new SearchLimits(depth, ResolveMoveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo), nodeLimit);
-        var delivery = infinite || limits is { Depth: null, MoveTime: null, Nodes: null }
+            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo), nodeLimit);
+        var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
         var search = new GoRequest.Search(limits, delivery);
@@ -137,16 +137,17 @@ internal static class GoCommand
         output.WriteLine($"Nodes searched: {nodes}");
     }
 
-    private static TimeSpan? ResolveMoveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo)
+    private static TimeBudget? ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo)
     {
         if (moveTimeMilliseconds is { } explicitMoveTime)
         {
-            return ToTimeSpan(explicitMoveTime);
+            return TimeBudget.Fixed(ToTimeSpan(explicitMoveTime));
         }
 
         if (clock.RemainingMilliseconds is { } remaining)
         {
-            return ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo));
+            var hard = ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo));
+            return new TimeBudget(TimeSpan.FromTicks(hard.Ticks / 2), hard);
         }
 
         return null;
