@@ -80,15 +80,7 @@ public static class Program
                         break;
 
                     case "ponderhit":
-                        {
-                            if (session.PendingPonderHit is { } ponderHit)
-                            {
-                                session.PendingPonderHit = null;
-                                await session.StopAsync(emitBestMove: false);
-                                await session.StartAsync(ponderHit.Limits, ponderHit.WaitForStop);
-                            }
-                        }
-
+                        session.PonderHit();
                         break;
 
                     case "bench":

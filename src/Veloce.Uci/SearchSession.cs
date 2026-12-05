@@ -1,106 +1,149 @@
 using ChessLite.Movement;
 using Veloce.Engine;
+using Veloce.Uci.Commands;
 
 namespace Veloce.Uci;
 
 internal sealed class SearchSession(
     UciWriter output,
     VeloceEngine engine,
-    Func<SearchLimits, Action<SearchResult>, CancellationToken, SearchResult>? search = null)
+    Func<SearchLimits, Action<SearchResult>, CancellationToken, SearchClockStart?, SearchResult>? search = null)
 {
+    private abstract record Hold;
+
+    private sealed record UntilStop : Hold;
+
+    private sealed record UntilPonderHit(BestMoveDelivery Delivery) : Hold;
+
+    private abstract record State;
+
+    private sealed record Running(Task Work, CancellationTokenSource Stop, SearchClockStart? Clock, Hold? Hold) : State;
+
+    private sealed record Finished(Hold Hold, string[] Lines) : State;
+
     private readonly Lock _stateLock = new();
     private readonly UciWriter _output = output;
-    private readonly Func<SearchLimits, Action<SearchResult>, CancellationToken, SearchResult> _search = search ?? engine.FindBestMove;
-    private Task? _activeSearch;
-    private CancellationTokenSource? _activeSearchCancellation;
-    private int _activeSearchId;
-    private bool _suppressBestMove;
+    private readonly Func<SearchLimits, Action<SearchResult>, CancellationToken, SearchClockStart?, SearchResult> _search = search ?? engine.FindBestMove;
+    private State? _state;
 
-    public (SearchLimits Limits, bool WaitForStop)? PendingPonderHit { get; set; }
+    internal Task SearchWork
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return (_state as Running)?.Work ?? Task.CompletedTask;
+            }
+        }
+    }
 
-    public async ValueTask StartAsync(SearchLimits limits, bool waitForStop = false)
+    public async ValueTask StartAsync(SearchLimits limits, BestMoveDelivery delivery = BestMoveDelivery.OnCompletion, bool ponder = false)
     {
         await StopAsync();
 
         lock (_stateLock)
         {
-            _activeSearchCancellation = new CancellationTokenSource();
-            var searchCancellation = _activeSearchCancellation;
-            var searchId = ++_activeSearchId;
-            _activeSearch = Task.Run(() => CompleteSearch(limits, waitForStop, searchCancellation, searchId), CancellationToken.None);
+            var stop = new CancellationTokenSource();
+            var clock = ponder && limits.Time is not null ? new SearchClockStart() : null;
+            Hold? hold = ponder ? new UntilPonderHit(delivery) : StopHold(delivery);
+            var work = Task.Run(() => CompleteSearch(limits, stop.Token, clock), CancellationToken.None);
+            _state = new Running(work, stop, clock, hold);
         }
     }
 
-    public async ValueTask StopAsync(bool emitBestMove = true)
+    public void PonderHit()
     {
-        Task? activeSearch;
         lock (_stateLock)
         {
-            PendingPonderHit = null;
-
-            if (!emitBestMove)
+            switch (_state)
             {
-                _suppressBestMove = true;
+                case Running { Hold: UntilPonderHit hit } running:
+                    _state = running with { Hold = StopHold(hit.Delivery) };
+                    running.Clock?.Start();
+                    break;
+
+                case Finished { Hold: UntilPonderHit hit } finished:
+                    if (StopHold(hit.Delivery) is { } hold)
+                    {
+                        _state = finished with { Hold = hold };
+                    }
+                    else
+                    {
+                        Release(finished.Lines);
+                    }
+
+                    break;
             }
-
-            _activeSearchCancellation?.Cancel();
-            activeSearch = _activeSearch;
         }
-
-        if (activeSearch is null)
-        {
-            return;
-        }
-
-        await activeSearch;
     }
 
-    private void CompleteSearch(
-        SearchLimits limits,
-        bool waitForStop,
-        CancellationTokenSource searchCancellation,
-        int searchId)
+    public ValueTask StopAsync()
     {
+        lock (_stateLock)
+        {
+            switch (_state)
+            {
+                case Running running:
+                    _state = running with { Hold = null };
+                    running.Stop.Cancel();
+                    return new ValueTask(running.Work);
+
+                case Finished finished:
+                    Release(finished.Lines);
+                    break;
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private void CompleteSearch(SearchLimits limits, CancellationToken stop, SearchClockStart? clock)
+    {
+        string[]? lines = null;
         try
         {
-            var resultLines = RunSearch(limits, searchCancellation.Token);
-            if (waitForStop)
-            {
-                searchCancellation.Token.WaitHandle.WaitOne();
-            }
-
-            bool suppressBestMove;
-            lock (_stateLock)
-            {
-                suppressBestMove = _suppressBestMove;
-                _suppressBestMove = false;
-            }
-
-            if (!suppressBestMove)
-            {
-                foreach (var line in resultLines)
-                {
-                    _output.WriteLine(line);
-                }
-
-                _output.Flush();
-            }
+            lines = RunSearch(limits, stop, clock);
         }
         finally
         {
             lock (_stateLock)
             {
-                if (searchId == _activeSearchId && ReferenceEquals(searchCancellation, _activeSearchCancellation))
+                var running = (Running)_state!;
+                running.Clock?.Dispose();
+                running.Stop.Dispose();
+                if (lines is null)
                 {
-                    _activeSearch = null;
-                    _activeSearchCancellation = null;
-                    searchCancellation.Dispose();
+                    _state = null;
+                }
+                else if (running.Hold is { } hold)
+                {
+                    _state = new Finished(hold, lines);
+                }
+                else
+                {
+                    Release(lines);
                 }
             }
         }
     }
 
-    private string[] RunSearch(SearchLimits limits, CancellationToken cancellationToken)
+    private void Release(string[] lines)
+    {
+        _state = null;
+        foreach (var line in lines)
+        {
+            _output.WriteLine(line);
+        }
+
+        _output.Flush();
+    }
+
+    private static Hold? StopHold(BestMoveDelivery delivery)
+    {
+        return delivery == BestMoveDelivery.OnStop ? new UntilStop() : null;
+    }
+
+    private string[] RunSearch(SearchLimits limits, CancellationToken stop, SearchClockStart? clock)
     {
         try
         {
@@ -108,7 +151,7 @@ internal sealed class SearchSession(
             {
                 _output.WriteLine(UciFormatting.FormatInfo(info));
                 _output.Flush();
-            }, cancellationToken);
+            }, stop, clock);
 
             return [UciFormatting.FormatInfo(result), UciFormatting.FormatBestMove(result)];
         }

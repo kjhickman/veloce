@@ -36,7 +36,7 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go infinite nodes 400", null, null, null, 400L)]
     public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
     {
-        var (searched, _) = await RunGo(fen, command);
+        var searched = await RunGo(fen, command);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(depth, softMicroseconds, hardMilliseconds, nodes) });
     }
@@ -49,7 +49,7 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go movetime 250 wtime 1500", 1000, 250_000L, 250L)]
     public async Task Go_SubtractsMoveOverheadFromClock(string fen, string command, int moveOverhead, long softMicroseconds, long hardMilliseconds)
     {
-        var (searched, _) = await RunGo(fen, command, moveOverhead);
+        var searched = await RunGo(fen, command, moveOverhead);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, softMicroseconds, hardMilliseconds, null) });
     }
@@ -57,7 +57,7 @@ public class GoCommandTests
     [Test]
     public async Task Go_AppliesDefaultMoveOverhead()
     {
-        var (searched, _) = await RunGo(WhiteToMove, "go wtime 8000 movestogo 4", new UciOptions(new VeloceEngine()).MoveOverheadMilliseconds);
+        var searched = await RunGo(WhiteToMove, "go wtime 8000 movestogo 4", new UciOptions(new VeloceEngine()).MoveOverheadMilliseconds);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, 948_500, 1897, null) });
     }
@@ -118,21 +118,14 @@ public class GoCommandTests
     }
 
     [Test]
-    public async Task GoPonder_SearchesWithoutTimeAndKeepsClockLimitsForPonderHit()
+    [Arguments("go ponder wtime 60000 btime 60000 nodes 700", 0, null, 983_000L, 1966L, 700L, true)]
+    [Arguments("go ponder wtime 60000 btime 60000 nodes 700", 1000, null, 966_500L, 1933L, 700L, true)]
+    [Arguments("go ponder depth 5", 0, 5, null, null, null, false)]
+    public async Task GoPonder_PreservesLimitsAndDefersClock(string command, int moveOverhead, int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes, bool defersClock)
     {
-        var (searched, pending) = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700");
+        var searched = await RunGo(WhiteToMove, command, moveOverhead);
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
-        await Assert.That(pending).IsEqualTo(Limits(null, 983_000, 1966, 700));
-    }
-
-    [Test]
-    public async Task GoPonder_KeepsMoveOverheadAdjustedBudgetForPonderHit()
-    {
-        var (searched, pending) = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700", 1000);
-
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
-        await Assert.That(pending).IsEqualTo(Limits(null, 966_500, 1933, 700));
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(depth, softMicroseconds, hardMilliseconds, nodes, defersClock) });
     }
 
     [Test]
@@ -141,62 +134,48 @@ public class GoCommandTests
         var engine = new VeloceEngine();
         using var transcript = new StringWriter();
         var output = new UciWriter(transcript);
-        var session = new SearchSession(output, engine, (_, _, _) => new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []));
+        var session = new SearchSession(output, engine, (_, _, _, _) => new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []));
 
         await GoCommand.HandleAsync(engine, session, output, 0, ["go", "ponder"]);
-        var pendingBeforePerft = session.PendingPonderHit;
         await GoCommand.HandleAsync(engine, session, output, 0, ["go", "perft", "1"]);
-        var pendingAfterPerft = session.PendingPonderHit;
         var lines = transcript.ToString().Split(Environment.NewLine);
         await session.StopAsync();
 
         var bestMoveIndex = Array.IndexOf(lines, "bestmove 0000");
         var firstRootCountIndex = Array.FindIndex(lines, line => line.EndsWith(": 1", StringComparison.Ordinal));
-        await Assert.That(pendingBeforePerft.HasValue).IsTrue();
-        await Assert.That(pendingAfterPerft.HasValue).IsFalse();
         await Assert.That(bestMoveIndex).IsGreaterThanOrEqualTo(0);
         await Assert.That(bestMoveIndex).IsLessThan(firstRootCountIndex);
         await Assert.That(lines).Contains("Nodes searched: 20");
     }
 
-    private static (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes) Limits(int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
+    private static (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes, bool DefersClock) Limits(int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes, bool defersClock = false)
     {
         return (depth,
             softMicroseconds is { } soft ? TimeSpan.FromMicroseconds(soft) : null,
             hardMilliseconds is { } hard ? TimeSpan.FromMilliseconds(hard) : null,
-            nodes);
+            nodes,
+            defersClock);
     }
 
-    private static (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)? Describe(SearchLimits? limits)
-    {
-        if (limits is null)
-        {
-            return null;
-        }
-
-        return (limits.Depth, limits.Time?.Soft, limits.Time?.Hard, limits.Nodes);
-    }
-
-    private static async Task<(List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)> Searched, (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)? Pending)> RunGo(string fen, string command, int moveOverheadMilliseconds = 0)
+    private static async Task<List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes, bool DefersClock)>> RunGo(string fen, string command, int moveOverheadMilliseconds = 0)
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse(fen));
         var output = new UciWriter(new StringWriter());
-        var searched = new List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)>();
-        var session = new SearchSession(output, engine, (limits, _, _) =>
+        var searched = new List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes, bool DefersClock)>();
+        var session = new SearchSession(output, engine, (limits, _, _, clockStart) =>
         {
             lock (searched)
             {
-                searched.Add(Describe(limits)!.Value);
+                searched.Add((limits.Depth, limits.Time?.Soft, limits.Time?.Hard, limits.Nodes, clockStart is not null));
             }
 
             return new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []);
         });
 
         await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds, command.Split(' '));
-        var pending = Describe(session.PendingPonderHit?.Limits);
         await session.StopAsync();
 
-        return (searched, pending);
+        return searched;
     }
 }

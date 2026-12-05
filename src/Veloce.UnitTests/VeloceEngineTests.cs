@@ -309,6 +309,70 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_Pondering_IgnoresTimeBudgetUntilPonderHit()
+    {
+        var engine = new VeloceEngine();
+        using var clockStart = new SearchClockStart();
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3, Time: TimeBudget.Fixed(TimeSpan.Zero)), clockStart: clockStart);
+
+        await Assert.That(result.Depth).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task FindBestMove_PonderHitAlreadySignalled_ArmsAtStart()
+    {
+        var engine = new VeloceEngine();
+        using var clockStart = new SearchClockStart();
+        clockStart.Start();
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3, Time: TimeBudget.Fixed(TimeSpan.Zero)), clockStart: clockStart);
+
+        await Assert.That(result.Depth).IsEqualTo(0);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenHitBudgetAlreadyElapsed_ReturnsBeforeFirstDepth()
+    {
+        var engine = new VeloceEngine();
+        using var clockStart = new SearchClockStart();
+        clockStart.Start(Stopwatch.GetTimestamp() - 120 * Stopwatch.Frequency);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1, Time: TimeBudget.Fixed(TimeSpan.FromMinutes(1))), clockStart: clockStart);
+
+        await Assert.That(result.Depth).IsEqualTo(0);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FindBestMove_WithHitAtDepthOne_ArmsSharedDeadline(bool hardLimitExpires)
+    {
+        var engine = new VeloceEngine();
+        engine.SetThreadCount(4);
+        using var clockStart = new SearchClockStart();
+        using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var budget = hardLimitExpires
+            ? new TimeBudget(Soft: Timeout.InfiniteTimeSpan, Hard: TimeSpan.Zero)
+            : new TimeBudget(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
+        var completedDepths = 0;
+
+        var result = engine.FindBestMove(new SearchLimits(Time: budget), _ =>
+        {
+            completedDepths++;
+            clockStart.Start();
+        }, watchdog.Token, clockStart);
+
+        await Assert.That(completedDepths).IsEqualTo(1);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
     public async Task FindBestMove_WhenPositionSearchedAgain_UsesTranspositionTable()
     {
         var engine = new VeloceEngine();

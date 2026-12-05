@@ -36,14 +36,22 @@ internal sealed class LazySmpSearch
         Game game,
         SearchLimits limits,
         Action<SearchResult>? onDepthCompleted = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        SearchClockStart? clockStart = null)
     {
         _transpositions.NewSearch();
 
         using var deadline = new SearchDeadline(cancellationToken);
         if (limits.Time is { } budget)
         {
-            deadline.Arm(budget);
+            if (clockStart is null)
+            {
+                deadline.Arm(budget);
+            }
+            else
+            {
+                deadline.ArmWhenStarted(clockStart, budget);
+            }
         }
 
         var helpers = new Task<SearchResult>[ThreadCount - 1];

@@ -15,7 +15,7 @@ internal abstract record GoRequest
 
     public sealed record Perft(int Depth) : GoRequest;
     public sealed record Search(SearchLimits Limits, BestMoveDelivery Delivery) : GoRequest;
-    public sealed record Ponder(Search OnPonderHit) : GoRequest;
+    public sealed record Ponder(Search Request) : GoRequest;
 }
 
 internal static class GoCommand
@@ -34,13 +34,12 @@ internal static class GoCommand
                 WritePerft(engine, output, depth);
                 break;
 
-            case GoRequest.Ponder(var onPonderHit):
-                await session.StartAsync(new SearchLimits(Nodes: onPonderHit.Limits.Nodes), waitForStop: true);
-                session.PendingPonderHit = (onPonderHit.Limits, onPonderHit.Delivery == BestMoveDelivery.OnStop);
+            case GoRequest.Ponder(var request):
+                await session.StartAsync(request.Limits, request.Delivery, ponder: true);
                 break;
 
             case GoRequest.Search(var limits, var delivery):
-                await session.StartAsync(limits, waitForStop: delivery == BestMoveDelivery.OnStop);
+                await session.StartAsync(limits, delivery);
                 break;
         }
     }

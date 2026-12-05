@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Veloce.Engine;
 
@@ -213,6 +214,36 @@ public class UciProcessTests
 
         await Assert.That(prematureBestMove).IsNull();
         await AssertBestMoveLine(bestMove);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_PonderHit_ContinuesFromPonderDepth()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position startpos moves e2e4 e7e5");
+        await SendLine(process, "go ponder wtime 60000 btime 60000");
+        var ponderLine = await ReadUntil(process, line => InfoDepth(line) >= 4 || line.StartsWith("bestmove ", StringComparison.Ordinal));
+        await Assert.That(ponderLine).StartsWith("info depth ");
+
+        await SendLine(process, "ponderhit");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var depthsAfterPonderHit = output.Select(InfoDepth).OfType<int>().ToList();
+        await Assert.That(depthsAfterPonderHit).IsNotEmpty();
+        await Assert.That(depthsAfterPonderHit.All(depth => depth >= 4)).IsTrue();
+        await AssertBestMoveLine(output[^1]);
+        var engine = new VeloceEngine();
+        engine.MakeUciMove("e2e4");
+        engine.MakeUciMove("e7e5");
+        engine.MakeUciMove(output[^1].Split(' ')[1]);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -558,6 +589,12 @@ public class UciProcessTests
     private static async Task<List<string>> ReadUntilBestMove(Process process)
     {
         return await ReadUntilOutput(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+    }
+
+    private static int? InfoDepth(string line)
+    {
+        var match = Regex.Match(line, "^info depth (\\d+) ");
+        return match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null;
     }
 
     private static async Task AssertBestMoveLine(string bestMove)
