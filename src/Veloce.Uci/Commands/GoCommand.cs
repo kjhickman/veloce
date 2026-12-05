@@ -1,132 +1,169 @@
+using System.Globalization;
 using Veloce.Engine;
 
 namespace Veloce.Uci.Commands;
 
+internal enum BestMoveDelivery
+{
+    OnCompletion,
+    OnStop,
+}
+
+internal abstract record GoRequest
+{
+    private GoRequest() { }
+
+    public sealed record Perft(int Depth) : GoRequest;
+    public sealed record Search(SearchLimits Limits, BestMoveDelivery Delivery) : GoRequest;
+    public sealed record Ponder(Search OnPonderHit) : GoRequest;
+}
+
 internal static class GoCommand
 {
-    private const int DefaultDepth = 8;
+    private const int DefaultMovesToGo = 30;
+    private const long MaxTimeSpanMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
+
+    private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
 
     public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, string[] commandParts)
     {
-        if (TryHandlePerft(engine, output, commandParts))
+        switch (Parse(commandParts, engine.WhiteToMove))
         {
-            return;
+            case GoRequest.Perft(var depth):
+                await session.StopAsync();
+                WritePerft(engine, output, depth);
+                break;
+
+            case GoRequest.Ponder(var onPonderHit):
+                await session.StartAsync(new SearchLimits(Nodes: onPonderHit.Limits.Nodes), waitForStop: true);
+                session.PendingPonderHit = (onPonderHit.Limits, onPonderHit.Delivery == BestMoveDelivery.OnStop);
+                break;
+
+            case GoRequest.Search(var limits, var delivery):
+                await session.StartAsync(limits, waitForStop: delivery == BestMoveDelivery.OnStop);
+                break;
         }
-
-        var infinite = commandParts.Any(part => IsToken(part, "infinite"));
-        var limits = ParseLimits(engine, commandParts, infinite);
-
-        if (commandParts.Any(part => IsToken(part, "ponder")))
-        {
-            await session.StartAsync(new SearchLimits(Nodes: limits.Nodes), waitForStop: true);
-            session.PendingPonderHit = (limits, infinite);
-            return;
-        }
-
-        await session.StartAsync(limits, waitForStop: infinite);
     }
 
-    private static bool TryHandlePerft(VeloceEngine engine, UciWriter output, string[] commandParts)
+    internal static GoRequest Parse(string[] commandParts, bool whiteToMove)
     {
-        for (var i = 1; i < commandParts.Length - 1; i++)
+        var infinite = false;
+        var ponder = false;
+        int? depth = null;
+        Clock whiteClock = default;
+        Clock blackClock = default;
+        long? moveTime = null;
+        var movesToGo = DefaultMovesToGo;
+        long? nodeLimit = null;
+
+        for (var i = 1; i < commandParts.Length; i++)
         {
-            if (!IsToken(commandParts[i], "perft") || !int.TryParse(commandParts[i + 1], out var depth))
+            var parameter = commandParts[i];
+            if (IsToken(parameter, "infinite"))
             {
+                infinite = true;
                 continue;
             }
 
-            var nodes = engine.Perft(Math.Max(0, depth), (move, moveNodes) =>
+            if (IsToken(parameter, "ponder"))
             {
-                output.WriteLine($"{move}: {moveNodes}");
-            });
+                ponder = true;
+                continue;
+            }
 
-            output.WriteLine(string.Empty);
-            output.WriteLine($"Nodes searched: {nodes}");
-            return true;
-        }
+            if (i + 1 >= commandParts.Length)
+            {
+                break;
+            }
 
-        return false;
-    }
-
-    private static SearchLimits ParseLimits(VeloceEngine engine, string[] commandParts, bool infinite)
-    {
-        int? depth = null;
-        int? whiteTime = null;
-        int? blackTime = null;
-        var whiteIncrement = 0;
-        var blackIncrement = 0;
-        int? moveTime = null;
-        var movesToGo = 30;
-        long? nodeLimit = null;
-
-        for (var i = 1; i < commandParts.Length - 1; i++)
-        {
-            var parameter = commandParts[i];
             var value = commandParts[i + 1];
 
-            if (IsToken(parameter, "depth") && int.TryParse(value, out var parsedDepth))
+            if (IsToken(parameter, "perft") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPerft))
+            {
+                return new GoRequest.Perft(Math.Max(0, parsedPerft));
+            }
+            else if (IsToken(parameter, "depth") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDepth))
             {
                 depth = Math.Max(1, parsedDepth);
             }
-            else if (IsToken(parameter, "movetime") && int.TryParse(value, out var parsedMoveTime))
+            else if (IsToken(parameter, "movetime") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMoveTime))
             {
-                moveTime = Math.Max(1, parsedMoveTime);
+                moveTime = Math.Max(1L, parsedMoveTime);
             }
-            else if (IsToken(parameter, "wtime") && int.TryParse(value, out var parsedWhiteTime))
+            else if (IsToken(parameter, "wtime") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedWhiteTime))
             {
-                whiteTime = Math.Max(0, parsedWhiteTime);
+                whiteClock = whiteClock with { RemainingMilliseconds = Math.Max(0L, parsedWhiteTime) };
             }
-            else if (IsToken(parameter, "btime") && int.TryParse(value, out var parsedBlackTime))
+            else if (IsToken(parameter, "btime") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedBlackTime))
             {
-                blackTime = Math.Max(0, parsedBlackTime);
+                blackClock = blackClock with { RemainingMilliseconds = Math.Max(0L, parsedBlackTime) };
             }
-            else if (IsToken(parameter, "winc") && int.TryParse(value, out var parsedWhiteIncrement))
+            else if (IsToken(parameter, "winc") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedWhiteIncrement))
             {
-                whiteIncrement = Math.Max(0, parsedWhiteIncrement);
+                whiteClock = whiteClock with { IncrementMilliseconds = Math.Max(0L, parsedWhiteIncrement) };
             }
-            else if (IsToken(parameter, "binc") && int.TryParse(value, out var parsedBlackIncrement))
+            else if (IsToken(parameter, "binc") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedBlackIncrement))
             {
-                blackIncrement = Math.Max(0, parsedBlackIncrement);
+                blackClock = blackClock with { IncrementMilliseconds = Math.Max(0L, parsedBlackIncrement) };
             }
-            else if (IsToken(parameter, "movestogo") && int.TryParse(value, out var parsedMovesToGo))
+            else if (IsToken(parameter, "movestogo") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMovesToGo))
             {
                 movesToGo = Math.Max(1, parsedMovesToGo);
             }
-            else if (IsToken(parameter, "nodes") && long.TryParse(value, out var parsedNodeLimit))
+            else if (IsToken(parameter, "nodes") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedNodeLimit))
             {
                 nodeLimit = Math.Max(1, parsedNodeLimit);
             }
         }
 
-        if (infinite)
-        {
-            return new SearchLimits(Nodes: nodeLimit);
-        }
-
-        if (moveTime.HasValue)
-        {
-            return new SearchLimits(depth, TimeSpan.FromMilliseconds(moveTime.Value), nodeLimit);
-        }
-
-        var remaining = engine.WhiteToMove ? whiteTime : blackTime;
-        if (remaining.HasValue)
-        {
-            var increment = engine.WhiteToMove ? whiteIncrement : blackIncrement;
-            var budget = CalculateMoveTime(remaining.Value, increment, movesToGo);
-            return new SearchLimits(depth, budget, nodeLimit);
-        }
-
-        return new SearchLimits(depth ?? DefaultDepth, null, nodeLimit);
+        var limits = infinite
+            ? new SearchLimits(Nodes: nodeLimit)
+            : new SearchLimits(depth, ResolveMoveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo), nodeLimit);
+        var delivery = infinite || limits is { Depth: null, MoveTime: null, Nodes: null }
+            ? BestMoveDelivery.OnStop
+            : BestMoveDelivery.OnCompletion;
+        var search = new GoRequest.Search(limits, delivery);
+        return ponder ? new GoRequest.Ponder(search) : search;
     }
 
-    private static TimeSpan CalculateMoveTime(int remainingMilliseconds, int incrementMilliseconds, int movesToGo)
+    private static void WritePerft(VeloceEngine engine, UciWriter output, int depth)
     {
-        var reserve = Math.Min(1000, remainingMilliseconds / 20);
-        var usable = Math.Max(1, remainingMilliseconds - reserve);
+        var nodes = engine.Perft(depth, (move, moveNodes) =>
+        {
+            output.WriteLine($"{move}: {moveNodes}");
+        });
+
+        output.WriteLine(string.Empty);
+        output.WriteLine($"Nodes searched: {nodes}");
+    }
+
+    private static TimeSpan? ResolveMoveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo)
+    {
+        if (moveTimeMilliseconds is { } explicitMoveTime)
+        {
+            return ToTimeSpan(explicitMoveTime);
+        }
+
+        if (clock.RemainingMilliseconds is { } remaining)
+        {
+            return ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo));
+        }
+
+        return null;
+    }
+
+    private static TimeSpan ToTimeSpan(long milliseconds)
+    {
+        return TimeSpan.FromMilliseconds(Math.Min(milliseconds, MaxTimeSpanMilliseconds));
+    }
+
+    private static long CalculateMoveTimeMilliseconds(long remainingMilliseconds, long incrementMilliseconds, int movesToGo)
+    {
+        var reserve = Math.Min(1000L, remainingMilliseconds / 20);
+        var usable = Math.Max(1L, remainingMilliseconds - reserve);
         var baseTime = usable / Math.Max(1, movesToGo);
-        var timeWithIncrement = baseTime + (incrementMilliseconds * 3 / 4);
-        var budget = Math.Clamp(timeWithIncrement, 1, usable);
-        return TimeSpan.FromMilliseconds(budget);
+        var timeWithIncrement = baseTime + (Int128)incrementMilliseconds * 3 / 4;
+        return (long)Int128.Clamp(timeWithIncrement, 1, usable);
     }
 
     private static bool IsToken(string value, string expected)
