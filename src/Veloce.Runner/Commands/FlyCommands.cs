@@ -1,5 +1,6 @@
 using System.Globalization;
 using DotMake.CommandLine;
+using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Workspace;
 
@@ -42,18 +43,24 @@ internal sealed class FlyStatusCommand(IFlyAdmin fly) : FlyAppOptions
     }
 }
 
-[CliCommand(Name = "cleanup", Parent = typeof(FlyCommand), Description = "Clean up expired runner-owned Fly Machines")]
+[CliCommand(Name = "cleanup", Parent = typeof(FlyCommand), Description = "Clean up runner-owned Fly Machines")]
 internal sealed class FlyCleanupCommand(IFlyAdmin fly) : FlyAppOptions
 {
     [CliOption(Name = "--machine", Required = false, Description = "Clean up one runner-owned Machine by ID")]
     public string? Machine { get; set; }
+
+    [CliOption(Name = "--all", Description = "Clean up all runner-owned Machines, including active ones")]
+    public bool All { get; set; }
 
     [CliOption(Name = "--dry-run", Description = "Show what would be destroyed without changing anything")]
     public bool DryRun { get; set; }
 
     public async Task<int> RunAsync(CliContext context)
     {
-        var machines = await fly.CleanupAsync(GetApp(), Machine, DryRun, context.CancellationToken);
+        if (All && Machine is not null)
+            throw new UsageException("--all cannot be combined with --machine.");
+
+        var machines = await fly.CleanupAsync(GetApp(), Machine, All, DryRun, context.CancellationToken);
         foreach (var machine in machines)
             context.Output.WriteLine($"{(DryRun ? "Would destroy" : "Destroyed")} {machine.Id} {machine.Name}");
 

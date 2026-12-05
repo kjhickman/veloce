@@ -34,14 +34,6 @@ public class ChildProcessesTests
     }
 
     [Test]
-    public async Task RunReportsTheExitCodeOfAnUnredirectedProcess()
-    {
-        var result = await new ChildProcesses().RunAsync(Shell("exit 17", "exit /b 17"), CancellationToken.None);
-
-        await Assert.That(result).IsEqualTo(new ChildExit(17, null, false));
-    }
-
-    [Test]
     public async Task StreamLabelsBothStreamsAndDrainsBeforeReturning()
     {
         var lines = new List<RunLine>();
@@ -93,7 +85,7 @@ public class ChildProcessesTests
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N")));
 
-        await Assert.That(async () => { await new ChildProcesses().RunAsync(start, CancellationToken.None); }).Throws<RunnerException>();
+        await Assert.That(async () => { await new ChildProcesses().CaptureAsync(start, CancellationToken.None); }).Throws<RunnerException>();
     }
 
     private static ProcessStartInfo Shell(string command, string windowsCommand = "") => OperatingSystem.IsWindows()

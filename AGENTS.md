@@ -122,13 +122,13 @@ Do not move or promote `baseline` unless explicitly asked.
 
 On a reuse miss, the runner publishes both engines from frozen source snapshots. It does not check out or move `baseline`.
 
-The `v=2` reuse key hashes candidate and baseline inputs within `global.json`, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, and execution target and runtime. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
+The `v=2` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, and execution target and runtime, so Fly and local runs do not share reuse keys and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
 
 ## Fly image and Elo gauntlets
 
-Run `just fly-build-image` once per checkout to build and record the Fly image digest. Rebuild when the worker, opening book, or packaged engine releases change. Use `just fly-status` to list runner Machines and `just fly-cleanup --dry-run` to preview expired Machines. Use `just fly-cleanup` to remove those Machines.
+Run `just fly-build-image` once per checkout to build and record the Fly image digest. Rebuild when the worker, opening book, or packaged engine releases change. Use `just fly-status` to list runner Machines and `just fly-cleanup --dry-run` to preview expired Machines. Use `just fly-cleanup` to remove expired Machines or `just fly-cleanup --all` to remove all runner-owned Machines.
 
-Run `just gauntlet-fly` to estimate Veloce's Elo against the CCRL 40/15 opponents pinned in `tools/runner/engines.json`. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
+Run `just gauntlet-fly` to estimate Veloce's Elo against the CCRL 40/15 opponents pinned in `tools/runner/engines.json`. Gauntlets default to `10+0.1` and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL at that time control, not an official CCRL 40/15 rating. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 
 ## Generated Files
 

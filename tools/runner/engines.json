@@ -28,7 +28,9 @@
       "uncertainty": 9.2,
       "supportsThreads": false,
       "enabled": true,
-      "uciOptions": {},
+      "uciOptions": {
+        "Hash": "16"
+      },
       "source": {
         "repo": "https://github.com/bsamseth/Goldfish",
         "tag": "v1.13.0",
@@ -43,7 +45,9 @@
       "uncertainty": 7.7,
       "supportsThreads": false,
       "enabled": true,
-      "uciOptions": {},
+      "uciOptions": {
+        "Hash": "16"
+      },
       "source": {
         "repo": "https://github.com/konsolas/ToppleChess",
         "tag": "v0.2.1",
@@ -58,7 +62,9 @@
       "uncertainty": 5.6,
       "supportsThreads": false,
       "enabled": true,
-      "uciOptions": {},
+      "uciOptions": {
+        "Hash": "16"
+      },
       "source": {
         "repo": "https://github.com/deanmchris/blunder",
         "tag": "v8.5.5",
@@ -73,7 +79,9 @@
       "uncertainty": 10.7,
       "supportsThreads": false,
       "enabled": true,
-      "uciOptions": {},
+      "uciOptions": {
+        "Hash": "16"
+      },
       "source": {
         "repo": "https://github.com/konsolas/ToppleChess",
         "tag": "v0.7.0",

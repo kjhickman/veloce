@@ -17,8 +17,8 @@ build_cmake() {
         -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
         -DCMAKE_C_COMPILER="$cc" \
         -DCMAKE_CXX_COMPILER="$cxx" \
-        -DCMAKE_C_FLAGS="-march=x86-64" \
-        -DCMAKE_CXX_FLAGS="-march=x86-64 ${3:-}" \
+        -DCMAKE_C_FLAGS="-march=x86-64-v3" \
+        -DCMAKE_CXX_FLAGS="-march=x86-64-v3 ${3:-}" \
         -DCMAKE_POLICY_VERSION_MINIMUM=3.10
     cmake --build "$1/build" --target "$2" -j"$(nproc)"
 }
@@ -36,14 +36,14 @@ build_goldfish() {
 }
 
 build_topple_021() {
-    sed -i 's/-march=ivybridge/-march=x86-64 -include cstring -include cstdint -include climits/' "$1/CMakeLists.txt"
+    sed -i 's/-march=ivybridge/-march=x86-64-v3 -include cstring -include cstdint -include climits/' "$1/CMakeLists.txt"
     build_cmake "$1" Topple
     install -m 0755 "$1/build/Topple" "$2/$3"
 }
 
 build_blunder() (
     cd -- "$1/blunder"
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -mod=readonly -o "$2/$3" .
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v3 go build -mod=readonly -o "$2/$3" .
 )
 
 build_topple_070() {

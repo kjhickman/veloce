@@ -14,7 +14,11 @@ internal sealed record SourceSnapshots(EngineSnapshot Candidate, EngineSnapshot?
 
 internal sealed class EngineSources(IChildProcesses processes)
 {
-    private static readonly string[] EnginePaths = ["global.json", "src/Veloce", "src/Veloce.Uci"];
+    private static readonly string[] EnginePaths =
+    [
+        "global.json", "Directory.Build.props", "Directory.Build.targets",
+        "Directory.Packages.props", "NuGet.config", "src/Veloce", "src/Veloce.Uci"
+    ];
     private static readonly string[] GitLocationVariables =
         ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH", "GIT_PREFIX", "GIT_SHALLOW_FILE"];
@@ -121,17 +125,24 @@ internal sealed class EngineSources(IChildProcesses processes)
     {
         var entries = await ReadGitAsync(repo.Root, ct, ["ls-tree", "-r", "-z", commit, "--", .. EnginePaths]);
         var executable = new HashSet<string>(StringComparer.Ordinal);
+        var matchedPaths = new List<string>();
         foreach (var entry in SplitPaths(entries))
         {
             var path = entry[(entry.IndexOf('\t') + 1)..];
+            matchedPaths.Add(path);
             if (entry.StartsWith("100755 ", StringComparison.Ordinal))
                 executable.Add(path);
             else if (!entry.StartsWith("100644 ", StringComparison.Ordinal))
                 throw new RunnerException($"Unsupported engine source in {commit}: '{path}'.");
         }
 
+        var archivePaths = EnginePaths.Where(prefix => matchedPaths.Any(path =>
+            path == prefix || path.StartsWith(prefix + "/", StringComparison.Ordinal))).ToArray();
+        if (archivePaths.Length == 0)
+            throw new RunnerException($"No engine sources found in {commit}.");
+
         var tar = Path.Combine(scratch, Path.GetFileName(destination) + ".tar");
-        await ReadGitAsync(repo.Root, ct, ["archive", "--format=tar", $"--output={tar}", commit, "--", .. EnginePaths]);
+        await ReadGitAsync(repo.Root, ct, ["archive", "--format=tar", $"--output={tar}", commit, "--", .. archivePaths]);
         await TarFile.ExtractToDirectoryAsync(tar, destination, overwriteFiles: false, ct);
         return executable;
     }
@@ -154,8 +165,6 @@ internal sealed class EngineSources(IChildProcesses processes)
 
         var paths = await ReadGitAsync(repo.Root, ct, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", .. EnginePaths]);
         var regularPaths = SplitPaths(paths).Distinct(StringComparer.Ordinal).Where(relative => HasRegularPath(repo.Root, relative)).ToArray();
-        if (!OperatingSystem.IsWindows() && regularPaths.Length > 0)
-            await VerifyRegularFilesUnixAsync(repo.Root, regularPaths, ct);
 
         foreach (var relative in regularPaths)
         {
@@ -169,20 +178,6 @@ internal sealed class EngineSources(IChildProcesses processes)
         }
 
         return executable;
-    }
-
-    private async Task VerifyRegularFilesUnixAsync(string root, string[] relativePaths, CancellationToken ct)
-    {
-        var check = new ProcessStartInfo("bash")
-        {
-            WorkingDirectory = root,
-            ArgumentList = { "-c", "while IFS= read -r -d '' p; do [ -f \"$p\" ] && [ ! -L \"$p\" ] || { printf '%s' \"$p\" >&2; exit 1; }; done" }
-        };
-        var input = string.Concat(relativePaths.Select(path => path + "\0"));
-        var result = await processes.CaptureAsync(check, ct, standardInput: input);
-        ct.ThrowIfCancellationRequested();
-        if (!Succeeded(result.Exit))
-            throw new RunnerException($"Engine source '{result.StandardError.Trim()}' is not a regular file.");
     }
 
     private static bool HasRegularPath(string root, string relative)
