@@ -212,6 +212,40 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WithMoveTimeAboveTimerMax_ReturnsLegalMove()
+    {
+        var engine = new VeloceEngine();
+
+        var result = engine.FindBestMove(new SearchLimits(MoveTime: TimeSpan.MaxValue, Nodes: 2_000));
+
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    public async Task FindBestMove_WithNegativeMoveTime_ReturnsLegalMove()
+    {
+        var engine = new VeloceEngine();
+
+        var result = engine.FindBestMove(new SearchLimits(MoveTime: TimeSpan.FromMilliseconds(-5), Depth: 1));
+
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    public async Task FindBestMove_WithInfiniteMoveTime_CompletesRequestedDepth()
+    {
+        var engine = new VeloceEngine();
+
+        var result = engine.FindBestMove(new SearchLimits(MoveTime: Timeout.InfiniteTimeSpan, Depth: 1));
+
+        await Assert.That(result.Depth).IsEqualTo(1);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
     public async Task FindBestMove_WhenPositionSearchedAgain_UsesTranspositionTable()
     {
         var engine = new VeloceEngine();
