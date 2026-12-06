@@ -122,6 +122,23 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_GoMateOne_ReturnsCheckmatingMove()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1");
+        await SendLine(process, "go mate 1");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(output[^1]).IsEqualTo("bestmove a1a8");
+        await Assert.That(output[^2]).StartsWith("info ").And.Contains(" score mate 1 ");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments(1, "h2h3")]
     [Arguments(1, "h2h3 a2a3")]
     [Arguments(4, "h2h3 a2a3")]
