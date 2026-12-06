@@ -1,6 +1,3 @@
-using System.Buffers.Binary;
-using System.Collections.Frozen;
-using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 
@@ -10,32 +7,27 @@ internal sealed record Ec2InstanceType
 {
     public const string DefaultName = "c7a.16xlarge";
 
-    private static readonly FrozenDictionary<string, Ec2InstanceType> Known = new Ec2InstanceType[]
-    {
-        new("t3.medium", 1, 0.0416m, builderOnly: true),
-        new("c7a.16xlarge", 64, 3.285m, builderOnly: false),
-        new("hpc6a.48xlarge", 96, 2.880m, builderOnly: false)
-    }.ToFrozenDictionary(type => type.Name, StringComparer.Ordinal);
+    public static Ec2InstanceType Builder { get; } = new("t3.medium", 1, 0.0416m);
+    private static readonly Ec2InstanceType C7a16XLarge = new("c7a.16xlarge", 64, 3.285m);
+    private static readonly Ec2InstanceType Hpc6a48XLarge = new("hpc6a.48xlarge", 96, 2.880m);
 
-    private Ec2InstanceType(string name, int physicalCores, decimal usdPerHour, bool builderOnly)
+    private Ec2InstanceType(string name, int physicalCores, decimal usdPerHour)
     {
         Name = name;
         PhysicalCores = physicalCores;
         UsdPerHour = usdPerHour;
-        BuilderOnly = builderOnly;
     }
-
-    public static Ec2InstanceType Builder { get; } = Known.Values.Single(type => type.BuilderOnly);
 
     public string Name { get; }
     public int PhysicalCores { get; }
     public decimal UsdPerHour { get; }
-    public bool BuilderOnly { get; }
 
-    public static Ec2InstanceType ForMatch(string? name) => Known.GetValueOrDefault(name ?? DefaultName) is { BuilderOnly: false } type
-        ? type
-        : throw new UsageException($"Unsupported EC2 match instance type '{name}'. Use one of: {string.Join(", ", Known.Values
-            .Where(row => !row.BuilderOnly).Select(row => row.Name).Order(StringComparer.Ordinal))}.");
+    public static Ec2InstanceType ForMatch(string? name) => (name ?? DefaultName) switch
+    {
+        "c7a.16xlarge" => C7a16XLarge,
+        "hpc6a.48xlarge" => Hpc6a48XLarge,
+        _ => throw new UsageException($"Unsupported EC2 match instance type '{name}'. Use one of: c7a.16xlarge, hpc6a.48xlarge.")
+    };
 
     public decimal WorstCaseUsd(LeaseLifetime lifetime) =>
         decimal.Round(UsdPerHour * lifetime.Seconds / 3600m, 2, MidpointRounding.AwayFromZero);
@@ -90,18 +82,11 @@ internal sealed record SshCidr
 
     public string Value { get; }
 
-    public static SshCidr Parse(string value)
-    {
-        var parts = value.Split('/');
-        if (parts is [var host, var mask] && IPAddress.TryParse(host, out var address)
-            && address.AddressFamily == AddressFamily.InterNetwork && address.ToString() == host
-            && int.TryParse(mask, NumberStyles.None, CultureInfo.InvariantCulture, out var prefix)
-            && prefix is >= 1 and <= 32 && mask == prefix.ToString(CultureInfo.InvariantCulture)
-            && (prefix == 32 || (BinaryPrimitives.ReadUInt32BigEndian(address.GetAddressBytes()) & (uint.MaxValue >> prefix)) == 0))
-            return new SshCidr(value);
-
-        throw new UsageException($"Invalid SSH CIDR '{value}'. Use a canonical IPv4 network with prefix length 1 to 32 and no host bits set.");
-    }
+    public static SshCidr Parse(string value) =>
+        IPNetwork.TryParse(value, out var network) && network.BaseAddress.AddressFamily == AddressFamily.InterNetwork
+            && network.PrefixLength > 0 && network.ToString() == value
+            ? new SshCidr(value)
+            : throw new UsageException($"Invalid SSH CIDR '{value}'. Use a canonical IPv4 network with prefix length 1 to 32 and no host bits set.");
 
     public override string ToString() => Value;
 }
