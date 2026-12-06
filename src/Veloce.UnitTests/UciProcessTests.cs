@@ -139,6 +139,43 @@ public class UciProcessTests
     }
 
     [Test]
+    [Arguments("go depth 6", "a1a2")]
+    [Arguments("go depth 2 searchmoves e1f1", "e1f1")]
+    public async Task UciProcess_GoOnDrawnRoot_ReturnsExpectedMove(string command, string expectedMove)
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "position fen 4k3/8/8/8/8/8/r7/R3K3 w - - 100 51");
+        await SendLine(process, command);
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertBestMoveLine(bestMove);
+        await Assert.That(bestMove.Split(' ')[1]).IsEqualTo(expectedMove);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(0, 1)]
+    [Arguments(100, 51)]
+    public async Task UciProcess_GoWhenStalemated_ReturnsNullMove(int halfmoveClock, int fullmoveNumber)
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"position fen k7/8/1Q6/8/8/8/8/7K b - - {halfmoveClock} {fullmoveNumber}");
+        await SendLine(process, "go depth 2");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(bestMove).IsEqualTo("bestmove 0000");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments(1, "h2h3")]
     [Arguments(1, "h2h3 a2a3")]
     [Arguments(4, "h2h3 a2a3")]

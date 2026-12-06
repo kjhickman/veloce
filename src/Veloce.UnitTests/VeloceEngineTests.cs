@@ -181,24 +181,26 @@ public class VeloceEngineTests
         await Assert.That(result.Score.Value).IsLessThan(0);
     }
 
+    [Arguments("4k1n1/8/8/8/8/8/8/1N2K3 w - - 0 1", "b1d2 g8f6 d2b1 f6g8")]
+    [Arguments("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "g1f3 g8f6 f3g1 f6g8")]
     [Test]
-    public async Task FindBestMove_WhenCurrentPositionIsDrawnByRepetition_ScoresDraw()
+    public async Task FindBestMove_WhenCurrentPositionIsDrawnByRepetition_ReturnsLegalMove(string fen, string cycle)
     {
         var engine = new VeloceEngine();
-        engine.SetPosition(Fen.Parse("4k1n1/8/8/8/8/8/8/1N2K3 w - - 0 1"));
-        engine.MakeUciMove("b1d2");
-        engine.MakeUciMove("g8f6");
-        engine.MakeUciMove("d2b1");
-        engine.MakeUciMove("f6g8");
-        engine.MakeUciMove("b1d2");
-        engine.MakeUciMove("g8f6");
-        engine.MakeUciMove("d2b1");
-        engine.MakeUciMove("f6g8");
+        engine.SetPosition(Fen.Parse(fen));
+        var moves = cycle.Split(' ');
+        for (var repetition = 0; repetition < 2; repetition++)
+        {
+            foreach (var move in moves)
+            {
+                engine.MakeUciMove(move);
+            }
+        }
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
-        await Assert.That(result.BestMove.HasValue).IsFalse();
-        await Assert.That(result.Score.Value).IsEqualTo(0);
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
     }
 
     [Test]
@@ -215,12 +217,53 @@ public class VeloceEngineTests
     [Arguments("4k2r/8/8/8/8/8/8/R3K3 w - - 100 51")]
     [Arguments("4k2r/8/8/8/8/8/8/R3K3 w - - 150 76")]
     [Arguments("4k3/8/8/8/8/8/8/4K3 w - - 0 1")]
-    [Arguments("k7/8/1Q6/8/8/8/8/7K b - - 0 1")]
+    [Arguments("4k3/8/8/8/8/8/3b4/2B1K3 w - - 0 1")]
     [Test]
-    public async Task FindBestMove_WhenCurrentPositionIsDrawn_ScoresDraw(string fen)
+    public async Task FindBestMove_WhenEveryLegalMoveLeadsToDraw_ReturnsLegalMoveAndScoresDraw(string fen)
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse(fen));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
+
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+        await Assert.That(result.Score.Value).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task FindBestMove_AtFiftyMoveThreshold_SelectsWinningCapture()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("4k3/8/8/8/8/8/r7/R3K3 w - - 100 51"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 6));
+
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a2");
+        await Assert.That(result.Score.Value).IsGreaterThan(0);
+        await Assert.That(result.Depth).IsEqualTo(6);
+    }
+
+    [Test]
+    public async Task FindBestMove_WithSearchMovesOnDrawnRoot_ReturnsListedMove()
+    {
+        var position = Fen.Parse("4k3/8/8/8/8/8/r7/R3K3 w - - 100 51");
+        var quietKingMove = TestMoves.Find(new Game(position), "e1f1");
+        var engine = new VeloceEngine();
+        engine.SetPosition(position);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 2, SearchMoves: [quietKingMove]));
+
+        await Assert.That(result.BestMove).IsEqualTo(quietKingMove);
+    }
+
+    [Arguments(0, 1)]
+    [Arguments(100, 51)]
+    [Test]
+    public async Task FindBestMove_WhenStalemated_ReturnsNoMoveAndScoresDraw(int halfmoveClock, int fullmoveNumber)
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse($"k7/8/1Q6/8/8/8/8/7K b - - {halfmoveClock} {fullmoveNumber}"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
 
