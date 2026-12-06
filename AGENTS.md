@@ -4,7 +4,7 @@
 
 Veloce is a UCI chess engine. The current workflow is designed for small search and evaluation iterations measured against the last accepted baseline with fastchess SPRT.
 
-`Veloce.Runner` runs local and Fly.io tournaments. Its integration tests are in `Veloce.Runner.UnitTests`.
+`Veloce.Runner` runs local and AWS EC2 tournaments. Its integration tests are in `Veloce.Runner.UnitTests`.
 
 ## ChessLite
 
@@ -94,14 +94,14 @@ To find where search time goes before a speed change, run `just profile` and fol
 
 ## SPRT setup
 
-Use the `just sprt*` recipes for local matches. Use `just sprt-fly` or `just sprt-dirty-fly` to stream a match from an ephemeral Fly Machine. The default organization is `personal`. The Machine uses `performance-16x` in `iad`.
+Use the `just sprt*` recipes for local matches. Use `just sprt-aws` or `just sprt-dirty-aws` to stream a match from an on-demand EC2 instance in `us-east-2`. See `sprt --help` for the default instance type. After HPC quota approval, change `Ec2InstanceType.DefaultName` in `src/Veloce.Runner/Domain/AwsTypes.cs` to `hpc6a.48xlarge` to switch the default without rebuilding the AMI.
 
 The runner uses these settings:
 
 - The opening book is `data/openings/8moves_v3.pgn` at 16 plies.
 - The time control is `5+0.05`. Use `--tc` to override it. The `just sprt-tc` and `just sprt-nonreg-tc` recipes default to `10+0.1`.
 - Adjudication uses `-resign movecount=3 score=1000 twosided=true` and `-maxmoves 200`. It does not use `-draw`.
-- Default concurrency is the host core count minus one, divided by engine threads and rounded down to at least one. The runner counts performance cores on macOS, physical cores on Windows, logical CPUs on Linux, and vCPUs on Fly. Use `--concurrency` to override the default.
+- Default concurrency is the host core count minus one, divided by engine threads and rounded down to at least one. The runner counts performance cores on macOS, physical cores on Windows and EC2, and logical CPUs on local Linux. Use `--concurrency` to override the default. Fastchess must report that it started with the planned concurrency for the runner to accept the evidence.
 - Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` once gains get small.
 - Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
 
@@ -122,13 +122,13 @@ Do not move or promote `baseline` unless explicitly asked.
 
 On a reuse miss, the runner publishes both engines from frozen source snapshots. It does not check out or move `baseline`.
 
-The `v=2` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, and execution target and runtime, so Fly and local runs do not share reuse keys and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
+The `v=2` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, and execution target and runtime. AWS and local runs do not share reuse keys, and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
 
-## Fly image and Elo gauntlets
+## AWS images and Elo gauntlets
 
-Run `just fly-build-image` once per checkout to build and record the Fly image digest. Rebuild when the worker, opening book, or packaged engine releases change. Use `just fly-status` to list runner Machines and `just fly-cleanup --dry-run` to preview expired Machines. Use `just fly-cleanup` to remove expired Machines or `just fly-cleanup --all` to remove all runner-owned Machines.
+Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, opening book, or packaged engine releases change. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
 
-Run `just gauntlet-fly` to estimate Veloce's Elo against the CCRL 40/15 opponents pinned in `tools/runner/engines.json`. Gauntlets default to `10+0.1` and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL at that time control, not an official CCRL 40/15 rating. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
+Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL 40/15 opponents pinned in `tools/runner/engines.json`. Gauntlets default to `10+0.1` and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL at that time control, not an official CCRL 40/15 rating. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 
 ## Generated Files
 

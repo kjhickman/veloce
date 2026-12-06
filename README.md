@@ -10,22 +10,27 @@ A *temporarily* low-performance chess engine written in C# for GUIs that support
 
 - `Veloce` contains the engine and uses ChessLite for board representation and move generation.
 - `Veloce.Uci` is the UCI executable.
-- `Veloce.Runner` runs SPRT matches and Elo gauntlets locally or on Fly.io.
+- `Veloce.Runner` runs SPRT matches and Elo gauntlets locally or on AWS EC2.
 - `Veloce.UnitTests` and `Veloce.Runner.UnitTests` test the engine and runner.
 
 ## Run a local SPRT
 
 Install fastchess and put it on `PATH`. Use `just sprt` to compare committed `HEAD` with the `baseline` branch, or `just sprt-dirty` to test uncommitted engine changes. Use `just sprt-nonreg` for a non-regression test.
 
-The runner writes evidence to `artifacts/results/sprt/<runId>/`. Pass the raw `fastchess.log` from that directory to `just check-log`. The `v=2` reuse key hashes scoped engine inputs, opening book, match settings, concurrency, and execution target and runtime, so Fly and local runs do not reuse each other's decisions. Use `dotnet run --project src/Veloce.Runner -- sprt --no-reuse` to skip reuse.
+The runner writes evidence to `artifacts/results/sprt/<runId>/`. Pass the raw `fastchess.log` from that directory to `just check-log`. The `v=2` reuse key hashes scoped engine inputs, opening book, match settings, concurrency, and execution target and runtime, so AWS and local runs do not reuse each other's decisions. Use `dotnet run --project src/Veloce.Runner -- sprt --no-reuse` to skip reuse.
 
-## Run a tournament on Fly.io
+## Run a tournament on AWS EC2
 
-Sign in with `fly auth login` and install Docker with Buildx. Run `just fly-build-image` once to build and record the image digest. Use `just fly-build-image --remote` to build on Fly instead. Rebuild when the worker, opening book, or packaged engine releases change.
+1. Install AWS CLI v2, Docker with Buildx, and OpenSSH. Sign in to AWS, for example with `aws sso login`. Set `AWS_PROFILE` if you use a named profile.
+2. In `us-east-2`, use an account with a default VPC and a public default subnet in an Availability Zone that offers the instance type. The AWS identity needs EC2 launch, tag, describe, stop, image creation, and cleanup permissions. It also needs `ssm:GetParameter` for the Canonical Ubuntu base image, Scheduler list, create, read, and delete permissions, and IAM permissions to manage and pass the `veloce-runner-watchdog` role to Scheduler.
+3. Run `just aws-build-image` to bake and pin the runner AMI in this checkout. Rebuild when the worker, opening book, or packaged engine releases change. If you already have a compatible runner AMI in `us-east-2`, pass `--ami <id>` to the match instead.
+4. Run `just sprt-aws` to stream an on-demand match over SSH. Check `sprt --help` for the current default instance type. Once you have HPC vCPU quota, use `just sprt-aws --instance-type hpc6a.48xlarge`. The Standard vCPU quota must fit the default match host and the `t3.medium` builder if you want to run both at once.
 
-Run `just sprt-fly` to stream a match from an ephemeral `performance-16x` Machine in `iad` under the `personal` organization. Fly recipes accept runner options, such as `just sprt-fly --no-reuse`. Run `just fly-status` to list runner Machines. Use `just fly-cleanup --dry-run` to preview expired Machines, `just fly-cleanup` to remove expired ones, or `just fly-cleanup --all` to remove all runner-owned Machines.
+AWS match recipes accept runner options such as `--no-reuse` and `--max-seconds`. Leases default to 14,400 seconds and accept 300 to 43,200. The runner allows SSH from your discovered public IPv4 address only. If your SSH egress differs, pass `--ssh-cidr <network>` to the match or to `just aws-build-image`.
 
-Run `just gauntlet-fly` to estimate Veloce's Elo against the five CCRL 40/15 engines in [`tools/runner/engines.json`](tools/runner/engines.json). Gauntlets default to `10+0.1` and Ordo loose anchors (`-y`) using each opponent's CCRL rating and uncertainty. The resulting rating is an estimate anchored to CCRL at the match time control, not an official CCRL 40/15 rating. The runner writes `ratings.txt` and `ratings.csv` from Ordo to `artifacts/results/gauntlet/<runId>/`. To run locally with `just gauntlet`, put `ordo` on `PATH` and install native opponent binaries at `artifacts/runner/opponents/<id>/<id>` with `.exe` on Windows.
+The runner verifies termination before it reports success. Independently, the guest has a fixed systemd deadline timer and EventBridge Scheduler has a one-time terminate request. The runner tags leases and sweeps expired resources before each launch. Run `just aws-status` to list instances, watchdogs, and leftovers. Use `just aws-cleanup --dry-run` to preview cleanup, `just aws-cleanup` to remove expired resources, or `just aws-cleanup --instance <id>` to terminate one runner instance. `just aws-cleanup --all` also terminates active runner instances in the account. Cleanup does not deregister AMIs or delete their snapshots.
+
+Run `just gauntlet-aws` to estimate Veloce's Elo against the five CCRL 40/15 engines in [`tools/runner/engines.json`](tools/runner/engines.json). Gauntlets default to `10+0.1` and Ordo loose anchors (`-y`) using each opponent's CCRL rating and uncertainty. The resulting rating is an estimate anchored to CCRL at the match time control, not an official CCRL 40/15 rating. The runner writes `ratings.txt` and `ratings.csv` from Ordo to `artifacts/results/gauntlet/<runId>/`. To run locally with `just gauntlet`, put `ordo` on `PATH` and install native opponent binaries at `artifacts/runner/opponents/<id>/<id>` with `.exe` on Windows.
 
 See [`AGENTS.md`](AGENTS.md) for the search iteration workflow, checks, and baseline rules.
 
