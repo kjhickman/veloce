@@ -38,11 +38,6 @@ internal sealed class IterativeDeepening
         var negamax = new Negamax(_transpositions, limits.Nodes ?? long.MaxValue);
         var token = deadline.Token;
 
-        if (game.IsSearchDraw(0))
-        {
-            return new SearchResult(0, 0, new Score(0), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
-        }
-
         Span<Move> moves = stackalloc Move[218];
         var legalMoveCount = game.WriteLegalMoves(moves);
         if (legalMoveCount == 0)
