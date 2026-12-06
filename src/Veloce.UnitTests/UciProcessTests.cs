@@ -122,6 +122,47 @@ public class UciProcessTests
     }
 
     [Test]
+    [Arguments(1, "h2h3")]
+    [Arguments(1, "h2h3 a2a3")]
+    [Arguments(4, "h2h3 a2a3")]
+    public async Task UciProcess_GoSearchMoves_ReturnsListedMove(int threads, string moves)
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"setoption name Threads value {threads}");
+        await SendLine(process, "position startpos");
+        await SendLine(process, $"go depth 4 searchmoves {moves}");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertBestMoveLine(bestMove);
+        await Assert.That(moves.Split(' ')).Contains(bestMove.Split(' ')[1]);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_GoSearchMovesWithoutLegalMatches_WarnsAndReturnsLegalMove()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "position startpos");
+        await SendLine(process, "go depth 2 searchmoves e2e5");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var warningIndex = output.IndexOf("info string no legal searchmoves, searching all moves");
+        await Assert.That(warningIndex).IsGreaterThanOrEqualTo(0);
+        await Assert.That(warningIndex).IsLessThan(output.Count - 1);
+        await AssertBestMoveLine(output[^1]);
+        new VeloceEngine().MakeUciMove(output[^1].Split(' ')[1]);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_SetOptionHash_RemainsReady()
     {
         using var process = StartUciProcess();

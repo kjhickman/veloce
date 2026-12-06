@@ -1,4 +1,5 @@
 using System.Globalization;
+using ChessLite.Movement;
 using Veloce.Engine;
 
 namespace Veloce.Uci.Commands;
@@ -14,7 +15,7 @@ internal abstract record GoRequest
     private GoRequest() { }
 
     public sealed record Perft(int Depth) : GoRequest;
-    public sealed record Search(SearchLimits Limits, BestMoveDelivery Delivery) : GoRequest;
+    public sealed record Search(SearchLimits Limits, BestMoveDelivery Delivery, bool NoLegalSearchMoves = false) : GoRequest;
     public sealed record Ponder(Search OnPonderHit) : GoRequest;
 }
 
@@ -23,11 +24,24 @@ internal static class GoCommand
     private const int DefaultMovesToGo = 30;
     private const long MaxTimeSpanMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
+    private static readonly HashSet<string> GoKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "searchmoves", "ponder", "wtime", "btime", "winc", "binc", "movestogo", "depth", "nodes", "mate", "movetime", "infinite", "perft",
+    };
+
     private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
 
     public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, int moveOverheadMilliseconds, string[] commandParts)
     {
-        switch (Parse(commandParts, engine.WhiteToMove, moveOverheadMilliseconds))
+        Span<Move> legalMoves = stackalloc Move[218];
+        var legalMoveCount = engine.WriteLegalMoves(legalMoves);
+        var request = Parse(commandParts, engine.WhiteToMove, moveOverheadMilliseconds, legalMoves[..legalMoveCount]);
+        if (request is GoRequest.Search { NoLegalSearchMoves: true } or GoRequest.Ponder { OnPonderHit.NoLegalSearchMoves: true })
+        {
+            output.WriteLine(UciFormatting.FormatInfoString("no legal searchmoves, searching all moves"));
+        }
+
+        switch (request)
         {
             case GoRequest.Perft(var depth):
                 await session.StopAsync();
@@ -35,17 +49,17 @@ internal static class GoCommand
                 break;
 
             case GoRequest.Ponder(var onPonderHit):
-                await session.StartAsync(new SearchLimits(Nodes: onPonderHit.Limits.Nodes), waitForStop: true);
+                await session.StartAsync(onPonderHit.Limits with { Depth = null, Time = null }, waitForStop: true);
                 session.PendingPonderHit = (onPonderHit.Limits, onPonderHit.Delivery == BestMoveDelivery.OnStop);
                 break;
 
-            case GoRequest.Search(var limits, var delivery):
+            case GoRequest.Search(var limits, var delivery, _):
                 await session.StartAsync(limits, waitForStop: delivery == BestMoveDelivery.OnStop);
                 break;
         }
     }
 
-    internal static GoRequest Parse(string[] commandParts, bool whiteToMove, int moveOverheadMilliseconds)
+    internal static GoRequest Parse(string[] commandParts, bool whiteToMove, int moveOverheadMilliseconds, ReadOnlySpan<Move> legalMoves)
     {
         var infinite = false;
         var ponder = false;
@@ -55,6 +69,7 @@ internal static class GoCommand
         long? moveTime = null;
         var movesToGo = DefaultMovesToGo;
         long? nodeLimit = null;
+        HashSet<string>? searchMoveTokens = null;
 
         for (var i = 1; i < commandParts.Length; i++)
         {
@@ -68,6 +83,16 @@ internal static class GoCommand
             if (IsToken(parameter, "ponder"))
             {
                 ponder = true;
+                continue;
+            }
+
+            if (IsToken(parameter, "searchmoves"))
+            {
+                while (i + 1 < commandParts.Length && !GoKeywords.Contains(commandParts[i + 1]))
+                {
+                    (searchMoveTokens ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(commandParts[++i]);
+                }
+
                 continue;
             }
 
@@ -116,13 +141,25 @@ internal static class GoCommand
             }
         }
 
+        List<Move>? searchMoves = null;
+        if (searchMoveTokens is not null)
+        {
+            foreach (var move in legalMoves)
+            {
+                if (searchMoveTokens.Contains(UciFormatting.FormatMove(move)))
+                {
+                    (searchMoves ??= []).Add(move);
+                }
+            }
+        }
+
         var limits = infinite
-            ? new SearchLimits(Nodes: nodeLimit)
-            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds), nodeLimit);
+            ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves)
+            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds), nodeLimit, searchMoves);
         var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
-        var search = new GoRequest.Search(limits, delivery);
+        var search = new GoRequest.Search(limits, delivery, NoLegalSearchMoves: searchMoveTokens is not null && searchMoves is null);
         return ponder ? new GoRequest.Ponder(search) : search;
     }
 
