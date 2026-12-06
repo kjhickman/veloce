@@ -78,32 +78,32 @@ sprt-dirty-rounds-threads rounds threads="4":
 sprt-dirty-nonreg-threads threads="4":
     {{runner}} sprt --dirty --mode nonreg --engine-threads {{threads}}
 
-sprt-fly *args:
-    {{runner}} sprt --fly {{args}}
+sprt-aws *args:
+    {{runner}} sprt --aws {{args}}
 
-sprt-dirty-fly *args:
-    {{runner}} sprt --fly --dirty {{args}}
+sprt-dirty-aws *args:
+    {{runner}} sprt --aws --dirty {{args}}
 
-sprt-nonreg-fly *args:
-    {{runner}} sprt --fly --mode nonreg {{args}}
+sprt-nonreg-aws *args:
+    {{runner}} sprt --aws --mode nonreg {{args}}
 
-sprt-dirty-nonreg-fly *args:
-    {{runner}} sprt --fly --dirty --mode nonreg {{args}}
+sprt-dirty-nonreg-aws *args:
+    {{runner}} sprt --aws --dirty --mode nonreg {{args}}
 
 gauntlet *args:
     {{runner}} gauntlet {{args}}
 
-gauntlet-fly *args:
-    {{runner}} gauntlet --fly {{args}}
+gauntlet-aws *args:
+    {{runner}} gauntlet --aws {{args}}
 
-fly-build-image *args:
-    {{runner}} fly build-image {{args}}
+aws-build-image *args:
+    {{runner}} aws build-image {{args}}
 
-fly-status *args:
-    {{runner}} fly status {{args}}
+aws-status *args:
+    {{runner}} aws status {{args}}
 
-fly-cleanup *args:
-    {{runner}} fly cleanup {{args}}
+aws-cleanup *args:
+    {{runner}} aws cleanup {{args}}
 
 promote-baseline:
     pwsh scripts/promote-baseline.ps1
