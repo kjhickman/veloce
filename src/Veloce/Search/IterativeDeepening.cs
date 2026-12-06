@@ -44,12 +44,14 @@ internal sealed class IterativeDeepening
         }
 
         Span<Move> moves = stackalloc Move[218];
-        var moveCount = game.WriteLegalMoves(moves);
-        if (moveCount == 0)
+        var legalMoveCount = game.WriteLegalMoves(moves);
+        if (legalMoveCount == 0)
         {
             return new SearchResult(0, 0, new Score(Negamax.EvaluateTerminal(game, 0)), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
         }
 
+        var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
+        var rootScoreIsExact = moveCount == legalMoveCount;
         var bestMove = moves[0];
         var bestScore = MaterialEvaluator.Evaluate(game.Position);
         var completedDepth = 0;
@@ -83,7 +85,11 @@ internal sealed class IterativeDeepening
                 bestMove = depthBestMove;
                 bestScore = depthBestScore;
                 completedDepth = depth;
-                _transpositions.Store(rootKey, Negamax.ScoreToTable(bestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
+                if (rootScoreIsExact)
+                {
+                    _transpositions.Store(rootKey, Negamax.ScoreToTable(bestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
+                }
+
                 principalVariation = BuildPrincipalVariation(game, bestMove);
                 onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
             }
@@ -102,6 +108,20 @@ internal sealed class IterativeDeepening
         }
 
         return new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
+    }
+
+    private static int RestrictRootMoves(Span<Move> moves, IReadOnlyList<Move> searchMoves)
+    {
+        var keptCount = 0;
+        foreach (var move in moves)
+        {
+            if (searchMoves.Contains(move))
+            {
+                moves[keptCount++] = move;
+            }
+        }
+
+        return keptCount == 0 ? moves.Length : keptCount;
     }
 
     private bool ShouldStartDepth(int depth, int startDepth, SearchDeadline deadline) =>
