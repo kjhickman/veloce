@@ -64,6 +64,7 @@ internal static class GoCommand
         var infinite = false;
         var ponder = false;
         int? depth = null;
+        int? mate = null;
         Clock whiteClock = default;
         Clock blackClock = default;
         long? moveTime = null;
@@ -111,6 +112,10 @@ internal static class GoCommand
             {
                 depth = Math.Max(1, parsedDepth);
             }
+            else if (IsToken(parameter, "mate") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMate))
+            {
+                mate = Math.Max(1, parsedMate);
+            }
             else if (IsToken(parameter, "movetime") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMoveTime))
             {
                 moveTime = Math.Max(1L, parsedMoveTime);
@@ -155,8 +160,8 @@ internal static class GoCommand
 
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves)
-            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds), nodeLimit, searchMoves);
-        var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null }
+            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds), nodeLimit, searchMoves, mate);
+        var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
         var search = new GoRequest.Search(limits, delivery, NoLegalSearchMoves: searchMoveTokens is not null && searchMoves is null);

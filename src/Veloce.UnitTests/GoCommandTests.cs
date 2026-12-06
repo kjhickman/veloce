@@ -69,6 +69,7 @@ public class GoCommandTests
     [Arguments("go depth abc")]
     [Arguments("go infinite nodes 400")]
     [Arguments("go nodes 400 infinite")]
+    [Arguments("go infinite mate 1")]
     public async Task GoParse_SearchWaitsForStop(string command)
     {
         var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
@@ -79,6 +80,8 @@ public class GoCommandTests
     [Test]
     [Arguments("go nodes 400")]
     [Arguments("go depth 5")]
+    [Arguments("go mate 1")]
+    [Arguments("go mate 1 movetime 200")]
     [Arguments("go movetime 250")]
     [Arguments("go wtime 3000000000 btime 3000000000")]
     [Arguments("go wtime 0 btime 60000")]
@@ -87,6 +90,19 @@ public class GoCommandTests
         var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
 
         await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnCompletion);
+    }
+
+    [Test]
+    [Arguments("go mate 3", 3)]
+    [Arguments("go mate 0", 1)]
+    [Arguments("go mate -2", 1)]
+    [Arguments("go mate x", null)]
+    [Arguments("go infinite mate 2", null)]
+    public async Task GoParse_ParsesMateLimit(string command, int? mate)
+    {
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
+
+        await Assert.That(request.Limits.Mate).IsEqualTo(mate);
     }
 
     [Test]
