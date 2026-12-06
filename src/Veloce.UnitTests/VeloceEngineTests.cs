@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using Veloce.Engine;
@@ -56,6 +57,47 @@ public class VeloceEngineTests
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
         await Assert.That(result.Score.Value).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task FindBestMove_WithSearchMoves_ReturnsListedMoveOverWinningCapture()
+    {
+        var position = Fen.Parse("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1");
+        var quietKingMove = TestMoves.Find(new Game(position), "e1e2");
+        var engine = new VeloceEngine();
+        engine.SetPosition(position);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1, SearchMoves: [quietKingMove]));
+
+        await Assert.That(result.BestMove).IsEqualTo(quietKingMove);
+    }
+
+    [Test]
+    public async Task FindBestMove_WithSearchMovesFromAnotherPosition_SearchesAllMoves()
+    {
+        var staleMove = TestMoves.Find(new Game(Fen.Parse("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1")), "a1a8");
+        var unrestricted = new VeloceEngine().FindBestMove(new SearchLimits(Depth: 3));
+
+        var result = new VeloceEngine().FindBestMove(new SearchLimits(Depth: 3, SearchMoves: [staleMove]));
+
+        await Assert.That(result.BestMove).IsEqualTo(unrestricted.BestMove);
+        await Assert.That(result.Score).IsEqualTo(unrestricted.Score);
+    }
+
+    [Test]
+    public async Task FindBestMove_AfterRestrictedSearch_AvoidsTransposingIntoMate()
+    {
+        var position = Fen.Parse("6k1/5ppp/8/3n4/8/8/8/1R2K3 w - - 0 2");
+        var quietKingMove = TestMoves.Find(new Game(position), "e1e2");
+        var engine = new VeloceEngine();
+        engine.SetPosition(position);
+        engine.FindBestMove(new SearchLimits(Depth: 1, SearchMoves: [quietKingMove]));
+
+        engine.SetPosition(Fen.Parse("6k1/5ppp/1n6/3Q4/8/8/8/1R2K3 b - - 0 1"));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 2));
+
+        await Assert.That(result.BestMove.HasValue).IsTrue();
+        await Assert.That(result.BestMove?.ToString()).IsNotEqualTo("b6d5");
     }
 
     [Test]
