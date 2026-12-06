@@ -61,7 +61,7 @@ internal sealed class IterativeDeepening
 
         var maxDepth = Math.Max(1, limits.Depth ?? int.MaxValue);
         var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
-        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, deadline); depth++)
+        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, bestScore, limits.Mate, deadline); depth++)
         {
             Negamax.ProvenRootMove? provenBest = null;
             try
@@ -124,8 +124,11 @@ internal sealed class IterativeDeepening
         return keptCount == 0 ? moves.Length : keptCount;
     }
 
-    private bool ShouldStartDepth(int depth, int startDepth, SearchDeadline deadline) =>
-        depth == startDepth || !_stopsAtSoftLimit || deadline.AllowsNewDepth;
+    private bool ShouldStartDepth(int depth, int startDepth, int bestScore, int? mate, SearchDeadline deadline) =>
+        depth == startDepth || (!FoundMateWithin(bestScore, mate) && (!_stopsAtSoftLimit || deadline.AllowsNewDepth));
+
+    private static bool FoundMateWithin(int score, int? mate) =>
+        mate is { } limit && new Score(score).MateIn is int moves && moves > 0 && moves <= limit;
 
     private static (Move BestMove, int BestScore) SearchRootWithAspiration(
         Negamax negamax,
