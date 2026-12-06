@@ -1,10 +1,11 @@
 using DotMake.CommandLine;
 using Microsoft.Extensions.DependencyInjection;
+using Veloce.Runner.Aws;
 using Veloce.Runner.Commands;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
-using Veloce.Runner.Fly;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Remote;
 using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner;
@@ -62,10 +63,13 @@ internal static class Program
         services.AddSingleton<ResultStore>();
         services.AddSingleton<TournamentRunner>();
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<FlyMachines>();
+        services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+        services.AddSingleton<AwsCli>();
+        services.AddSingleton<Ec2Leases>();
+        services.AddSingleton<RunnerImages>();
+        services.AddSingleton<RemoteJobClient>();
+        services.AddSingleton<IAwsHostProvider, AwsHosts>();
         services.AddSingleton<RemoteJobProtocol>();
-        services.AddSingleton<IFlyHostProvider>(provider => provider.GetRequiredService<FlyMachines>());
-        services.AddSingleton<IFlyAdmin>(provider => provider.GetRequiredService<FlyMachines>());
         services.AddSingleton<IRemoteWorkerProtocol>(provider => provider.GetRequiredService<RemoteJobProtocol>());
     }
 }

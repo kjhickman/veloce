@@ -72,7 +72,7 @@ public class MatchEvidenceTests
 
         await Assert.That(async () => { await MatchEvidence.ValidatePgnFileAsync(files.Pgn, ct); }).Throws<RunnerException>();
         await Assert.That(async () => { await MatchEvidence.ValidateLogFileAsync(files.FastchessLog, ct); }).Throws<RunnerException>();
-        await Assert.That(async () => { await MatchEvidence.ParseFinishReasonFileAsync(files.Events, ct); }).Throws<RunnerException>();
+        await Assert.That(async () => { await MatchEvidence.ParseEventsFileAsync(files.Events, ct); }).Throws<RunnerException>();
     }
 
     [Test]
@@ -111,26 +111,28 @@ public class MatchEvidenceTests
     [Arguments("completed", nameof(FinishReason.Completed))]
     [Arguments("interrupted", nameof(FinishReason.Interrupted))]
     [Arguments("error", nameof(FinishReason.Error))]
-    public async Task FinishReasonReadsOnlyTheTerminalEvent(string reason, string expected)
+    public async Task ReadsConcurrencyAndFinishOnlyFromTournamentEvents(string reason, string expected)
     {
         using var events = new StringReader($$"""
-            {"event":"game_finished","reason":"sprt_h1"}
+            {"event":"tournament_started","concurrency":63}
+            {"event":"game_finished","reason":"sprt_h1","concurrency":1}
             {"event":"tournament_finished","reason":"{{reason}}"}
             {"event":"info","reason":"sprt_h0"}
             """);
 
-        await Assert.That(MatchEvidence.ParseFinishReason(events)).IsEqualTo(Enum.Parse<FinishReason>(expected));
+        await Assert.That(MatchEvidence.ParseEvents(events)).IsEqualTo(new EventSummary(63, Enum.Parse<FinishReason>(expected)));
     }
 
     [Test]
     public async Task AHumanH1MessageDoesNotTurnTheRoundCapIntoADecision()
     {
         using var events = new StringReader("""
+            {"event":"tournament_started","concurrency":2}
             {"event":"info","message":"SPRT: H1 was accepted"}
             {"event":"tournament_finished","reason":"completed","message":"SPRT: H1 was accepted"}
             """);
 
-        await Assert.That(MatchEvidence.ParseFinishReason(events)).IsEqualTo(FinishReason.Completed);
+        await Assert.That(MatchEvidence.ParseEvents(events).Finish).IsEqualTo(FinishReason.Completed);
     }
 
     [Test]
@@ -146,8 +148,22 @@ public class MatchEvidenceTests
     [Arguments("{\"event\":\"tournament_finished\",\"reason\":\"completed\"}\nSPRT: H1 was accepted")]
     public async Task FinishReasonRequiresExactlyOneWellFormedRecognizedTerminalEvent(string contents)
     {
-        using var reader = new StringReader(contents);
+        using var reader = new StringReader("{\"event\":\"tournament_started\",\"concurrency\":2}\n" + contents);
 
-        await Assert.That(() => MatchEvidence.ParseFinishReason(reader)).Throws<RunnerException>();
+        await Assert.That(() => MatchEvidence.ParseEvents(reader)).Throws<RunnerException>();
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("{\"event\":\"tournament_started\"}\n")]
+    [Arguments("{\"event\":\"tournament_started\",\"concurrency\":0}\n")]
+    [Arguments("{\"event\":\"tournament_started\",\"concurrency\":\"2\"}\n")]
+    [Arguments("{\"event\":\"tournament_started\",\"concurrency\":2.5}\n")]
+    [Arguments("{\"event\":\"tournament_started\",\"concurrency\":2}\n{\"event\":\"tournament_started\",\"concurrency\":2}\n")]
+    public async Task RequiresExactlyOnePositiveIntegerStartConcurrency(string contents)
+    {
+        using var reader = new StringReader(contents + "{\"event\":\"tournament_finished\",\"reason\":\"completed\"}");
+
+        await Assert.That(() => MatchEvidence.ParseEvents(reader)).Throws<RunnerException>();
     }
 }

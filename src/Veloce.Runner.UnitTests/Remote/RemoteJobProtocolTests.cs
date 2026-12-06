@@ -5,11 +5,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
-using Veloce.Runner.Fly;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Remote;
 using Veloce.Runner.Workspace;
 
-namespace Veloce.Runner.UnitTests.Fly;
+namespace Veloce.Runner.UnitTests.Remote;
 
 public class RemoteJobProtocolTests
 {
@@ -21,7 +21,8 @@ public class RemoteJobProtocolTests
         using var sandbox = new RunnerFixture();
         var (job, _, _) = await PrepareAsync(sandbox, gauntlet);
         RunnerFixture.Write(job.EngineDirectory, "candidate/assets/material.bin", "data");
-        var path = await RemoteJobProtocol.PackAsync(job, sandbox.Root, default);
+        using var bundle = await RemoteJobProtocol.PackAsync(job, default);
+        var path = bundle.Path;
         using var compressed = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
         using var tar = new TarReader(compressed);
         var entries = new Dictionary<string, UnixFileMode>(StringComparer.Ordinal);
@@ -66,7 +67,7 @@ public class RemoteJobProtocolTests
         else
             RunnerFixture.Write(job.EngineDirectory, "candidate/..\\escape", "data");
 
-        await Assert.That(async () => await RemoteJobProtocol.PackAsync(job, sandbox.Root, default)).Throws<RunnerException>();
+        await Assert.That(async () => await RemoteJobProtocol.PackAsync(job, default)).Throws<RunnerException>();
     }
 
     [Test]
@@ -80,7 +81,7 @@ public class RemoteJobProtocolTests
     {
         using var sandbox = new RunnerFixture();
         var (job, work, image) = await PrepareAsync(sandbox, gauntlet);
-        var files = await StageAsync(sandbox, job, work);
+        var files = await StageAsync(job, work);
         if (gauntlet)
             await EditAsync(files, node => node["gauntlet"]!["opponents"]![0]!["rating"] = 1912.5m);
 
@@ -161,7 +162,7 @@ public class RemoteJobProtocolTests
         using var sandbox = new RunnerFixture();
         var gauntlet = mutation is "releaseIdentity" or "pgnName" or "missingBinary";
         var (job, work, image) = await PrepareAsync(sandbox, gauntlet);
-        var files = await StageAsync(sandbox, job, work);
+        var files = await StageAsync(job, work);
         if (mutation == "duplicate")
         {
             var path = Path.Combine(files.Root, "job.json");
@@ -209,11 +210,11 @@ public class RemoteJobProtocolTests
         return (new PreparedJob(RunId.New(), plan, engines), Path.Combine(fixture.Root, "work"), image);
     }
 
-    private static async Task<EvidenceFiles> StageAsync(RunnerFixture fixture, PreparedJob job, string work)
+    private static async Task<EvidenceFiles> StageAsync(PreparedJob job, string work)
     {
-        var path = await RemoteJobProtocol.PackAsync(job, fixture.Root, default);
+        using var bundle = await RemoteJobProtocol.PackAsync(job, default);
         var files = new EvidenceFiles(Directory.CreateDirectory(Path.Combine(work, job.Id.Value)).FullName);
-        using var compressed = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
+        using var compressed = new GZipStream(File.OpenRead(bundle.Path), CompressionMode.Decompress);
         await TarFile.ExtractToDirectoryAsync(compressed, files.Root, overwriteFiles: false);
         return files;
     }

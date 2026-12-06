@@ -6,10 +6,10 @@ using System.Text.Json.Serialization;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 
-namespace Veloce.Runner.Fly;
+namespace Veloce.Runner.Remote;
 
-internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot = "/work", string imageRoot = "/opt/veloce",
-    string fastchessPath = "/usr/local/bin/fastchess", string ordoPath = "/usr/local/bin/ordo") : IRemoteWorkerProtocol
+internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot = RemoteLayout.WorkRoot, string imageRoot = RemoteLayout.ImageRoot,
+    string fastchessPath = RemoteLayout.Fastchess, string ordoPath = RemoteLayout.Ordo) : IRemoteWorkerProtocol
 {
     private const int ProtocolVersion = 1;
     private const UnixFileMode FileModeBits = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
@@ -25,7 +25,21 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
-    public static async Task<string> PackAsync(PreparedJob job, string scratchDirectory, CancellationToken ct)
+    public static async Task<JobBundle> PackAsync(PreparedJob job, CancellationToken ct)
+    {
+        var scratch = Directory.CreateTempSubdirectory("veloce-job-");
+        try
+        {
+            return new JobBundle(job.Id, await PackAsync(job, scratch.FullName, ct), scratch);
+        }
+        catch
+        {
+            scratch.Delete(recursive: true);
+            throw;
+        }
+    }
+
+    private static async Task<string> PackAsync(PreparedJob job, string scratchDirectory, CancellationToken ct)
     {
         var wire = WireJob.FromJob(job);
         var engines = new DirectoryInfo(job.EngineDirectory);
@@ -91,7 +105,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             var protocolVersion = ReadVersion(root, "protocolVersion");
             var rulesVersion = ReadVersion(root, "rulesVersion");
             if (protocolVersion is not (null or ProtocolVersion) || rulesVersion is not (null or MatchPlan.RulesVersion))
-                throw new RunnerException($"Incompatible remote job protocol/rules version {protocolVersion}/{rulesVersion}. Rebuild the Fly image with `fly build-image`.");
+                throw new RunnerException($"Incompatible remote job protocol/rules version {protocolVersion}/{rulesVersion}. Rebuild the runner image with `just aws-build-image`.");
 
             var job = root.Deserialize<WireJob>(JsonOptions) ?? throw new RunnerException("Remote job is empty.");
             if (job.RunId != id.Value)
@@ -115,7 +129,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
 
         var prepared = new PreparedJob(id, plan, Path.Combine(jobRoot, "engines"));
         var host = new WorkerEnvironment(fastchessPath, ordoPath, Path.Combine(imageRoot, "8moves_v3.pgn"), opponentsDirectory,
-            "linux-x64", Environment.ProcessorCount);
+            RemoteLayout.EngineRid, Environment.ProcessorCount);
         var evidence = await worker.ExecuteAsync(prepared, host, new EvidenceFiles(jobRoot), onLine, ct);
         return evidence.Receipt.Stop switch
         {
@@ -134,11 +148,11 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         {
             if (opponent is null || opponent.Id is null || !packaged.Remove(opponent.Id, out var engine)
                 || opponent.PgnName != engine.PgnName || opponent.ReleaseIdentity != engine.ReleaseIdentity)
-                throw new RunnerException($"Remote opponent '{opponent?.Id}' does not match a unique packaged ID, PGN name and release identity. Rebuild the Fly image with `fly build-image` if the roster changed.");
+                throw new RunnerException($"Remote opponent '{opponent?.Id}' does not match a unique packaged ID, PGN name and release identity. Rebuild the runner image with `just aws-build-image` if the roster changed.");
 
-            var executable = TournamentWorker.OpponentExecutable(directory, engine.Id, "linux-x64");
+            var executable = TournamentWorker.OpponentExecutable(directory, engine.Id, RemoteLayout.EngineRid);
             if (!File.Exists(executable))
-                throw new RunnerException($"Packaged opponent '{engine.Id}' is missing '{executable}'. Rebuild the Fly image with `fly build-image`.");
+                throw new RunnerException($"Packaged opponent '{engine.Id}' is missing '{executable}'. Rebuild the runner image with `just aws-build-image`.");
             if (opponent.Rating <= 0 || opponent.Uncertainty is <= 0 || opponent.UciOptions.Any(option =>
                 !OpponentRoster.IsText(option.Key) || option.Key.Contains('=') || !OpponentRoster.IsText(option.Value)))
                 throw new RunnerException($"Remote opponent '{engine.Id}' has invalid rating, uncertainty or UCI options.");

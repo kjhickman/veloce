@@ -6,6 +6,8 @@ namespace Veloce.Runner.Domain;
 
 internal enum FinishReason { SprtH0, SprtH1, Completed, Interrupted, Error }
 
+internal sealed record EventSummary(int StartedConcurrency, FinishReason Finish);
+
 internal sealed record EvidenceFiles(string Root)
 {
     public string Pgn => Path.Combine(Root, "games.pgn");
@@ -43,9 +45,9 @@ internal static partial class MatchEvidence
     public static Task<LogValidationResult> ValidateLogFileAsync(string path, CancellationToken ct, string? requiredEngine = null) =>
         ReadFileAsync(path, new LogScan(requiredEngine), ct);
 
-    public static FinishReason ParseFinishReason(TextReader reader) => Read(reader, new EventScan());
+    public static EventSummary ParseEvents(TextReader reader) => Read(reader, new EventScan());
 
-    public static Task<FinishReason> ParseFinishReasonFileAsync(string path, CancellationToken ct) =>
+    public static Task<EventSummary> ParseEventsFileAsync(string path, CancellationToken ct) =>
         ReadFileAsync(path, new EventScan(), ct);
 
     private interface IScan<TResult>
@@ -141,9 +143,10 @@ internal static partial class MatchEvidence
         public LogValidationResult Finish() => new(warningCount, firstWarning);
     }
 
-    private sealed class EventScan : IScan<FinishReason>
+    private sealed class EventScan : IScan<EventSummary>
     {
         private int lineNumber;
+        private int? concurrency;
         private FinishReason? reason;
 
         public void ReadLine(string line)
@@ -155,8 +158,21 @@ internal static partial class MatchEvidence
                 var root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Object)
                     throw new RunnerException($"Expected a fastchess event object at line {lineNumber}.");
-                if (!root.TryGetProperty("event", out var kind) || kind.ValueKind != JsonValueKind.String
-                    || !kind.ValueEquals("tournament_finished"))
+                if (!root.TryGetProperty("event", out var kind) || kind.ValueKind != JsonValueKind.String)
+                    return;
+                if (kind.ValueEquals("tournament_started"))
+                {
+                    if (concurrency is not null)
+                        throw new RunnerException("Fastchess events contain more than one tournament_started event.");
+                    if (!root.TryGetProperty("concurrency", out var started) || started.ValueKind != JsonValueKind.Number
+                        || !started.TryGetInt32(out var count) || count < 1)
+                        throw new RunnerException($"Invalid or missing tournament_started concurrency at line {lineNumber}.");
+
+                    concurrency = count;
+                    return;
+                }
+
+                if (!kind.ValueEquals("tournament_finished"))
                     return;
                 if (reason is not null)
                     throw new RunnerException("Fastchess events contain more than one tournament_finished event.");
@@ -178,7 +194,9 @@ internal static partial class MatchEvidence
             }
         }
 
-        public FinishReason Finish() => reason ?? throw new RunnerException("Fastchess events contain no tournament_finished event.");
+        public EventSummary Finish() => new(
+            concurrency ?? throw new RunnerException("Fastchess events contain no tournament_started event."),
+            reason ?? throw new RunnerException("Fastchess events contain no tournament_finished event."));
     }
 
     [GeneratedRegex("""\A\[(Round|White|Black|Termination) "(.*)"\]\z""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

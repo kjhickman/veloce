@@ -165,7 +165,7 @@ public class TournamentWorkerTests
                 {
                     RunnerFixture.WriteMatch(files, "sprt_h1");
                     File.WriteAllLines(files.Events, [
-                        "{\"event\":\"tournament_started\",\"schema\":1}",
+                        "{\"event\":\"tournament_started\",\"schema\":1,\"concurrency\":2}",
                         "{\"event\":\"game_started\",\"game\":1}",
                         "{\"event\":\"thinking\",\"game\":1}",
                         "{\"event\":\"move\",\"game\":1,\"ply\":17}",
@@ -183,14 +183,14 @@ public class TournamentWorkerTests
 
         var lines = await File.ReadAllLinesAsync(files.Events);
         await Assert.That(lines.SequenceEqual([
-            "{\"event\":\"tournament_started\",\"schema\":1}",
+            "{\"event\":\"tournament_started\",\"schema\":1,\"concurrency\":2}",
             "{\"event\":\"game_finished\",\"game\":1,\"result\":\"1-0\"}",
             "{\"event\":\"game_aborted\",\"game\":2,\"reason\":\"sprt\"}",
             "{\"event\":\"tournament_finished\",\"reason\":\"sprt_h1\"}"
         ])).IsTrue();
         await Assert.That(File.Exists(files.Events + ".compact")).IsFalse();
         await ReceiptFile.VerifyArtifactsAsync(evidence, default);
-        await Assert.That(await MatchEvidence.ParseFinishReasonFileAsync(files.Events, default)).IsEqualTo(FinishReason.SprtH1);
+        await Assert.That(await MatchEvidence.ParseEventsFileAsync(files.Events, default)).IsEqualTo(new EventSummary(2, FinishReason.SprtH1));
     }
 
     [Test]

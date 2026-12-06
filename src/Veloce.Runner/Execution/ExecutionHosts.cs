@@ -15,29 +15,15 @@ internal interface IExecutionHost
     Task<ExecutionEvidence> ExecuteAsync(PreparedJob job, EvidenceFiles files, Action<RunLine> onLine, CancellationToken ct);
 }
 
-internal interface IFlyHostProvider
+internal interface IAwsHostProvider
 {
-    Task<IExecutionHost> ResolveAsync(Target.Fly target, Repository repo, OpponentRoster? opponents, OpeningSnapshot book, CancellationToken ct);
+    IExecutionHost Resolve(Target.Aws target, Repository repo);
 }
 
-internal interface IFlyAdmin
-{
-    Task<ImageDigest> BuildImageAsync(Repository repo, FlyApp app, string tag, bool remote, Action<RunLine> onLine, CancellationToken ct);
-    Task<IReadOnlyList<RunnerMachine>> StatusAsync(FlyApp app, CancellationToken ct);
-    Task<IReadOnlyList<RunnerMachine>> CleanupAsync(FlyApp app, string? machineId, bool all, bool dryRun, CancellationToken ct);
-}
-
-internal interface IRemoteWorkerProtocol
-{
-    Task<int> ExecuteAsync(RunId id, Action<RunLine> onLine, CancellationToken ct);
-}
-
-internal sealed record RunnerMachine(string Id, string Name, string State, string Region, DateTimeOffset Deadline);
-
-internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IFlyHostProvider fly)
+internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IAwsHostProvider aws)
 {
     public Task<IExecutionHost> ResolveAsync(RunRequest request, Repository repo, OpponentRoster? opponents, OpeningSnapshot book, CancellationToken ct) =>
-        request.Target is Target.Fly target ? fly.ResolveAsync(target, repo, opponents, book, ct)
+        request.Target is Target.Aws target ? Task.FromResult(aws.Resolve(target, repo))
             : ResolveLocalAsync(repo, (request as RunRequest.Gauntlet)?.Roster, opponents, book, ct);
 
     private async Task<IExecutionHost> ResolveLocalAsync(Repository repo, RosterSelection? selection, OpponentRoster? opponents,

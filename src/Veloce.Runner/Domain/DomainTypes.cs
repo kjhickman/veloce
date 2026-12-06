@@ -149,95 +149,13 @@ internal sealed record RosterSelection
     public int Simulations { get; }
 }
 
-internal sealed record FlyApp
-{
-    public FlyApp(string organization = "personal", string name = "veloce-runner")
-    {
-        if (!DomainSyntax.IsSlug(organization) || !DomainSyntax.IsSlug(name))
-            throw new UsageException("Fly app and organization names must be lowercase ASCII slugs.");
-
-        Organization = organization;
-        Name = name;
-    }
-
-    public string Organization { get; }
-    public string Name { get; }
-}
-
-internal sealed record FlyVm
-{
-    public FlyVm(string preset = "performance-16x", string region = "iad")
-    {
-        VirtualCpus = preset switch
-        {
-            "shared-cpu-1x" or "performance-1x" => 1,
-            "shared-cpu-2x" or "performance-2x" => 2,
-            "shared-cpu-4x" or "performance-4x" => 4,
-            "shared-cpu-6x" or "performance-6x" => 6,
-            "shared-cpu-8x" or "performance-8x" => 8,
-            "performance-10x" => 10,
-            "performance-12x" => 12,
-            "performance-14x" => 14,
-            "performance-16x" => 16,
-            _ => throw new UsageException($"Unknown Fly VM preset: '{preset}'.")
-        };
-
-        if (region is not { Length: 3 } || !region.All(char.IsAsciiLetterLower))
-            throw new UsageException($"Invalid Fly region: '{region}'.");
-
-        Preset = preset;
-        Region = region;
-    }
-
-    public string Preset { get; }
-    public int VirtualCpus { get; }
-    public string Region { get; }
-}
-
-internal sealed record ImageDigest
-{
-    public ImageDigest(string reference)
-    {
-        const string registry = "registry.fly.io/";
-        const string separator = "@sha256:";
-        var index = reference.IndexOf(separator, StringComparison.Ordinal);
-        if (index < 0 || !DomainSyntax.IsLowerHex(reference.AsSpan(index + separator.Length), 64)
-            || (index != 0 && (!reference.StartsWith(registry, StringComparison.Ordinal) || index <= registry.Length
-                || !DomainSyntax.IsSlug(reference[registry.Length..index]))))
-        {
-            throw new UsageException("Use an immutable Fly image reference, registry.fly.io/<app>@sha256:<digest>.");
-        }
-
-        Reference = reference;
-    }
-
-    public string Reference { get; }
-}
-
 internal abstract record Target
 {
     private Target() { }
 
     public sealed record Local : Target;
 
-    public sealed record Fly : Target
-    {
-        public Fly(FlyApp app, FlyVm vm, ImageDigest? image = null, int maxSeconds = 43_200)
-        {
-            if (maxSeconds < 300)
-                throw new UsageException("The Fly watchdog must be at least 300 seconds.");
-
-            App = app;
-            Vm = vm;
-            Image = image;
-            MaxSeconds = maxSeconds;
-        }
-
-        public FlyApp App { get; }
-        public FlyVm Vm { get; }
-        public ImageDigest? Image { get; }
-        public int MaxSeconds { get; }
-    }
+    public sealed record Aws(Ec2InstanceType Instance, AmiId? Image, LeaseLifetime Lifetime, SshCidr? SshCidr = null) : Target;
 }
 
 internal abstract record RunRequest
@@ -369,6 +287,10 @@ internal sealed record OrdoReport(ImmutableArray<EngineRating> Rows, EngineRatin
 
 internal static class DomainSyntax
 {
+    public static bool IsEc2Id(string? value, string prefix) => value is not null
+        && value.StartsWith(prefix, StringComparison.Ordinal)
+        && (IsLowerHex(value.AsSpan(prefix.Length), 8) || IsLowerHex(value.AsSpan(prefix.Length), 17));
+
     public static bool IsSlug(string? value) => value is { Length: > 0 }
         && char.IsAsciiLetterOrDigit(value[0]) && char.IsAsciiLetterOrDigit(value[^1])
         && value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');

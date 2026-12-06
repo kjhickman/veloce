@@ -61,10 +61,13 @@ internal sealed class RunnerFixture : IDisposable
     public static MatchPlan.Gauntlet Gauntlet(string bookHash, int threads = 1, AnchorMode mode = AnchorMode.Fixed) =>
         new(Schedule(threads), bookHash, OpponentRoster.ParseJson(RosterJson).Select(new RosterSelection(anchorMode: mode), threads), mode);
 
-    public static void WriteMatch(EvidenceFiles files, string reason, string termination = "normal")
+    public static void WriteMatch(EvidenceFiles files, string reason, string termination = "normal", int concurrency = 2)
     {
         File.WriteAllText(files.Pgn, $"[Event \"Tournament\"]\n[Termination \"{termination}\"]\n\n1. e4 1-0\n");
-        File.WriteAllText(files.Events, $$"""{"event":"tournament_finished","reason":"{{reason}}"}""");
+        File.WriteAllText(files.Events, $$"""
+            {"event":"tournament_started","concurrency":{{concurrency}}}
+            {"event":"tournament_finished","reason":"{{reason}}"}
+            """);
     }
 
     public static void WriteRatings(EvidenceFiles files)
