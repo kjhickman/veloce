@@ -46,7 +46,7 @@ internal sealed class Negamax
 
     public int SelectiveDepth => _selectiveDepth;
 
-    internal readonly record struct ProvenRootMove(Move Move, int Score);
+    internal readonly record struct ProvenRootMove(Move Move, int LowerBound);
 
     public (Move BestMove, int BestScore) SearchRoot(
         Game game,

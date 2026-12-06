@@ -312,6 +312,44 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenNodeLimitInterruptsAspirationFailHigh_ReturnsLowerBound()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1"));
+        var completed = new List<SearchResult>();
+
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_030), onDepthCompleted: completed.Add);
+
+        await Assert.That(result.Depth).IsEqualTo(4);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
+        await Assert.That(result.Score.Bound).IsEqualTo(ScoreBound.Lower);
+        await Assert.That(result.Score.Value).IsGreaterThan(completed[^1].Score.Value);
+        foreach (var depthResult in completed)
+        {
+            await Assert.That(depthResult.Score.Bound).IsEqualTo(ScoreBound.Exact);
+        }
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenDepthCompletionCallbackCancels_KeepsExactScore()
+    {
+        var engine = new VeloceEngine();
+        using var cancellation = new CancellationTokenSource();
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3), onDepthCompleted: completed =>
+        {
+            if (completed.Depth == 1)
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
+        }, cancellationToken: cancellation.Token);
+
+        await Assert.That(result.Depth).IsEqualTo(1);
+        await Assert.That(result.Score.Bound).IsEqualTo(ScoreBound.Exact);
+    }
+
+    [Test]
     public async Task FindBestMove_WithMoveTimeAboveTimerMax_ReturnsLegalMove()
     {
         var engine = new VeloceEngine();

@@ -54,6 +54,12 @@ public static class UciFormatting
 
     private static string FormatScore(Score score)
     {
-        return score.MateIn is { } mateIn ? $"mate {mateIn}" : $"cp {score.Value}";
+        var formattedScore = score.MateIn is { } mateIn ? $"mate {mateIn}" : $"cp {score.Value}";
+        return score.Bound switch
+        {
+            ScoreBound.Exact => formattedScore,
+            ScoreBound.Lower => $"{formattedScore} lowerbound",
+            _ => throw new ArgumentOutOfRangeException(nameof(score), "Unknown score bound."),
+        };
     }
 }
