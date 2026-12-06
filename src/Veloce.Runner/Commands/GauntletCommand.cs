@@ -37,8 +37,8 @@ internal sealed class GauntletCommand(TournamentRunner runner) : TournamentOptio
     internal RunRequest.Gauntlet BuildRequest()
     {
         var target = GetTarget();
-        if (target is Target.Fly && OpponentsDirectory is not null)
-            throw new UsageException("--opponents-dir cannot be used with --fly.");
+        if (target is Target.Aws && OpponentsDirectory is not null)
+            throw new UsageException("--opponents-dir cannot be used with --aws.");
 
         var selection = new RosterSelection(Roster, OpponentsDirectory, Engines is null ? [] : [.. Engines], MinElo, MaxElo,
             FixedAnchors ? AnchorMode.Fixed : AnchorMode.Loose, Simulations);

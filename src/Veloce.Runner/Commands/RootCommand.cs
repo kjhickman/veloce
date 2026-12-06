@@ -1,5 +1,6 @@
 using System.Globalization;
 using DotMake.CommandLine;
+using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Workspace;
 
@@ -8,18 +9,7 @@ namespace Veloce.Runner.Commands;
 [CliCommand(Name = "veloce-runner", Description = "Run Veloce SPRT matches and CCRL Elo gauntlets")]
 internal sealed class RootCommand;
 
-internal abstract class FlyAppOptions
-{
-    [CliOption(Name = "--app", Required = false, Description = "Fly app (default: veloce-runner)")]
-    public string? App { get; set; }
-
-    [CliOption(Name = "--org", Required = false, Description = "Fly organization (default: personal)")]
-    public string? Org { get; set; }
-
-    internal FlyApp GetApp() => new(Org ?? "personal", App ?? "veloce-runner");
-}
-
-internal abstract class TournamentOptions : FlyAppOptions
+internal abstract class TournamentOptions
 {
     [CliOption(Name = "--dirty", Description = "Use tracked and non-ignored worktree files")]
     public bool Dirty { get; set; }
@@ -33,20 +23,20 @@ internal abstract class TournamentOptions : FlyAppOptions
     [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for SPRT, 10+0.1 for gauntlet)")]
     public string? TimeControl { get; set; }
 
-    [CliOption(Name = "--fly", Description = "Run on an ephemeral Fly Machine")]
-    public bool Fly { get; set; }
+    [CliOption(Name = "--aws", Description = "Run on an on-demand EC2 instance in " + AwsCli.Region)]
+    public bool Aws { get; set; }
 
-    [CliOption(Name = "--region", Required = false, Description = "Fly region (default: iad)")]
-    public string? Region { get; set; }
+    [CliOption(Name = "--instance-type", Required = false, Description = "EC2 instance type (default: " + Ec2InstanceType.DefaultName + ")")]
+    public string? InstanceType { get; set; }
 
-    [CliOption(Name = "--vm-size", Required = false, Description = "Fly VM preset (default: performance-16x)")]
-    public string? VmSize { get; set; }
+    [CliOption(Name = "--ami", Required = false, Description = "Runner AMI ID (defaults to the image pinned by 'just aws-build-image')")]
+    public string? Ami { get; set; }
 
-    [CliOption(Name = "--image", Required = false, Description = "Immutable Fly image reference")]
-    public string? Image { get; set; }
-
-    [CliOption(Name = "--max-seconds", Description = "Fly watchdog in seconds (default: 43200)")]
+    [CliOption(Name = "--max-seconds", Description = "EC2 lease lifetime, 300 to 43200 seconds (default: 14400)")]
     public int? MaxSeconds { get; set; }
+
+    [CliOption(Name = "--ssh-cidr", Required = false, Description = "IPv4 CIDR allowed to SSH (defaults to your public address with /32)")]
+    public string? SshCidr { get; set; }
 
     protected SourcePolicy Source => Dirty ? SourcePolicy.Dirty : SourcePolicy.Clean;
 
@@ -55,12 +45,13 @@ internal abstract class TournamentOptions : FlyAppOptions
 
     protected Target GetTarget()
     {
-        if (Fly)
-            return new Target.Fly(GetApp(), new FlyVm(VmSize ?? "performance-16x", Region ?? "iad"),
-                Image is null ? null : new ImageDigest(Image), MaxSeconds ?? 43_200);
+        if (Aws)
+            return new Target.Aws(Ec2InstanceType.ForMatch(InstanceType), Ami is null ? null : AmiId.Parse(Ami),
+                MaxSeconds is { } seconds ? LeaseLifetime.FromSeconds(seconds) : LeaseLifetime.Default,
+                SshCidr is null ? null : Domain.SshCidr.Parse(SshCidr));
 
-        if (App is not null || Org is not null || Region is not null || VmSize is not null || Image is not null || MaxSeconds is not null)
-            throw new UsageException("--app, --org, --region, --vm-size, --image and --max-seconds require --fly.");
+        if (InstanceType is not null || Ami is not null || MaxSeconds is not null || SshCidr is not null)
+            throw new UsageException("--instance-type, --ami, --max-seconds and --ssh-cidr require --aws.");
 
         return new Target.Local();
     }

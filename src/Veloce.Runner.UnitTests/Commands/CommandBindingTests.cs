@@ -1,4 +1,5 @@
 using DotMake.CommandLine;
+using Veloce.Runner.Aws;
 using Veloce.Runner.Commands;
 using Veloce.Runner.Domain;
 
@@ -51,13 +52,11 @@ public class CommandBindingTests
     }
 
     [Test]
-    [Arguments("--region", "iad")]
-    [Arguments("--vm-size", "performance-16x")]
-    [Arguments("--image", "any")]
+    [Arguments("--instance-type", "c7a.16xlarge")]
+    [Arguments("--ami", "ami-0123456789abcdef0")]
     [Arguments("--max-seconds", "43200")]
-    [Arguments("--app", "veloce-runner")]
-    [Arguments("--org", "personal")]
-    public async Task ExplicitFlyOnlyFlagsAreRejectedForLocalRuns(string option, string value)
+    [Arguments("--ssh-cidr", "203.0.113.4/32")]
+    public async Task ExplicitAwsOnlyFlagsAreRejectedForLocalRuns(string option, string value)
     {
         var sprt = await BindAsync<SprtCommand>("sprt", option, value);
         var gauntlet = await BindAsync<GauntletCommand>("gauntlet", option, value);
@@ -67,16 +66,29 @@ public class CommandBindingTests
     }
 
     [Test]
-    public async Task FlyDefaultsAndExplicitSettingsBind()
+    public async Task AwsDefaultsAndExplicitSettingsBind()
     {
-        var defaults = (await BindAsync<SprtCommand>("sprt", "--fly")).BuildRequest();
-        await Assert.That(defaults.Target).IsEqualTo(new Target.Fly(new FlyApp("personal", "veloce-runner"), new FlyVm("performance-16x", "iad"), maxSeconds: 43200));
+        var defaults = (await BindAsync<SprtCommand>("sprt", "--aws")).BuildRequest();
+        await Assert.That(defaults.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default));
 
-        var image = $"registry.fly.io/test-app@sha256:{new string('a', 64)}";
-        var custom = (await BindAsync<SprtCommand>("sprt", "--fly", "--region", "lax", "--vm-size", "performance-8x", "--app", "test-app",
-            "--org", "test-org", "--image", image, "--max-seconds", "301", "--elo1", "5")).BuildRequest();
-        await Assert.That(custom.Target).IsEqualTo(new Target.Fly(new FlyApp("test-org", "test-app"), new FlyVm("performance-8x", "lax"), new ImageDigest(image), 301));
+        const string image = "ami-0123456789abcdef0";
+        const string cidr = "203.0.113.0/24";
+        var custom = (await BindAsync<SprtCommand>("sprt", "--aws", "--instance-type", "hpc6a.48xlarge", "--ami", image,
+            "--max-seconds", "301", "--ssh-cidr", cidr, "--elo1", "5")).BuildRequest();
+        await Assert.That(custom.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch("hpc6a.48xlarge"), AmiId.Parse(image),
+            LeaseLifetime.FromSeconds(301), SshCidr.Parse(cidr)));
         await Assert.That(custom.Bounds).IsEqualTo(SprtBounds.Create(SprtMode.Gain, 0, 5));
+    }
+
+    [Test]
+    [Arguments("--instance-type", "t3.medium")]
+    [Arguments("--ami", "ami-invalid")]
+    [Arguments("--max-seconds", "43201")]
+    [Arguments("--ssh-cidr", "0.0.0.0/0")]
+    public async Task RejectsInvalidAwsOptions(string option, string value)
+    {
+        var sprt = await BindAsync<SprtCommand>("sprt", "--aws", option, value);
+        await Assert.That(() => sprt.BuildRequest()).Throws<UsageException>();
     }
 
     [Test]
@@ -107,9 +119,9 @@ public class CommandBindingTests
     }
 
     [Test]
-    public async Task FlyGauntletRejectsLocalOpponents()
+    public async Task AwsGauntletRejectsLocalOpponents()
     {
-        var command = await BindAsync<GauntletCommand>("gauntlet", "--fly", "--opponents-dir", "local");
+        var command = await BindAsync<GauntletCommand>("gauntlet", "--aws", "--opponents-dir", "local");
         await Assert.That(() => command.BuildRequest()).Throws<UsageException>();
     }
 
@@ -117,31 +129,35 @@ public class CommandBindingTests
     public async Task AdminCommandsAndHiddenWorkerBind()
     {
         await BindAsync<RootCommand>();
-        await BindAsync<FlyCommand>("fly");
-        var defaultBuild = await BindAsync<BuildImageCommand>("fly", "build-image");
-        await Assert.That(defaultBuild.GetApp()).IsEqualTo(new FlyApp("personal", "veloce-runner"));
-        await Assert.That(defaultBuild.Tag).IsEqualTo("runner");
-        await Assert.That(defaultBuild.Remote).IsFalse();
-        var build = await BindAsync<BuildImageCommand>("fly", "build-image", "--tag", "next", "--remote");
-        await Assert.That(build.Tag).IsEqualTo("next");
-        await Assert.That(build.Remote).IsTrue();
-        var status = await BindAsync<FlyStatusCommand>("fly", "status", "--app", "test-app", "--org", "test-org");
-        await Assert.That(status.GetApp()).IsEqualTo(new FlyApp("test-org", "test-app"));
-        var defaultCleanup = await BindAsync<FlyCleanupCommand>("fly", "cleanup");
-        await Assert.That(defaultCleanup.Machine).IsNull();
-        await Assert.That(defaultCleanup.All).IsFalse();
+        await BindAsync<AwsCommand>("aws");
+        var defaultBuild = await BindAsync<AwsBuildImageCommand>("aws", "build-image");
+        await Assert.That(defaultBuild.SshCidr).IsNull();
+        var build = await BindAsync<AwsBuildImageCommand>("aws", "build-image", "--ssh-cidr", "203.0.113.4/32");
+        await Assert.That(build.SshCidr).IsEqualTo("203.0.113.4/32");
+        await BindAsync<AwsStatusCommand>("aws", "status");
+        var defaultCleanup = await BindAsync<AwsCleanupCommand>("aws", "cleanup");
+        await Assert.That(defaultCleanup.GetScope()).IsEqualTo(new CleanupScope.Expired());
         await Assert.That(defaultCleanup.DryRun).IsFalse();
-        var cleanup = await BindAsync<FlyCleanupCommand>("fly", "cleanup", "--machine", "abc123", "--dry-run");
-        await Assert.That(cleanup.Machine).IsEqualTo("abc123");
-        await Assert.That(cleanup.All).IsFalse();
+        const string instance = "i-0123456789abcdef0";
+        var cleanup = await BindAsync<AwsCleanupCommand>("aws", "cleanup", "--instance", instance, "--dry-run");
+        await Assert.That(cleanup.GetScope()).IsEqualTo(new CleanupScope.One(InstanceId.Parse(instance)));
         await Assert.That(cleanup.DryRun).IsTrue();
-        var cleanupAll = await BindAsync<FlyCleanupCommand>("fly", "cleanup", "--all", "--dry-run");
-        await Assert.That(cleanupAll.All).IsTrue();
-        await Assert.That(cleanupAll.DryRun).IsTrue();
+        var cleanupAll = await BindAsync<AwsCleanupCommand>("aws", "cleanup", "--all");
+        await Assert.That(cleanupAll.GetScope()).IsEqualTo(new CleanupScope.All());
+        var conflict = await BindAsync<AwsCleanupCommand>("aws", "cleanup", "--all", "--instance", instance);
+        await Assert.That(() => conflict.GetScope()).Throws<UsageException>();
         const string runId = "20261204-121212-abcdef01";
         var worker = await BindAsync<ImageWorkerCommand>("__execute", runId);
         await Assert.That(worker.RunId).IsEqualTo(runId);
         await Assert.That(Cli.Parse<RootCommand>(["__execute", runId]).ParseResult.CommandResult.Command.Hidden).IsTrue();
+    }
+
+    [Test]
+    public async Task LeaseLifetimeHelpMatchesTheBoundDefault()
+    {
+        var result = Cli.Parse<RootCommand>(["sprt", "--help"]);
+        var option = result.ParseResult.CommandResult.Command.Options.Single(option => option.Name == "--max-seconds");
+        await Assert.That(option.Description).Contains($"default: {LeaseLifetime.Default.Seconds}");
     }
 
     private static async Task<T> BindAsync<T>(params string[] args) where T : class

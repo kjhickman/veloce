@@ -107,64 +107,62 @@ public class DomainTypesTests
     }
 
     [Test]
-    [Arguments("shared-cpu-1x", 1)]
-    [Arguments("shared-cpu-8x", 8)]
-    [Arguments("performance-6x", 6)]
-    [Arguments("performance-14x", 14)]
-    [Arguments("performance-16x", 16)]
-    public async Task FlyVmUsesThePresetCpuCount(string preset, int cpus)
+    [Arguments("c7a.16xlarge", 64)]
+    [Arguments("hpc6a.48xlarge", 96)]
+    public async Task MatchCapacityUsesPhysicalCores(string name, int cores)
     {
-        var vm = new FlyVm(preset, "ord");
-
-        await Assert.That(vm.Preset).IsEqualTo(preset);
-        await Assert.That(vm.VirtualCpus).IsEqualTo(cpus);
-        await Assert.That(vm.Region).IsEqualTo("ord");
+        var instance = Ec2InstanceType.ForMatch(name);
+        await Assert.That(instance.Name).IsEqualTo(name);
+        await Assert.That(instance.PhysicalCores).IsEqualTo(cores);
     }
 
     [Test]
-    [Arguments("performance")]
-    [Arguments("performance-01x")]
-    [Arguments("performance-3x")]
-    [Arguments("performance-18x")]
-    [Arguments("shared-cpu-16x")]
-    [Arguments("shared-cpu-3x")]
-    public async Task FlyVmRejectsUnknownOrAmbiguousPresets(string preset) =>
-        await Assert.That(() => new FlyVm(preset)).Throws<UsageException>();
-
-    [Test]
-    public async Task FlyTargetUsesPersonalPerformanceMachineAndEnforcesWatchdogMinimum()
+    public async Task DefaultAndBuilderAreSeparateRegistryEntries()
     {
-        var target = new Target.Fly(new FlyApp(), new FlyVm());
-
-        await Assert.That((target.App.Organization, target.App.Name)).IsEqualTo(("personal", "veloce-runner"));
-        await Assert.That((target.Vm.Preset, target.Vm.VirtualCpus, target.Vm.Region)).IsEqualTo(("performance-16x", 16, "iad"));
-        await Assert.That(target.MaxSeconds).IsEqualTo(43_200);
-        await Assert.That(new Target.Fly(target.App, target.Vm, maxSeconds: 300).MaxSeconds).IsEqualTo(300);
-        await Assert.That(() => new Target.Fly(target.App, target.Vm, maxSeconds: 299)).Throws<UsageException>();
+        await Assert.That(Ec2InstanceType.ForMatch(null).Name).IsEqualTo(Ec2InstanceType.DefaultName);
+        await Assert.That(Ec2InstanceType.Builder.Name).IsEqualTo("t3.medium");
+        await Assert.That(() => Ec2InstanceType.ForMatch("t3.medium")).Throws<UsageException>();
+        await Assert.That(() => Ec2InstanceType.ForMatch("c7a.32xlarge")).Throws<UsageException>();
     }
 
     [Test]
-    public async Task FlyNamesRejectUnsafePathAndArgumentText()
+    public async Task LeaseLifetimeDefaultsToFourHoursAndCapsAtTwelve()
     {
-        await Assert.That(() => new FlyApp(organization: "")).Throws<UsageException>();
-        await Assert.That(() => new FlyApp(organization: "../personal")).Throws<UsageException>();
-        await Assert.That(() => new FlyApp(name: "--org")).Throws<UsageException>();
-        await Assert.That(() => new FlyVm(region: "IAD")).Throws<UsageException>();
+        await Assert.That(LeaseLifetime.Default.Seconds).IsEqualTo(14_400);
+        await Assert.That(LeaseLifetime.FromSeconds(300).Seconds).IsEqualTo(300);
+        await Assert.That(LeaseLifetime.FromSeconds(43_200).Seconds).IsEqualTo(43_200);
+        await Assert.That(() => LeaseLifetime.FromSeconds(299)).Throws<UsageException>();
+        await Assert.That(() => LeaseLifetime.FromSeconds(43_201)).Throws<UsageException>();
     }
 
     [Test]
-    public async Task FlyImagesAllowOnlyPinnedDigests()
+    public async Task Ec2IdsRequireTheCorrectPrefixAndLowercaseHex()
     {
-        var digest = "@sha256:" + new string('a', 64);
-        var reference = "registry.fly.io/veloce-runner" + digest;
-
-        await Assert.That(new ImageDigest(digest).Reference).IsEqualTo(digest);
-        await Assert.That(new ImageDigest(reference).Reference).IsEqualTo(reference);
-        await Assert.That(() => new ImageDigest("registry.fly.io/veloce-runner:latest")).Throws<UsageException>();
-        await Assert.That(() => new ImageDigest("other.example/veloce-runner" + digest)).Throws<UsageException>();
-        await Assert.That(() => new ImageDigest("registry.fly.io/../" + digest)).Throws<UsageException>();
-        await Assert.That(() => new ImageDigest("@sha256:abc123")).Throws<UsageException>();
+        await Assert.That(AmiId.Parse("ami-0123456789abcdef0").Value).IsEqualTo("ami-0123456789abcdef0");
+        await Assert.That(InstanceId.Parse("i-0123abcd").Value).IsEqualTo("i-0123abcd");
+        await Assert.That(() => AmiId.Parse("ami-0123ABCd")).Throws<UsageException>();
+        await Assert.That(() => AmiId.Parse("i-0123abcd")).Throws<UsageException>();
+        await Assert.That(() => InstanceId.Parse("i-0123abcde")).Throws<UsageException>();
+        await Assert.That(() => InstanceId.Parse("--help")).Throws<UsageException>();
     }
+
+    [Test]
+    [Arguments("203.0.113.0/24")]
+    [Arguments("203.0.113.7/32")]
+    [Arguments("128.0.0.0/1")]
+    public async Task AcceptsCanonicalIpv4Cidr(string value) => await Assert.That(SshCidr.Parse(value).Value).IsEqualTo(value);
+
+    [Test]
+    [Arguments("203.0.113.9/24")]
+    [Arguments("0.0.0.0/0")]
+    [Arguments("203.0.113.9/33")]
+    [Arguments("203.0.113.9/032")]
+    [Arguments("203.0.113.09/32")]
+    [Arguments("203.0.113.9")]
+    [Arguments("2001:db8::/32")]
+    [Arguments("203.0.113.9/32 ")]
+    public async Task RejectsNonCanonicalOrUnrestrictedSshCidr(string value) =>
+        await Assert.That(() => SshCidr.Parse(value)).Throws<UsageException>();
 
     [Test]
     [Arguments(16, 1, 15)]

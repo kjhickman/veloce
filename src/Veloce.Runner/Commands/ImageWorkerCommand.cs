@@ -1,6 +1,5 @@
 using DotMake.CommandLine;
-using Veloce.Runner.Domain;
-using Veloce.Runner.Execution;
+using Veloce.Runner.Remote;
 
 namespace Veloce.Runner.Commands;
 

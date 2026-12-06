@@ -2,10 +2,11 @@ using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using Microsoft.Extensions.DependencyInjection;
+using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
-using Veloce.Runner.Fly;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Remote;
 
 namespace Veloce.Runner.UnitTests.Integration;
 
@@ -21,9 +22,9 @@ public class RunnerIntegrationTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
         await Assert.That(provider.GetRequiredService<TournamentRunner>()).IsNotNull();
-        var fly = provider.GetRequiredService<FlyMachines>();
-        await Assert.That(ReferenceEquals(provider.GetRequiredService<IFlyAdmin>(), fly)).IsTrue();
-        await Assert.That(ReferenceEquals(provider.GetRequiredService<IFlyHostProvider>(), fly)).IsTrue();
+        await Assert.That(provider.GetRequiredService<IAwsHostProvider>() is AwsHosts).IsTrue();
+        await Assert.That(provider.GetRequiredService<RunnerImages>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<Ec2Leases>()).IsNotNull();
         var protocol = provider.GetRequiredService<RemoteJobProtocol>();
         await Assert.That(ReferenceEquals(provider.GetRequiredService<IRemoteWorkerProtocol>(), protocol)).IsTrue();
     }
@@ -58,8 +59,8 @@ public class RunnerIntegrationTests
         RunnerFixture.Write(engines, "baseline/Veloce.Uci", "baseline");
         var match = new MatchPlan.Sprt(RunnerFixture.Schedule(), new string('a', 64), SprtBounds.Create(SprtMode.Gain));
         var job = new PreparedJob(RunId.Parse(RunName), match, engines);
-        var bundle = await RemoteJobProtocol.PackAsync(job, sandbox.Root, default);
-        File.Move(bundle, Path.Combine(work, $"{RunName}.1.tar.gz.partial"));
+        using var bundle = await RemoteJobProtocol.PackAsync(job, default);
+        File.Copy(bundle.Path, Path.Combine(work, $"{RunName}.1.tar.gz.partial"));
 
         var stage = await RemoteScriptAsync(work, worker, "stage", RunName, "1");
         await Assert.That(stage.StandardError).IsEqualTo("");
@@ -115,15 +116,53 @@ public class RunnerIntegrationTests
         await Assert.That(Directory.EnumerateFileSystemEntries(sandbox.Root).Any()).IsFalse();
     }
 
-    private static Task<CapturedChild> RemoteScriptAsync(string workRoot, string worker, params string[] args)
+    [Test]
+    [Arguments(0, 0, 0, 0, false)]
+    [Arguments(5, 0, 0, 0, false)]
+    [Arguments(1, 0, 0, 1, false)]
+    [Arguments(0, 17, 4, 17, true)]
+    [Arguments(0, 0, 4, 0, true)]
+    public async Task ClaimedRunStopsOnlyStageWatchdogAndPreservesWorkerExit(int stop, int worker, int post, int expected, bool warning)
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux())
+            return;
+
+        using var sandbox = new RunnerFixture();
+        var job = Path.Combine(sandbox.Root, RunName);
+        RunnerFixture.Write(job, "job.json", "{}");
+        var recorder = RunnerFixture.Write(sandbox.Root, "record", "#!/bin/bash\nprintf '%s\\n' \"$1:$2\" >> \"$WATCHDOG_LOG\"\nexit \"$3\"\n");
+        var workerStub = RunnerFixture.Write(sandbox.Root, "worker", $"#!/bin/bash\nprintf '%s\\n' 'worker' >> \"$WATCHDOG_LOG\"\nexit {worker}\n");
+        File.SetUnixFileMode(recorder, (UnixFileMode)0x1ed);
+        File.SetUnixFileMode(workerStub, (UnixFileMode)0x1ed);
+        var log = Path.Combine(sandbox.Root, "watchdog.log");
+
+        var start = RemoteScript(sandbox.Root, workerStub, "run", RunName);
+        start.Environment["PATH"] = $"{sandbox.Root}{Path.PathSeparator}{start.Environment["PATH"]}";
+        start.Environment["WATCHDOG_LOG"] = log;
+        start.Environment["VELOCE_DISABLE_WATCHDOG"] = "0";
+        start.Environment["VELOCE_STAGE_STOP_CMD"] = $"record stop veloce-stage-watchdog.timer {stop}";
+        start.Environment["VELOCE_POST_JOB_CMD"] = $"record post veloce-post-job {post}";
+        var result = await new ChildProcesses().CaptureAsync(start, default);
+
+        await Assert.That(result.Exit.Code).IsEqualTo(expected);
+        await Assert.That(result.StandardError.Contains("Cannot arm the post-job shutdown timer", StringComparison.Ordinal)).IsEqualTo(warning);
+        var calls = stop is 0 or 5 ? new[] { "stop:veloce-stage-watchdog.timer", "worker", "post:veloce-post-job" } : ["stop:veloce-stage-watchdog.timer"];
+        await Assert.That((await File.ReadAllLinesAsync(log)).SequenceEqual(calls)).IsTrue();
+        await Assert.That(Directory.Exists(Path.Combine(job, ".claimed"))).IsTrue();
+    }
+
+    private static Task<CapturedChild> RemoteScriptAsync(string workRoot, string worker, params string[] args) =>
+        new ChildProcesses().CaptureAsync(RemoteScript(workRoot, worker, args), default);
+
+    private static ProcessStartInfo RemoteScript(string workRoot, string worker, params string[] args)
     {
         var script = Path.Combine(RunnerFixture.FindRepositoryRoot(), "tools", "runner", "remote-job.sh");
         var start = new ProcessStartInfo(script);
         start.Environment["VELOCE_WORK_ROOT"] = workRoot;
         start.Environment["VELOCE_WORKER_BIN"] = worker;
-        start.Environment["VELOCE_WATCHDOG_GRACE"] = "0";
+        start.Environment["VELOCE_DISABLE_WATCHDOG"] = "1";
         foreach (var arg in args)
             start.ArgumentList.Add(arg);
-        return new ChildProcesses().CaptureAsync(start, default);
+        return start;
     }
 }

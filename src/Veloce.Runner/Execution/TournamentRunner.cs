@@ -16,8 +16,8 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
             if (request is RunRequest.Gauntlet gauntlet)
             {
                 var selection = gauntlet.Roster;
-                if (request.Target is Target.Fly && selection.LocalOpponentsDirectory is not null)
-                    throw new UsageException("--opponents-dir cannot be used with --fly.");
+                if (request.Target is Target.Aws && selection.LocalOpponentsDirectory is not null)
+                    throw new UsageException("--opponents-dir cannot be used with --aws.");
 
                 var path = selection.File ?? Path.Combine(repo.Root, "tools", "runner", "engines.json");
                 opponents = (await OpponentRoster.LoadAsync(path, ct)).Select(selection, request.Play.EngineThreads);

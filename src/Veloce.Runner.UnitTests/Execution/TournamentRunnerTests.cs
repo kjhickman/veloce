@@ -24,7 +24,7 @@ public class TournamentRunnerTests
         await Assert.That(setup.Publishes.Count).IsEqualTo(2);
         await Assert.That(setup.Host.Executions).IsEqualTo(1);
         await Assert.That(File.ReadLines(new EvidenceFiles(first.ResultDirectory).RunLog).Last()).IsEqualTo("SPRT result: H1 accepted");
-        await Assert.That(Directory.Exists(Path.GetDirectoryName(setup.Host.Books[0])!)).IsFalse();
+        await Assert.That(Directory.Exists(setup.Host.EngineDirectories.Single())).IsFalse();
         await Assert.That(setup.Publishes.All(publish => !Directory.Exists(publish.WorkingDirectory))).IsTrue();
 
         lines.Clear();
@@ -37,7 +37,7 @@ public class TournamentRunnerTests
         await Assert.That(lines.Any(line => line.Text.StartsWith("Reuse key: v=2 ", StringComparison.Ordinal))).IsTrue();
         await Assert.That(lines.Any(line => line.Text == "Games: 2")).IsTrue();
         await Assert.That(lines.Last().Text).IsEqualTo("SPRT result: H1 accepted");
-        await Assert.That(Directory.Exists(Path.GetDirectoryName(setup.Host.Books[1])!)).IsFalse();
+        await Assert.That(setup.Host.EngineDirectories.Count).IsEqualTo(1);
     }
 
     [Test]
@@ -55,11 +55,11 @@ public class TournamentRunnerTests
         var result = new EvidenceFiles(Directory.GetDirectories(Path.Combine(fixture.Candidate, "artifacts", "results", "sprt")).Single());
         await Assert.That(File.Exists(result.RunLog)).IsFalse();
         await Assert.That(File.Exists(result.RunLog + ".partial")).IsTrue();
-        await Assert.That(Directory.Exists(Path.GetDirectoryName(setup.Host.Books[0])!)).IsFalse();
+        await Assert.That(Directory.Exists(setup.Host.EngineDirectories.Single())).IsFalse();
     }
 
     private static RunRequest.Sprt Request() => new(SourcePolicy.Clean, PlayOptions.Create("5+0.05", 100),
-        new Target.Fly(new FlyApp(), new FlyVm()), SprtBounds.Create(SprtMode.Gain), Reuse: true);
+        new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default), SprtBounds.Create(SprtMode.Gain), Reuse: true);
 
     private static (TournamentRunner Runner, TestHost Host, List<ProcessStartInfo> Publishes) CreateRunner(LinkedGitFixture fixture)
     {
@@ -92,28 +92,24 @@ public class TournamentRunnerTests
         return (runner, host, publishes);
     }
 
-    private sealed class TestHost : IExecutionHost, IFlyHostProvider
+    private sealed class TestHost : IExecutionHost, IAwsHostProvider
     {
-        public ExecutionProfile Profile { get; } = new("linux-x64", 16, "fly:performance-16x:iad", $"@sha256:{new string('a', 64)}");
-        public List<string> Books { get; } = [];
+        public ExecutionProfile Profile { get; } = new("linux-x64", 64, "aws:us-east-2:c7a.16xlarge", "ami-0123456789abcdef0");
+        public List<string> EngineDirectories { get; } = [];
         public int Executions { get; private set; }
         public Action? AfterExecution { get; set; }
 
-        public Task<IExecutionHost> ResolveAsync(Target.Fly target, Repository repo, OpponentRoster? opponents, OpeningSnapshot book,
-            CancellationToken ct)
-        {
-            Books.Add(book.Path);
-            return Task.FromResult<IExecutionHost>(this);
-        }
+        public IExecutionHost Resolve(Target.Aws target, Repository repo) => this;
 
         public async Task<ExecutionEvidence> ExecuteAsync(PreparedJob job, EvidenceFiles files, Action<RunLine> onLine, CancellationToken ct)
         {
             Executions++;
+            EngineDirectories.Add(job.EngineDirectory);
             if (!File.Exists(Path.Combine(job.EngineDirectory, "candidate", "Veloce.Uci")) ||
                 !File.Exists(Path.Combine(job.EngineDirectory, "baseline", "Veloce.Uci")))
                 throw new InvalidOperationException("Both engines must be published before execution.");
 
-            RunnerFixture.WriteMatch(files, "sprt_h1");
+            RunnerFixture.WriteMatch(files, "sprt_h1", concurrency: job.Match.Schedule.Concurrency);
             await File.WriteAllTextAsync(files.FastchessLog, "Games: 2\n", ct);
             onLine(new RunLine("Games: 2", false));
             var exit = RunnerFixture.Success;

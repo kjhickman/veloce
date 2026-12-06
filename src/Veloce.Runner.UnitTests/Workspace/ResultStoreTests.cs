@@ -30,7 +30,7 @@ public class ResultStoreTests
         var changed = new[]
         {
             new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, RunnerFixture.Schedule(10), key.BookSha256, key.Target, key.Runtime),
-            new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, key.Schedule, key.BookSha256, "fly:performance-16x:iad", key.Runtime),
+            new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, key.Schedule, key.BookSha256, "aws:us-east-2:c7a.16xlarge", key.Runtime),
             new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, key.Schedule, new string('b', 64), key.Target, key.Runtime),
             new ReuseKey(key.CandidateTree, key.BaselineTree, key.Bounds, key.Schedule, key.BookSha256, key.Target, "osx-arm64:other"),
             new ReuseKey(key.CandidateTree, key.BaselineTree, SprtBounds.Create(SprtMode.Gain, 0, 5), key.Schedule, key.BookSha256, key.Target, key.Runtime)
@@ -66,6 +66,7 @@ public class ResultStoreTests
     [Arguments("wrong-exit")]
     [Arguments("wrong-marker")]
     [Arguments("partial-log")]
+    [Arguments("wrong-concurrency")]
     public async Task ReuseRejectsTamperedOrUnfinalizedEvidence(string tamper)
     {
         using var sandbox = new RunnerFixture();
@@ -85,17 +86,36 @@ public class ResultStoreTests
         else
         {
             var receipt = evidence.Receipt;
-            receipt = tamper switch
+            if (tamper == "wrong-concurrency")
             {
-                "status.json" => receipt with { RunId = "other" },
-                "foreign-artifact" => receipt with { Artifacts = receipt.Artifacts.Add(new("../other.pgn", 0, BookHash)) },
-                "missing-digest" => receipt with { Artifacts = [.. receipt.Artifacts.Where(item => item.Name != "games.pgn")] },
-                _ => receipt with { Stages = receipt.Stages.SetItem(0, receipt.Stages[0] with { Exit = new(7, null, false) }) }
-            };
+                RunnerFixture.WriteMatch(files, "sprt_h1", concurrency: 1);
+                receipt = receipt with { Artifacts = await ReceiptFile.HashArtifactsAsync(files, default) };
+            }
+            else
+                receipt = tamper switch
+                {
+                    "status.json" => receipt with { RunId = "other" },
+                    "foreign-artifact" => receipt with { Artifacts = receipt.Artifacts.Add(new("../other.pgn", 0, BookHash)) },
+                    "missing-digest" => receipt with { Artifacts = [.. receipt.Artifacts.Where(item => item.Name != "games.pgn")] },
+                    _ => receipt with { Stages = receipt.Stages.SetItem(0, receipt.Stages[0] with { Exit = new(7, null, false) }) }
+                };
             File.Delete(files.Status);
             await ReceiptFile.WriteAsync(files, receipt, default);
         }
 
+        await Assert.That(await store.FindReusableAsync(repo, key, plan, default)).IsNull();
+    }
+
+    [Test]
+    public async Task ValidReceiptWithClampedConcurrencyDoesNotPublishADecision()
+    {
+        using var sandbox = new RunnerFixture();
+        var (repo, store, id, key, plan, run) = BeginSprt(sandbox);
+        await using var disposable = run;
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "sprt_h1", concurrency: 1);
+
+        var result = (RunOutcome.Failed)await run.FinalizeAsync(evidence, default);
+        await Assert.That(result.Diagnostic).Contains("concurrency 1, but the plan requested 2");
         await Assert.That(await store.FindReusableAsync(repo, key, plan, default)).IsNull();
     }
 
@@ -150,9 +170,9 @@ public class ResultStoreTests
         new EngineSnapshot(repo.Root, new string('e', 40), new string('f', 40)), new OpeningSnapshot("book", BookHash));
 
     private static async Task<ExecutionEvidence> WriteEvidenceAsync(EvidenceFiles files, RunId id, MatchPlan plan,
-        string reason, string rawLog = "Games: 20\n", string termination = "normal")
+        string reason, string rawLog = "Games: 20\n", string termination = "normal", int? concurrency = null)
     {
-        RunnerFixture.WriteMatch(files, reason, termination);
+        RunnerFixture.WriteMatch(files, reason, termination, concurrency ?? plan.Schedule.Concurrency);
         File.WriteAllText(files.FastchessLog, rawLog);
         var exit = RunnerFixture.Success;
         StageExit[] stages = [new(WorkerStage.Compliance, "candidate", exit), new(WorkerStage.Compliance, "baseline", exit), new(WorkerStage.Fastchess, null, exit)];

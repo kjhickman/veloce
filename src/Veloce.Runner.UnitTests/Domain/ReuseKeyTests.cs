@@ -36,7 +36,7 @@ public class ReuseKeyTests
         var original = Key();
 
         await Assert.That(Parsed(Key(threads: 10))).IsNotEqualTo(original);
-        await Assert.That(Parsed(Key(target: "fly:performance-16x:iad"))).IsNotEqualTo(original);
+        await Assert.That(Parsed(Key(target: "aws:us-east-2:c7a.16xlarge"))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(runtime: "osx-arm64:sha256:abc124"))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(book: new string('d', 64)))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(elo0: -4))).IsNotEqualTo(original);

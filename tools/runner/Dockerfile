@@ -40,22 +40,11 @@ RUN if [ "$BUILDARCH" = amd64 ]; then export CC=gcc CXX=g++; else export CC=x86_
     && tools/runner/build-engines.sh tools/runner/engines.json /out/engines \
     && jq -er '.engines[].id' tools/runner/engines.json > /out/engine-ids
 
-FROM ubuntu:24.04 AS runtime
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends bash ca-certificates gzip libgcc-s1 libicu74 libssl3t64 libstdc++6 tar zlib1g \
-    && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /work
+FROM scratch AS payload
 COPY --from=tools /out/bin/ /usr/local/bin/
 COPY --from=tools /out/licenses/ /opt/veloce/licenses/
 COPY --from=worker /out/worker/ /opt/veloce/worker/
 COPY --from=engines /out/engines/ /opt/veloce/engines/
+COPY --from=engines /out/engine-ids /opt/veloce/engine-ids
 COPY data/openings/8moves_v3.pgn tools/runner/engines.json /opt/veloce/
-COPY --chmod=0755 tools/runner/remote-job.sh /opt/veloce/remote-job.sh
-RUN --mount=from=engines,source=/out/engine-ids,target=/tmp/engine-ids \
-    set -e; \
-    fastchess --version; \
-    ordo --version; \
-    /opt/veloce/worker/Veloce.Runner --help; \
-    while IFS= read -r id; do test -x "/opt/veloce/engines/$id/$id"; done < /tmp/engine-ids
-
-CMD ["/bin/sleep", "3600"]
+COPY --chmod=0755 tools/runner/remote-job.sh tools/runner/bake-ami.sh /opt/veloce/

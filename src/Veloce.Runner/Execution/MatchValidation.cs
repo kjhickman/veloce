@@ -39,10 +39,17 @@ internal static class MatchValidation
             if (!receipt.Artifacts.Any(digest => digest.Name == Path.GetFileName(path)))
                 throw new RunnerException($"Worker receipt is missing artifact '{Path.GetFileName(path)}'.");
 
-        return await ReadFinishAsync(files, ct, plan is MatchPlan.Gauntlet ? OpponentRoster.CandidateName : null);
+        var events = await ReadEventsAsync(files, ct, plan is MatchPlan.Gauntlet ? OpponentRoster.CandidateName : null);
+        if (events.StartedConcurrency != plan.Schedule.Concurrency)
+            throw new RunnerException($"Fastchess started with concurrency {events.StartedConcurrency}, but the plan requested {plan.Schedule.Concurrency}.");
+
+        return events.Finish;
     }
 
-    public static async Task<FinishReason> ReadFinishAsync(EvidenceFiles files, CancellationToken ct, string? requiredEngine = null)
+    public static async Task<FinishReason> ReadFinishAsync(EvidenceFiles files, CancellationToken ct, string? requiredEngine = null) =>
+        (await ReadEventsAsync(files, ct, requiredEngine)).Finish;
+
+    private static async Task<EventSummary> ReadEventsAsync(EvidenceFiles files, CancellationToken ct, string? requiredEngine)
     {
         var pgn = await MatchEvidence.ValidatePgnFileAsync(files.Pgn, ct);
         if (pgn.GameCount == 0)
@@ -57,7 +64,7 @@ internal static class MatchValidation
         if (!log.IsValid)
             throw new RunnerException($"Fastchess reported {log.WarningCount} illegal PV warning(s). {log.FirstWarning}");
 
-        return await MatchEvidence.ParseFinishReasonFileAsync(files.Events, ct);
+        return await MatchEvidence.ParseEventsFileAsync(files.Events, ct);
     }
 
     internal static bool Succeeded(ChildExit exit) => exit is { Code: 0, Signal: null, Canceled: false };

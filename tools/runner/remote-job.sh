@@ -64,25 +64,21 @@ case "$1" in
         [[ $# -eq 2 ]] || usage
         [[ -f "$job_dir/job.json" ]] || fail "Job $run_id is not staged."
         mkdir -- "$job_dir/.claimed"
+        if [[ ${VELOCE_DISABLE_WATCHDOG:-0} != 1 ]]; then
+            read -r -a stage_stop <<< "${VELOCE_STAGE_STOP_CMD:-sudo -n /usr/bin/systemctl stop veloce-stage-watchdog.timer}"
+            stop_status=0
+            "${stage_stop[@]}" || stop_status=$?
+            [[ $stop_status -eq 0 || $stop_status -eq 5 ]] || fail 'Cannot stop the stage watchdog. Refusing to start the worker.'
+        fi
+
         cd -- "$job_dir"
         set +e
         "$WORKER_BIN" __execute "$run_id"
         worker_status=$?
         set -e
-        grace="${VELOCE_WATCHDOG_GRACE:-900}"
-        if [[ -d /proc && $grace =~ ^[1-9][0-9]*$ ]]; then
-            (
-                sleep "$grace"
-                for cmdline in /proc/[0-9]*/cmdline; do
-                    pid=${cmdline#/proc/}
-                    pid=${pid%/cmdline}
-                    [[ $pid -gt 1 ]] || continue
-                    cmd=$(tr '\0' ' ' < "$cmdline" 2>/dev/null || true)
-                    if [[ $cmd =~ ^/bin/sleep\ [0-9]+\ $ ]]; then
-                        kill -TERM "$pid" 2>/dev/null || true
-                    fi
-                done
-            ) </dev/null >/dev/null 2>&1 &
+        if [[ ${VELOCE_DISABLE_WATCHDOG:-0} != 1 ]]; then
+            read -r -a post_job <<< "${VELOCE_POST_JOB_CMD:-sudo -n /usr/bin/systemd-run --unit=veloce-post-job --on-active=900s /usr/sbin/shutdown -P now}"
+            "${post_job[@]}" || printf 'Warning: Cannot arm the post-job shutdown timer.\n' >&2
         fi
         exit "$worker_status"
         ;;
