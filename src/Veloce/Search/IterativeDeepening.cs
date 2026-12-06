@@ -48,7 +48,7 @@ internal sealed class IterativeDeepening
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
         var rootScoreIsExact = moveCount == legalMoveCount;
         var bestMove = moves[0];
-        var bestScore = MaterialEvaluator.Evaluate(game.Position);
+        var bestScore = new Score(MaterialEvaluator.Evaluate(game.Position));
         var completedDepth = 0;
         Move[] principalVariation = [bestMove];
         var rootKey = Negamax.GetTranspositionKey(game);
@@ -71,30 +71,30 @@ internal sealed class IterativeDeepening
                     moveCount,
                     depth,
                     bestMove,
-                    bestScore,
+                    bestScore.Value,
                     rootTableMove,
                     diversifiedRootMove,
                     ref provenBest,
                     token);
 
                 bestMove = depthBestMove;
-                bestScore = depthBestScore;
+                bestScore = new Score(depthBestScore);
                 completedDepth = depth;
                 if (rootScoreIsExact)
                 {
-                    _transpositions.Store(rootKey, Negamax.ScoreToTable(bestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
+                    _transpositions.Store(rootKey, Negamax.ScoreToTable(depthBestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
                 }
 
                 principalVariation = BuildPrincipalVariation(game, bestMove);
-                onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
+                onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, bestScore, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
             }
             catch (Exception ex) when (ex is Negamax.NodeLimitReachedException
                 || ex is OperationCanceledException && token.IsCancellationRequested)
             {
-                if (provenBest is { } proven)
+                if (completedDepth < depth && provenBest is { } proven)
                 {
                     bestMove = proven.Move;
-                    bestScore = proven.Score;
+                    bestScore = new Score(proven.LowerBound, ScoreBound.Lower);
                     principalVariation = BuildPrincipalVariation(game, bestMove);
                 }
 
@@ -102,7 +102,7 @@ internal sealed class IterativeDeepening
             }
         }
 
-        return new SearchResult(completedDepth, negamax.SelectiveDepth, new Score(bestScore), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
+        return new SearchResult(completedDepth, negamax.SelectiveDepth, bestScore, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
     }
 
     private static int RestrictRootMoves(Span<Move> moves, IReadOnlyList<Move> searchMoves)
@@ -119,11 +119,11 @@ internal sealed class IterativeDeepening
         return keptCount == 0 ? moves.Length : keptCount;
     }
 
-    private bool ShouldStartDepth(int depth, int startDepth, int bestScore, int? mate, SearchDeadline deadline) =>
+    private bool ShouldStartDepth(int depth, int startDepth, Score bestScore, int? mate, SearchDeadline deadline) =>
         depth == startDepth || (!FoundMateWithin(bestScore, mate) && (!_stopsAtSoftLimit || deadline.AllowsNewDepth));
 
-    private static bool FoundMateWithin(int score, int? mate) =>
-        mate is { } limit && new Score(score).MateIn is int moves && moves > 0 && moves <= limit;
+    private static bool FoundMateWithin(Score score, int? mate) =>
+        mate is { } limit && score.MateIn is int moves && moves > 0 && moves <= limit;
 
     private static (Move BestMove, int BestScore) SearchRootWithAspiration(
         Negamax negamax,

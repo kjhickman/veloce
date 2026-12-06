@@ -59,6 +59,16 @@ public class UciFormattingTests
     }
 
     [Test]
+    [Arguments(382, "cp 382")]
+    [Arguments(99_995, "mate 3")]
+    public async Task FormatInfo_WithLowerBoundScore_AppendsLowerBound(int value, string expectedScore)
+    {
+        var result = new SearchResult(4, 4, new Score(value, ScoreBound.Lower), 100, TimeSpan.Zero, 0, []);
+
+        await Assert.That(UciFormatting.FormatInfo(result)).IsEqualTo($"info depth 4 seldepth 4 multipv 1 score {expectedScore} lowerbound nodes 100 nps 100 time 0 hashfull 0");
+    }
+
+    [Test]
     public async Task FormatBestMove_WithPonderMove_AppendsPonder()
     {
         var game = new Game();
