@@ -86,9 +86,15 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
         var path = ReceiptPath(repo);
         if (File.Exists(path))
         {
-            var receipt = JsonSerializer.Deserialize<ImageReceipt>(File.ReadAllText(path), ReceiptJson);
-            if (receipt is not null && DomainSyntax.IsEc2Id(receipt.Image, "ami-"))
-                return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != ComputeSourceHash(repo));
+            try
+            {
+                var receipt = JsonSerializer.Deserialize<ImageReceipt>(File.ReadAllText(path), ReceiptJson);
+                if (receipt is not null && DomainSyntax.IsEc2Id(receipt.Image, "ami-"))
+                    return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != ComputeSourceHash(repo));
+            }
+            catch (JsonException)
+            {
+            }
         }
 
         throw new UsageException($"No pinned runner AMI in {AwsCli.Region}. Run 'just aws-build-image' or pass --ami.");

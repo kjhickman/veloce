@@ -35,6 +35,8 @@ public class RunnerImagesTests
         await File.WriteAllTextAsync(worker, "worker v1");
         await File.WriteAllTextAsync(tools, "engines v2");
         await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsTrue();
+        RunnerFixture.Write(repo.Root, "artifacts/runner/images/aws/us-east-2.json", "not JSON");
+        await Assert.That(() => RunnerImages.Resolve(repo, null)).Throws<UsageException>().WithMessageContaining("aws-build-image");
     }
 
     [Test]
