@@ -316,6 +316,55 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WithMateLimit_StopsAtMateInOne()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 6, Mate: 1));
+
+        await Assert.That(result.Depth).IsEqualTo(1);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
+        await Assert.That(result.Score.MateIn).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenMateExceedsLimit_CompletesRequestedDepth()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("2r2r1k/6pp/1q5N/8/2Q5/8/8/K7 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 5, Mate: 1));
+
+        await Assert.That(result.Depth).IsEqualTo(5);
+        await Assert.That(result.Score.MateIn).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task FindBestMove_WithMateLimit_StopsAtMateInTwo()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("2r2r1k/6pp/1q5N/8/2Q5/8/8/K7 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 5, Mate: 2));
+
+        await Assert.That(result.Depth).IsLessThan(5);
+        await Assert.That(result.Score.MateIn).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task FindBestMove_WithMateLimit_WhenOpponentCanMate_CompletesRequestedDepth()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("7k/8/6K1/8/8/8/8/1Q6 b - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4, Mate: 1));
+
+        await Assert.That(result.Depth).IsEqualTo(4);
+        await Assert.That(result.Score.MateIn).IsEqualTo(-1);
+    }
+
+    [Test]
     public async Task FindBestMove_WithMultipleThreadsAndElapsedSoftLimit_ReturnsBeforeHardLimit()
     {
         var engine = new VeloceEngine();
