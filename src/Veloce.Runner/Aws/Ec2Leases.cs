@@ -23,7 +23,7 @@ internal abstract record CleanupScope
 internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClient http, TimeProvider timeProvider)
 {
     public const string WatchdogRoleName = "veloce-runner-watchdog";
-    internal const string RootDevice = "/dev/sda1";
+    private const string RootDevice = "/dev/sda1";
     internal static readonly TimeSpan TeardownTimeout = TimeSpan.FromSeconds(60);
 
     private const string WatchdogPolicyName = "terminate-managed-instances";
@@ -38,7 +38,7 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
     public async Task<T> WithInstanceAsync<T>(LeaseRequest request, Func<LeasedInstance, CancellationToken, Task<T>> body,
         Action<RunLine> onLine, CancellationToken ct)
     {
-        if (request.Instance.BuilderOnly != (request.Kind == LeaseKind.Build))
+        if ((request.Instance == Ec2InstanceType.Builder) != (request.Kind == LeaseKind.Build))
             throw new UsageException($"EC2 instance type '{request.Instance.Name}' cannot be used for a {request.Kind} lease.");
 
         var account = ReadAccountAsync(ct);
@@ -47,15 +47,12 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
 
         var role = EnsureWatchdogRoleAsync(await account, ct);
         var placements = ResolvePlacementsAsync(request.Instance, ct);
-        var expiry = ReadCredentialExpiryAsync(ct);
         var sweep = SweepAsync(new CleanupScope.Expired(), dryRun: false, timeProvider.GetUtcNow(), clockVerified: true, ct, onLine);
-        await Task.WhenAll(role, placements, expiry, sweep);
+        await Task.WhenAll(role, placements, sweep);
 
         using var identity = await SshIdentity.CreateAsync(processes, ct);
         var now = timeProvider.GetUtcNow();
         var lease = Ec2Lease.Begin(request.Kind, request.Id, request.Lifetime, now);
-        if (await expiry is { } until && until < lease.Deadline)
-            onLine(new RunLine($"Warning: AWS credentials expire at {until:O}, before the lease deadline. The guest timer and EventBridge watchdog do not need caller credentials.", true));
 
         var launch = new LaunchProgress();
         Exception? failure = null;
@@ -66,7 +63,7 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
             await AuthorizeSshAsync(launch.Group, await caller, ct);
             var (id, zone) = await RunInstanceAsync(lease, request, choices, launch.Group, identity, now, launch, ct);
             await ArmWatchdogAsync(lease, id, await role, ct);
-            launch.State = new LaunchState.Armed(id);
+            launch.Armed = true;
             onLine(new RunLine(string.Create(CultureInfo.InvariantCulture,
                 $"Leased {id} ({request.Instance.Name}, {zone}). Watchdog deadline {lease.Deadline:O}. Estimated compute cost at that deadline: ${request.Instance.WorstCaseUsd(request.Lifetime):F2}."), false));
 
@@ -99,21 +96,13 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
     public async Task<IReadOnlyList<ManagedResource>> CleanupAsync(CleanupScope scope, bool dryRun, CancellationToken ct)
     {
         var clockVerified = false;
-        if (scope is CleanupScope.Expired)
+        try
         {
-            using var clock = await CheckClockAsync(ct);
+            using var _ = await CheckClockAsync(ct);
             clockVerified = true;
         }
-        else
+        catch (RunnerException) when (scope is not CleanupScope.Expired)
         {
-            try
-            {
-                using var clock = await CheckClockAsync(ct);
-                clockVerified = true;
-            }
-            catch (RunnerException)
-            {
-            }
         }
 
         return await SweepAsync(scope, dryRun, timeProvider.GetUtcNow(), clockVerified, ct);
@@ -219,13 +208,6 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
         }
     }
 
-    private async Task<DateTimeOffset?> ReadCredentialExpiryAsync(CancellationToken ct)
-    {
-        var reply = await aws.CallAsync(ct, "configure", "export-credentials");
-        return reply is AwsReply.Ok ok && DateTimeOffset.TryParse(Text(ok.Body, "Expiration"), CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal, out var expiry) ? expiry : null;
-    }
-
     private async Task<WatchdogRole> EnsureWatchdogRoleAsync(string account, CancellationToken ct)
     {
         var arn = $"arn:aws:iam::{account}:role/{WatchdogRoleName}";
@@ -242,58 +224,24 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
                 Condition = new { StringEquals = new Dictionary<string, string> { [$"ec2:ResourceTag/{Ec2Lease.ManagedTag}"] = "true" } } } }
         });
 
-        var changed = false;
+        var createdRole = false;
         var role = await aws.CallAsync(ct, "iam", "get-role", "--role-name", WatchdogRoleName);
         if (role is AwsReply.Rejected { Code: "NoSuchEntity" })
         {
             var created = await aws.CallAsync(ct, "iam", "create-role", "--role-name", WatchdogRoleName, "--assume-role-policy-document", trust);
-            if (created is AwsReply.Rejected { Code: "EntityAlreadyExists" } or AwsReply.Unknown)
-                role = await aws.CallAsync(ct, "iam", "get-role", "--role-name", WatchdogRoleName);
-            else
-                role = created;
-            changed = true;
+            role = created is AwsReply.Rejected { Code: "EntityAlreadyExists" } or AwsReply.Unknown
+                ? await aws.CallAsync(ct, "iam", "get-role", "--role-name", WatchdogRoleName) : created;
+            createdRole = true;
         }
 
         if (role is not AwsReply.Ok existing || !existing.Body.TryGetProperty("Role", out var value) || Text(value, "Arn") != arn)
             throw new RunnerException($"Cannot verify the EventBridge watchdog role '{WatchdogRoleName}'. {role.Describe()}");
-        if (!MatchesPolicy(value, "AssumeRolePolicyDocument", trust))
-        {
-            await aws.RequireAsync("Updating the EventBridge watchdog trust", ct, "iam", "update-assume-role-policy", "--role-name", WatchdogRoleName,
-                "--policy-document", trust);
-            changed = true;
-        }
 
-        var inline = await aws.CallAsync(ct, "iam", "get-role-policy", "--role-name", WatchdogRoleName, "--policy-name", WatchdogPolicyName);
-        if (inline is not (AwsReply.Ok or AwsReply.Rejected { Code: "NoSuchEntity" }))
-            throw new RunnerException($"Cannot read the EventBridge watchdog policy. {inline.Describe()}");
-        if (inline is not AwsReply.Ok current || !MatchesPolicy(current.Body, "PolicyDocument", policy))
-        {
-            await aws.RequireAsync("Writing the EventBridge watchdog policy", ct, "iam", "put-role-policy", "--role-name", WatchdogRoleName,
-                "--policy-name", WatchdogPolicyName, "--policy-document", policy);
-            changed = true;
-        }
-
-        return new WatchdogRole(arn, changed);
-    }
-
-    private static bool MatchesPolicy(JsonElement parent, string name, string expected)
-    {
-        if (!parent.TryGetProperty(name, out var document))
-            return false;
-
-        using var desired = JsonDocument.Parse(expected);
-        if (document.ValueKind != JsonValueKind.String)
-            return JsonElement.DeepEquals(document, desired.RootElement);
-
-        try
-        {
-            using var decoded = JsonDocument.Parse(Uri.UnescapeDataString(document.GetString()!));
-            return JsonElement.DeepEquals(decoded.RootElement, desired.RootElement);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
+        await aws.RequireAsync("Updating the EventBridge watchdog trust", ct, "iam", "update-assume-role-policy", "--role-name", WatchdogRoleName,
+            "--policy-document", trust);
+        await aws.RequireAsync("Writing the EventBridge watchdog policy", ct, "iam", "put-role-policy", "--role-name", WatchdogRoleName,
+            "--policy-name", WatchdogPolicyName, "--policy-document", policy);
+        return new WatchdogRole(arn, createdRole);
     }
 
     private async Task<Placement[]> ResolvePlacementsAsync(Ec2InstanceType type, CancellationToken ct)
@@ -367,11 +315,11 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
             }
 
             ct.ThrowIfCancellationRequested();
-            launch.State = new LaunchState.Ambiguous(path);
+            launch.AmbiguousRequest = path;
             var reply = await RequestInstanceAsync(path, ct);
             if (reply is AwsReply.Rejected rejected)
             {
-                launch.State = new LaunchState.NotRequested();
+                launch.AmbiguousRequest = null;
                 if (rejected.Code is "InsufficientInstanceCapacity" or "Unsupported")
                     continue;
                 if (rejected.Code == "VcpuLimitExceeded")
@@ -385,7 +333,8 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
                 reply = await RequestInstanceAsync(path, ct);
 
             var id = ReadLaunchedId(reply) ?? throw new RunnerException($"EC2 did not confirm launch of '{lease.Name}'. {reply.Describe()}");
-            launch.State = new LaunchState.Created(id);
+            launch.Id = id;
+            launch.AmbiguousRequest = null;
             return (id, placement.Zone);
         }
 
@@ -419,18 +368,8 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
                 continue;
             }
 
-            if (reply is AwsReply.Unknown or AwsReply.Rejected { Code: "ConflictException" })
-            {
-                var schedule = await aws.CallAsync(ct, "scheduler", "get-schedule", "--name", lease.Name);
-                if (schedule is AwsReply.Ok found && Text(found.Body, "State") == "ENABLED"
-                    && Text(found.Body, "ScheduleExpression") == lease.WatchdogExpression && Text(found.Body, "ScheduleExpressionTimezone") == "UTC"
-                    && Text(found.Body, "ActionAfterCompletion") == "DELETE" && Text(Child(found.Body, "FlexibleTimeWindow"), "Mode") == "OFF"
-                    && Child(found.Body, "Target") is var actual && Text(actual, "Arn") == ScheduleTarget
-                    && Text(actual, "RoleArn") == role.Arn && MatchesPolicy(actual, "Input", input))
-                    return;
-                if (reply is AwsReply.Unknown && schedule is not AwsReply.Ok && unknownRetries++ < 2)
-                    continue;
-            }
+            if (reply is AwsReply.Unknown && unknownRetries++ < 2)
+                continue;
 
             throw new RunnerException($"Could not arm the EventBridge watchdog for {id}. The runner will attempt immediate termination. {reply.Describe()}");
         }
@@ -492,23 +431,18 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
 
     private async Task ReleaseAsync(Ec2Lease lease, LaunchProgress launch, Exception? failure, Action<RunLine> onLine, CancellationToken ct)
     {
-        InstanceId? id = null;
+        InstanceId? id = launch.Id;
         try
         {
-            id = launch.State switch
-            {
-                LaunchState.Created created => created.Id,
-                LaunchState.Armed armed => armed.Id,
-                LaunchState.Ambiguous ambiguous => await ReconcileLaunchAsync(lease, ambiguous.RequestFile, ct),
-                _ => null
-            };
+            if (id is null && launch.AmbiguousRequest is { } requestFile)
+                id = await ReconcileLaunchAsync(lease, requestFile, ct);
             if (id is not null)
                 await TerminateAndVerifyAsync(id, ct);
         }
         catch (Exception ex) when (ex is RunnerException or OperationCanceledException)
         {
             var subject = id is null ? $"instance for '{lease.Name}'" : $"instance {id}";
-            var fallback = launch.State is LaunchState.Armed
+            var fallback = launch.Armed
                 ? $"The EventBridge watchdog remains scheduled for {lease.Deadline:O}."
                 : "The EventBridge watchdog could not be confirmed. Check AWS immediately.";
             var command = id is null ? "just aws-status" : $"just aws-cleanup --instance {id}";
@@ -557,21 +491,13 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
         do
         {
             reply = await aws.CallAsync(ct, "ec2", "terminate-instances", "--instance-ids", id.Value);
-            if (reply is AwsReply.Ok)
-                break;
+            if (reply is AwsReply.Ok ok && Items(ok.Body, "TerminatingInstances").FirstOrDefault() is { ValueKind: JsonValueKind.Object } terminating
+                && Text(Child(terminating, "CurrentState"), "Name") is "shutting-down" or "terminated")
+                return;
             if (reply is AwsReply.Rejected { Code: not InstanceNotFound })
                 throw new RunnerException($"EC2 rejected termination of {id}. {reply.Describe()}");
 
             if (await DescribeInstanceAsync(id, ct) is AwsReply.Ok read && State(Instance(read.Body)) is "shutting-down" or "terminated")
-                return;
-            await DelayAsync(2, ct);
-        } while (timeProvider.GetUtcNow() < until);
-
-        until = timeProvider.GetUtcNow().AddSeconds(10);
-        do
-        {
-            var described = await DescribeInstanceAsync(id, ct);
-            if (described is AwsReply.Ok ok && State(Instance(ok.Body)) is "shutting-down" or "terminated")
                 return;
             await DelayAsync(2, ct);
         } while (timeProvider.GetUtcNow() < until);
@@ -665,19 +591,11 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
     private sealed record WatchdogRole(string Arn, bool Changed);
     private sealed record Placement(string Zone, string SubnetId, string VpcId);
 
-    private abstract record LaunchState
-    {
-        private LaunchState() { }
-
-        public sealed record NotRequested : LaunchState;
-        public sealed record Ambiguous(string RequestFile) : LaunchState;
-        public sealed record Created(InstanceId Id) : LaunchState;
-        public sealed record Armed(InstanceId Id) : LaunchState;
-    }
-
     private sealed class LaunchProgress
     {
-        public LaunchState State { get; set; } = new LaunchState.NotRequested();
+        public InstanceId? Id { get; set; }
+        public bool Armed { get; set; }
+        public string? AmbiguousRequest { get; set; }
         public string? Group { get; set; }
     }
 }

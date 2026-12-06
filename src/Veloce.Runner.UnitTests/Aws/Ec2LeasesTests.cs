@@ -67,25 +67,25 @@ public class Ec2LeasesTests
         using var input = JsonDocument.Parse(target.RootElement.GetProperty("Input").GetString()!);
         await Assert.That(input.RootElement.GetProperty("InstanceIds")[0].GetString()).IsEqualTo(AwsFixture.Instance);
         var release = aws.Index("terminate-instances");
-        await Assert.That(aws.Calls[release + 1].ArgumentList[1]).IsEqualTo("describe-instances");
-        await Assert.That(aws.Index("delete-schedule") > release + 1).IsTrue();
-        await Assert.That(aws.Index("update-assume-role-policy")).IsEqualTo(-1);
-        await Assert.That(aws.Index("put-role-policy")).IsEqualTo(-1);
+        await Assert.That(aws.Index("delete-schedule") > release).IsTrue();
+        await Assert.That(aws.Index("update-assume-role-policy") < aws.Index("run-instances")).IsTrue();
+        await Assert.That(aws.Index("put-role-policy") < aws.Index("run-instances")).IsTrue();
     }
 
     [Test]
-    public async Task RepairsTrustAndMissingPolicyBeforeLaunching()
+    public async Task CreatesMissingWatchdogRoleAndConvergesPolicyBeforeLaunching()
     {
         using var aws = new AwsFixture();
         aws.Override = (start, _) => start.ArgumentList.ElementAtOrDefault(1) switch
         {
-            "get-role" => AwsFixture.Output($$"""{"Role":{"Arn":"{{AwsFixture.Role}}","AssumeRolePolicyDocument":{} } }"""),
-            "get-role-policy" => AwsFixture.Rejected("NoSuchEntity"),
+            "get-role" => AwsFixture.Rejected("NoSuchEntity"),
+            "create-role" => AwsFixture.Output($$$"""{"Role":{"Arn":"{{{AwsFixture.Role}}}"}}"""),
             _ => null
         };
 
         await aws.Leases.WithInstanceAsync(AwsFixture.Request(), (_, _) => Task.FromResult(0), aws.Lines.Add, default);
 
+        await Assert.That(aws.Index("create-role") >= 0 && aws.Index("create-role") < aws.Index("run-instances")).IsTrue();
         foreach (var (operation, expected) in new[] { ("update-assume-role-policy", AwsFixture.Trust), ("put-role-policy", AwsFixture.Policy) })
         {
             var index = aws.Index(operation);
@@ -99,37 +99,28 @@ public class Ec2LeasesTests
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task AmbiguousScheduleIsAcceptedOnlyWhenTheReadBackMatches(bool matches)
+    public async Task AmbiguousScheduleRetriesIdempotentlyAndFailsClosedOtherwise(bool retrySucceeds)
     {
         using var aws = new AwsFixture();
+        var attempts = 0;
         aws.Override = (start, _) =>
         {
-            if (start.FileName != "aws")
-                return null;
-            if (start.ArgumentList[1] == "create-schedule")
-                return AwsFixture.Output(code: 255, error: "response lost");
-            if (start.ArgumentList[1] != "get-schedule")
+            if (start.FileName != "aws" || start.ArgumentList[1] != "create-schedule")
                 return null;
 
-            var create = aws.Calls[aws.Index("create-schedule")];
-            using var target = JsonDocument.Parse(AwsFixture.Arg(create, "--target"));
-            return AwsFixture.Output(JsonSerializer.Serialize(new
-            {
-                State = matches ? "ENABLED" : "DISABLED", ScheduleExpression = AwsFixture.Arg(create, "--schedule-expression"),
-                ScheduleExpressionTimezone = "UTC", ActionAfterCompletion = "DELETE", FlexibleTimeWindow = new { Mode = "OFF" },
-                Target = target.RootElement
-            }));
+            attempts++;
+            return retrySucceeds && attempts == 2 ? AwsFixture.Output() : AwsFixture.Output(code: 255, error: "response lost");
         };
 
         var run = () => aws.Leases.WithInstanceAsync(AwsFixture.Request(), (_, _) => Task.FromResult(7), aws.Lines.Add, default);
-        if (matches)
+        if (retrySucceeds)
             await Assert.That(await run()).IsEqualTo(7);
         else
             await Assert.That(async () => await run()).Throws<RunnerException>().WithMessageContaining("Could not arm the EventBridge watchdog");
 
-        await Assert.That(aws.Index("get-schedule") > aws.Index("create-schedule")).IsTrue();
-        await Assert.That(aws.Index("terminate-instances") > aws.Index("get-schedule")).IsTrue();
-        await Assert.That(aws.Index("ssh") > aws.Index("get-schedule")).IsEqualTo(matches);
+        await Assert.That(attempts).IsEqualTo(retrySucceeds ? 2 : 3);
+        await Assert.That(aws.Index("terminate-instances") > aws.Index("create-schedule")).IsTrue();
+        await Assert.That(aws.Index("ssh") >= 0).IsEqualTo(retrySucceeds);
     }
 
     [Test]

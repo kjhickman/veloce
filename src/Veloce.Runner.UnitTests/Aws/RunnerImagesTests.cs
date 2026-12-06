@@ -21,9 +21,7 @@ public class RunnerImagesTests
         var tools = RunnerFixture.Write(repo.Root, "tools/runner/engines.json", "engines v1");
         var domain = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Domain/AwsTypes.cs", "c7a.16xlarge");
         var sourceHash = RunnerImages.ComputeSourceHash(repo);
-        Pin(repo, "1", AwsFixture.Image, sourceHash!);
-        Pin(repo, "2", "ami-ffffffff", sourceHash!, region: "us-west-2");
-        RunnerFixture.Write(repo.Root, "artifacts/runner/images/aws/us-east-2/3.json", "not JSON");
+        Pin(repo, AwsFixture.Image, sourceHash!);
 
         await File.WriteAllTextAsync(domain, "hpc6a.48xlarge");
         RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Aws/AwsCli.cs", "orchestration change");
@@ -146,14 +144,16 @@ public class RunnerImagesTests
         await Assert.That(launch.RootElement.GetProperty("ImageId").GetString()).IsEqualTo(baseId);
         await Assert.That(aws.Calls[aws.Index("ssh")].ArgumentList[^1]).DoesNotContain("nproc");
         var capture = aws.Calls[aws.Index("create-image")];
-        await Assert.That(aws.Index("create-schedule") < aws.Index("ssh") && aws.Index("stop-instances") < aws.Index("create-image")).IsTrue();
+        await Assert.That(aws.Index("create-schedule") < aws.Index("ssh")
+            && aws.Index("stop-instances") < aws.Index("wait")
+            && aws.Index("wait") < aws.Index("create-image")).IsTrue();
         await Assert.That(aws.Index("describe-images") < aws.Index("terminate-instances")).IsTrue();
         await Assert.That(readByName).IsEqualTo(ambiguousCapture ? $"Name=name,Values={AwsFixture.Arg(capture, "--name")}" : null);
     }
 
-    private static void Pin(Repository repo, string name, string image, string hash, string region = "us-east-2") =>
-        RunnerFixture.Write(repo.Root, $"artifacts/runner/images/aws/us-east-2/{name}.json", JsonSerializer.Serialize(new
+    private static void Pin(Repository repo, string image, string hash) =>
+        RunnerFixture.Write(repo.Root, "artifacts/runner/images/aws/us-east-2.json", JsonSerializer.Serialize(new
         {
-            region, image, baseImage = "ami-0123456789abcdef1", createdAt = AwsFixture.Now, sourceHash = hash
+            image, sourceHash = hash
         }));
 }

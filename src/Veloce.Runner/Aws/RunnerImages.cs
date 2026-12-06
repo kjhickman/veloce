@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,7 +19,6 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
     private const string UbuntuParameter = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id";
     private const string PayloadPath = "/tmp/veloce-payload.tar.gz";
     private static readonly LeaseLifetime BuilderLifetime = LeaseLifetime.FromSeconds(2_700);
-    private static readonly TimeSpan StopTimeout = TimeSpan.FromMinutes(5);
     private static readonly JsonSerializerOptions ReceiptJson = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false, RespectRequiredConstructorParameters = true, RespectNullableAnnotations = true
@@ -33,9 +31,6 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
         try
         {
             var payload = await BuildPayloadAsync(repo, scratch.FullName, onLine, ct);
-            if (ComputeSourceHash(repo) != sourceHash)
-                throw new RunnerException("Runner image inputs changed during the Docker build. Retry 'just aws-build-image'.");
-
             var baseImage = await aws.RequireAsync("Resolving the Ubuntu 24.04 base AMI", ct, "ssm", "get-parameter", "--name", UbuntuParameter);
             var baseId = AmiId.Parse(baseImage.GetProperty("Parameter").GetProperty("Value").GetString()!);
             var request = new LeaseRequest(LeaseKind.Build, RunId.New(), Ec2InstanceType.Builder, baseId, BuilderLifetime, cidr);
@@ -61,16 +56,14 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
             }, onLine, ct);
 
             ct.ThrowIfCancellationRequested();
-            var createdAt = timeProvider.GetUtcNow();
-            var receipt = new ImageReceipt(AwsCli.Region, ami.Value, baseId.Value, createdAt, sourceHash);
-            var directory = Directory.CreateDirectory(ReceiptDirectory(repo)).FullName;
-            var path = Path.Combine(directory, string.Create(CultureInfo.InvariantCulture, $"{createdAt:yyyyMMdd-HHmmss.fffffff}-{request.Id}.json"));
+            var path = ReceiptPath(repo);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var partial = path + ".partial";
             try
             {
-                await File.WriteAllTextAsync(partial, JsonSerializer.Serialize(receipt, ReceiptJson), ct);
+                await File.WriteAllTextAsync(partial, JsonSerializer.Serialize(new ImageReceipt(ami.Value, sourceHash), ReceiptJson), ct);
                 ct.ThrowIfCancellationRequested();
-                File.Move(partial, path);
+                File.Move(partial, path, overwrite: true);
             }
             finally
             {
@@ -90,21 +83,12 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
         if (requested is not null)
             return new PinnedImage(requested, false);
 
-        var directory = ReceiptDirectory(repo);
-        if (Directory.Exists(directory))
+        var path = ReceiptPath(repo);
+        if (File.Exists(path))
         {
-            foreach (var path in Directory.EnumerateFiles(directory, "*.json").OrderDescending(StringComparer.Ordinal))
-            {
-                try
-                {
-                    var receipt = JsonSerializer.Deserialize<ImageReceipt>(File.ReadAllText(path), ReceiptJson);
-                    if (receipt is not null && receipt.Region == AwsCli.Region && DomainSyntax.IsEc2Id(receipt.Image, "ami-"))
-                        return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != ComputeSourceHash(repo));
-                }
-                catch (JsonException)
-                {
-                }
-            }
+            var receipt = JsonSerializer.Deserialize<ImageReceipt>(File.ReadAllText(path), ReceiptJson);
+            if (receipt is not null && DomainSyntax.IsEc2Id(receipt.Image, "ami-"))
+                return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != ComputeSourceHash(repo));
         }
 
         throw new UsageException($"No pinned runner AMI in {AwsCli.Region}. Run 'just aws-build-image' or pass --ami.");
@@ -190,32 +174,8 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
 
     private async Task StopBuilderAsync(InstanceId id, CancellationToken ct)
     {
-        var stopped = await aws.CallAsync(ct, "ec2", "stop-instances", "--instance-ids", id.Value);
-        if (stopped is AwsReply.Rejected)
-            throw new RunnerException($"EC2 rejected stopping the AMI builder {id}. {stopped.Describe()}");
-
-        var until = timeProvider.GetUtcNow() + StopTimeout;
-        do
-        {
-            var state = await aws.CallAsync(ct, "ec2", "describe-instances", "--instance-ids", id.Value);
-            if (state is AwsReply.Ok ok && ok.Body.TryGetProperty("Reservations", out var reservations)
-                && reservations.GetArrayLength() == 1 && reservations[0].GetProperty("Instances") is var instances && instances.GetArrayLength() == 1)
-            {
-                var name = instances[0].GetProperty("State").GetProperty("Name").GetString();
-                if (name == "stopped")
-                    return;
-                if (name is "terminated" or "shutting-down")
-                    throw new RunnerException($"AMI builder {id} entered {name} before EC2 could capture the image.");
-            }
-            else if (state is AwsReply.Rejected)
-            {
-                throw new RunnerException($"Cannot check whether AMI builder {id} stopped. {state.Describe()}");
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(2), timeProvider, ct);
-        } while (timeProvider.GetUtcNow() < until);
-
-        throw new RunnerException($"EC2 did not confirm that AMI builder {id} stopped. {stopped.Describe()}");
+        await aws.RequireAsync($"Stopping the AMI builder {id}", ct, "ec2", "stop-instances", "--instance-ids", id.Value);
+        await aws.RequireAsync($"Waiting for the AMI builder {id} to stop", ct, "ec2", "wait", "instance-stopped", "--instance-ids", id.Value);
     }
 
     private async Task<AmiId> CaptureImageAsync(InstanceId id, string name, string sourceHash, CancellationToken ct)
@@ -243,8 +203,6 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
                 switch (entry.GetProperty("State").GetString())
                 {
                     case "available":
-                        if (entry.GetProperty("RootDeviceName").GetString() != Ec2Leases.RootDevice || entry.GetProperty("Architecture").GetString() != "x86_64")
-                            throw new RunnerException($"Runner AMI {imageId} must have root device {Ec2Leases.RootDevice} and architecture x86_64.");
                         return AmiId.Parse(imageId!);
                     case "pending":
                         break;
@@ -261,7 +219,7 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
         }
     }
 
-    private static string ReceiptDirectory(Repository repo) => Path.Combine(repo.Root, "artifacts", "runner", "images", "aws", AwsCli.Region);
+    private static string ReceiptPath(Repository repo) => Path.Combine(repo.Root, "artifacts", "runner", "images", "aws", $"{AwsCli.Region}.json");
 
-    private sealed record ImageReceipt(string Region, string Image, string BaseImage, DateTimeOffset CreatedAt, string SourceHash);
+    private sealed record ImageReceipt(string Image, string SourceHash);
 }

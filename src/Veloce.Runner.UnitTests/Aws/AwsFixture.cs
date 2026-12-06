@@ -103,8 +103,6 @@ internal sealed class AwsFixture : IDisposable
         {
             "get-caller-identity" => Output($$"""{"Account":"{{Account}}"}"""),
             "get-role" => Output($$"""{"Role":{"Arn":"{{Role}}","AssumeRolePolicyDocument":{{Trust}} } }"""),
-            "get-role-policy" => Output($$"""{"PolicyDocument":{{JsonSerializer.Serialize(Uri.EscapeDataString(Policy))}}}"""),
-            "export-credentials" => Output(),
             "describe-instance-type-offerings" => Output(args.Contains("Name=instance-type,Values=hpc6a.48xlarge")
                 ? """{"InstanceTypeOfferings":[{"Location":"us-east-2b"}]}"""
                 : """{"InstanceTypeOfferings":[{"Location":"us-east-2a"},{"Location":"us-east-2b"}]}"""),
@@ -116,8 +114,9 @@ internal sealed class AwsFixture : IDisposable
             "describe-volumes" => Output("""{"Volumes":[]}"""),
             "create-security-group" => Output($$"""{"GroupId":"{{Group}}"}"""),
             "run-instances" => Output($$"""{"Instances":[{"InstanceId":"{{Instance}}"}]}"""),
-            "terminate-instances" => SetState(Arg(start, "--instance-ids"), "shutting-down"),
+            "terminate-instances" => Terminate(Arg(start, "--instance-ids")),
             "stop-instances" => SetState(Arg(start, "--instance-ids"), "stopped"),
+            "wait" => Output(),
             "authorize-security-group-ingress" or "create-schedule" or "delete-schedule" or "delete-security-group" or "delete-volume"
                 or "update-assume-role-policy" or "put-role-policy" => Output(),
             _ => throw new InvalidOperationException($"Unexpected AWS command {string.Join(' ', args)}")
@@ -125,6 +124,12 @@ internal sealed class AwsFixture : IDisposable
     }
 
     private CapturedChild Describe(string id) => Output(DescribeInstances(DescribedInstance(id, states.GetValueOrDefault(id) ?? "running")));
+
+    private CapturedChild Terminate(string id)
+    {
+        states[id] = "shutting-down";
+        return Output($$$"""{"TerminatingInstances":[{"InstanceId":"{{{id}}}","CurrentState":{"Name":"shutting-down"}}]}""");
+    }
 
     private CapturedChild SetState(string id, string value)
     {
