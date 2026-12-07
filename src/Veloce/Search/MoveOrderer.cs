@@ -49,6 +49,7 @@ internal sealed class MoveOrderer(QuietHistory history)
 {
     private const int TranspositionMoveScore = 1_000_000;
     private const int CaptureOrderingBaseScore = 100_000;
+    private const int LosingCaptureOrderingBaseScore = -200_000;
     private const int CaptureOrderingVictimMultiplier = 16;
     private const int PrimaryKillerMoveScore = 90_000;
     private const int SecondaryKillerMoveScore = 80_000;
@@ -62,7 +63,7 @@ internal sealed class MoveOrderer(QuietHistory history)
     private readonly CompactMove[] _primaryKillers = new CompactMove[Negamax.MaxSearchPly];
     private readonly CompactMove[] _secondaryKillers = new CompactMove[Negamax.MaxSearchPly];
 
-    public Move PickNextRootMove(Span<Move> moves, int moveCount, int startIndex, Move tableMove, Move diversifiedRootMove)
+    public Move PickNextRootMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, Move diversifiedRootMove)
     {
         if (startIndex == 0 && diversifiedRootMove != Move.NullMove)
         {
@@ -70,23 +71,23 @@ internal sealed class MoveOrderer(QuietHistory history)
             {
                 if (moves[i] == diversifiedRootMove)
                 {
-                    (moves[startIndex], moves[i]) = (moves[i], moves[startIndex]);
+                    Swap(moves, losingCaptures, startIndex, i);
                     return moves[startIndex];
                 }
             }
         }
 
-        return PickNextMove(moves, moveCount, startIndex, tableMove, 0, QuietOrdering.History);
+        return PickNextMove(moves, losingCaptures, moveCount, startIndex, tableMove, 0, QuietOrdering.History);
     }
 
-    public Move PickNextMove(Span<Move> moves, int moveCount, int startIndex, Move tableMove, int ply, QuietOrdering quietOrdering)
+    public Move PickNextMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, int ply, QuietOrdering quietOrdering)
     {
         var bestIndex = startIndex;
-        var bestScore = ScoreMove(moves[startIndex], tableMove, ply, quietOrdering);
+        var bestScore = ScoreMove(moves[startIndex], losingCaptures[startIndex], tableMove, ply, quietOrdering);
 
         for (var i = startIndex + 1; i < moveCount; i++)
         {
-            var score = ScoreMove(moves[i], tableMove, ply, quietOrdering);
+            var score = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, quietOrdering);
             if (score > bestScore)
             {
                 bestScore = score;
@@ -94,11 +95,17 @@ internal sealed class MoveOrderer(QuietHistory history)
             }
         }
 
-        (moves[startIndex], moves[bestIndex]) = (moves[bestIndex], moves[startIndex]);
+        Swap(moves, losingCaptures, startIndex, bestIndex);
         return moves[startIndex];
     }
 
-    private int ScoreMove(Move move, Move tableMove, int ply, QuietOrdering quietOrdering)
+    private static void Swap(Span<Move> moves, Span<bool> losingCaptures, int first, int second)
+    {
+        (moves[first], moves[second]) = (moves[second], moves[first]);
+        (losingCaptures[first], losingCaptures[second]) = (losingCaptures[second], losingCaptures[first]);
+    }
+
+    private int ScoreMove(Move move, bool losingCapture, Move tableMove, int ply, QuietOrdering quietOrdering)
     {
         if (move == tableMove)
         {
@@ -109,7 +116,8 @@ internal sealed class MoveOrderer(QuietHistory history)
         {
             var victimValue = GetPieceValue(move.CapturedPieceType);
             var attackerValue = GetPieceValue(move.PieceType);
-            return CaptureOrderingBaseScore + (victimValue * CaptureOrderingVictimMultiplier) - attackerValue;
+            var baseScore = losingCapture ? LosingCaptureOrderingBaseScore : CaptureOrderingBaseScore;
+            return baseScore + (victimValue * CaptureOrderingVictimMultiplier) - attackerValue;
         }
 
         if (quietOrdering == QuietOrdering.None || ply >= Negamax.MaxSearchPly)

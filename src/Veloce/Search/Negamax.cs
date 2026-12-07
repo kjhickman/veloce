@@ -22,6 +22,10 @@ internal sealed class Negamax
     private const int LateMovePruningBaseThreshold = 3;
     private const int FutilityMargin = 100;
 
+    private const int SeePruningMaxDepth = 8;
+    private const int QuietSeePruningMargin = 64;
+    private const int CaptureSeePruningMargin = 20;
+
     private const int LateMoveReductionMinDepth = 3;
     private const int LateMoveReductionMinSearchedMoves = 2;
     private const int LateMoveReductionTableSize = 64;
@@ -67,12 +71,14 @@ internal sealed class Negamax
         var depthBestMove = previousBestMove;
         var depthBestScore = int.MinValue + 1;
         var searchedMoves = 0;
+        Span<bool> losingCaptures = stackalloc bool[moveCount];
+        StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
 
         for (var i = 0; i < moveCount; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var move = _ordering.PickNextRootMove(moves, moveCount, i, rootTableMove, diversifiedRootMove);
+            var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
             game.MakeMoveUnchecked(move);
             var searchedPvWindow = searchedMoves == 0;
             int score;
@@ -210,12 +216,27 @@ internal sealed class Negamax
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
         var pruneQuietMoves = canPrune && staticEval.HasValue && depth <= QuietMovePruningMaxDepth;
+        var pruneLosingExchanges = canPrune && !inCheck && depth <= SeePruningMaxDepth;
         Span<Move> failedQuiets = stackalloc Move[MaxFailedQuietsTracked];
         var failedQuietCount = 0;
+        Span<bool> losingCaptures = stackalloc bool[moveCount];
+        StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
 
         for (var i = 0; i < moveCount; i++)
         {
-            var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, QuietOrdering.KillersAndHistory);
+            var move = _ordering.PickNextMove(moves, losingCaptures, moveCount, i, tableMove, ply, QuietOrdering.KillersAndHistory);
+            if (pruneLosingExchanges
+                && searchedMoves > 0
+                && move != tableMove
+                && !StaticExchange.SeeGe(
+                    game.Position,
+                    move,
+                    move.IsCapture ? -CaptureSeePruningMargin * depth * depth : -QuietSeePruningMargin * depth)
+                && !game.Position.GivesCheck(move))
+            {
+                continue;
+            }
+
             game.MakeMoveUnchecked(move);
             int score;
             try
@@ -406,9 +427,17 @@ internal sealed class Negamax
             return inCheck ? EvaluateTerminal(game, ply) : alpha;
         }
 
+        Span<bool> losingCaptures = stackalloc bool[moveCount];
+        StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
+
         for (var i = 0; i < moveCount; i++)
         {
-            var move = _ordering.PickNextMove(moves, moveCount, i, Move.NullMove, ply, QuietOrdering.None);
+            var move = _ordering.PickNextMove(moves, losingCaptures, moveCount, i, Move.NullMove, ply, QuietOrdering.None);
+            if (!inCheck && losingCaptures[i])
+            {
+                continue;
+            }
+
             game.MakeMoveUnchecked(move);
             int score;
             try
