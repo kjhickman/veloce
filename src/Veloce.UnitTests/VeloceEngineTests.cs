@@ -14,7 +14,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_FromStartPosition_ReturnsLegalMove()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 8));
 
@@ -27,7 +27,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithDepthAboveMaxSearchPly_StopsAtMaxSearchPly()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
         var completedDepths = new List<int>();
 
@@ -41,7 +41,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithoutLimits_StopsAtMaxSearchPly()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
@@ -55,7 +55,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMultipleThreadsWithoutLimits_StopsAtMaxSearchPly()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
         engine.SetThreadCount(4);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -70,7 +70,7 @@ public class VeloceEngineTests
     [Test]
     public async Task NewGame_AfterSearch_ClearsHash()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetHashSize(1);
         engine.FindBestMove(new SearchLimits(Depth: 6));
         var hashFullBeforeNewGame = engine.HashFull;
@@ -86,11 +86,11 @@ public class VeloceEngineTests
     {
         const string middlegame = "r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15";
         var limits = new SearchLimits(Depth: 7);
-        var fresh = new VeloceEngine();
+        var fresh = TestNetworks.MaterialEngine();
         fresh.SetPosition(Fen.Parse(middlegame));
         var freshResult = fresh.FindBestMove(limits);
 
-        var reused = new VeloceEngine();
+        var reused = TestNetworks.MaterialEngine();
         reused.FindBestMove(limits);
         reused.SetPosition(Fen.Parse(middlegame));
         reused.FindBestMove(limits);
@@ -106,7 +106,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_FromFen_ReturnsLegalMove()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 8));
@@ -118,7 +118,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenQueenCanBeCaptured_SelectsCapture()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
@@ -132,7 +132,7 @@ public class VeloceEngineTests
     {
         var position = Fen.Parse("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1");
         var quietKingMove = TestMoves.Find(new Game(position), "e1e2");
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(position);
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1, SearchMoves: [quietKingMove]));
@@ -144,9 +144,9 @@ public class VeloceEngineTests
     public async Task FindBestMove_WithSearchMovesFromAnotherPosition_SearchesAllMoves()
     {
         var staleMove = TestMoves.Find(new Game(Fen.Parse("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1")), "a1a8");
-        var unrestricted = new VeloceEngine().FindBestMove(new SearchLimits(Depth: 3));
+        var unrestricted = TestNetworks.MaterialEngine().FindBestMove(new SearchLimits(Depth: 3));
 
-        var result = new VeloceEngine().FindBestMove(new SearchLimits(Depth: 3, SearchMoves: [staleMove]));
+        var result = TestNetworks.MaterialEngine().FindBestMove(new SearchLimits(Depth: 3, SearchMoves: [staleMove]));
 
         await Assert.That(result.BestMove).IsEqualTo(unrestricted.BestMove);
         await Assert.That(result.Score).IsEqualTo(unrestricted.Score);
@@ -157,7 +157,7 @@ public class VeloceEngineTests
     {
         var position = Fen.Parse("6k1/5ppp/8/3n4/8/8/8/1R2K3 w - - 0 2");
         var quietKingMove = TestMoves.Find(new Game(position), "e1e2");
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(position);
         engine.FindBestMove(new SearchLimits(Depth: 1, SearchMoves: [quietKingMove]));
 
@@ -171,7 +171,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenCaptureLosesQueen_AvoidsCaptureAfterQuiescence()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("rk6/8/8/8/8/8/8/Q3K3 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
@@ -182,7 +182,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenMateInOneIsAvailable_ScoresMateInOne()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
@@ -194,7 +194,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenMaterialDownWithSmotheredMate_ScoresMateInTwo()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("2r2r1k/6pp/1q5N/8/2Q5/8/8/K7 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 3));
@@ -206,7 +206,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenQuietCheckSetsUpMate_ScoresMateInThree()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("3k4/8/8/K7/2R5/8/4R3/8 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 4));
@@ -218,7 +218,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenRootCheckStartsSmotheredMate_ScoresMateInThreeAtDepthThree()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("5rk1/5Npp/8/8/8/1Q6/8/K7 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 3));
@@ -230,7 +230,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenKnightAndQueenCanForceMate_ScoresMateInFour()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("1K3Q2/8/8/3N4/6p1/8/8/6k1 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 4));
@@ -239,12 +239,12 @@ public class VeloceEngineTests
     }
 
     [Test]
-    public async Task FindBestMove_WhenSingularKnightJumpWinsMaterial_FindsItAtDepthTen()
+    public async Task FindBestMove_WhenSingularKnightJumpWinsMaterial_FindsItAtDepthTwelve()
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("3rr1k1/pp3pp1/1qn2np1/8/3p4/PP1R1P2/2P1NQPP/R1B3K1 b - - 0 1"));
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 10));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 12));
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("c6e5");
         await Assert.That(result.Score.Value).IsGreaterThan(200);
@@ -255,7 +255,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenCaptureStalemates_AvoidsCapture(int depth)
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("7k/8/6n1/8/8/8/6Q1/1K6 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: depth));
@@ -268,7 +268,7 @@ public class VeloceEngineTests
     public async Task FindBestMove_WhenLosingKingCanStalemateWinningPawnSide_ScoresDraw()
     {
         var position = Fen.Parse("K7/P2k4/8/8/8/8/8/8 b - - 0 1");
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(position);
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
@@ -282,7 +282,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenEnemyPawnCannotBeStopped_ScoresDisadvantage()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("4k2N/8/8/3K4/8/2p5/8/8 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 4));
@@ -295,7 +295,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenCurrentPositionIsDrawnByRepetition_ReturnsLegalMove(string fen, string cycle)
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse(fen));
         var moves = cycle.Split(' ');
         for (var repetition = 0; repetition < 2; repetition++)
@@ -315,7 +315,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenPerpetualCheckRepeatsInSearch_ScoresDraw()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("7k/q2QN1p1/8/7P/r7/r7/8/1K6 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 4));
@@ -330,7 +330,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenEveryLegalMoveLeadsToDraw_ReturnsLegalMoveAndScoresDraw(string fen)
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse(fen));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
@@ -343,7 +343,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_AtFiftyMoveThreshold_SelectsWinningCapture()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("4k3/8/8/8/8/8/r7/R3K3 w - - 100 51"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 6));
@@ -358,7 +358,7 @@ public class VeloceEngineTests
     {
         var position = Fen.Parse("4k3/8/8/8/8/8/r7/R3K3 w - - 100 51");
         var quietKingMove = TestMoves.Find(new Game(position), "e1f1");
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(position);
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 2, SearchMoves: [quietKingMove]));
@@ -371,7 +371,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenStalemated_ReturnsNoMoveAndScoresDraw(int halfmoveClock, int fullmoveNumber)
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse($"k7/8/1Q6/8/8/8/8/7K b - - {halfmoveClock} {fullmoveNumber}"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
@@ -385,7 +385,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenCheckmatedAtMoveCountThreshold_ScoresLoss(int halfmoveClock)
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse($"7k/6Q1/6K1/8/8/8/8/8 b - - {halfmoveClock} 76"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1));
@@ -397,9 +397,9 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMoveTime_ReturnsLegalMove()
     {
-        var jitWarmUpEngine = new VeloceEngine();
+        var jitWarmUpEngine = TestNetworks.MaterialEngine();
         jitWarmUpEngine.FindBestMove(new SearchLimits(Depth: 1));
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
 
         var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.FromMilliseconds(100))));
 
@@ -411,23 +411,25 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenNodeLimitInterruptsDepthAfterNewBestMove_ReturnsNewBestMove()
     {
-        var engine = new VeloceEngine();
-        engine.SetPosition(Fen.Parse("2rqkb1r/ppp2p2/2npb1p1/1N1Nn2p/2P1PP2/8/PP2B1PP/R1BQK2R b KQ - 0 11"));
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10"));
+        var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 3_000));
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_650), onDepthCompleted: completed.Add);
 
         await Assert.That(result.Depth).IsEqualTo(2);
-        await Assert.That(result.BestMove?.ToString()).IsEqualTo("e6d5");
+        await Assert.That(completed[^1].BestMove?.ToString()).IsEqualTo("g2g3");
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("c3d5");
     }
 
     [Test]
     public async Task FindBestMove_WhenNodeLimitInterruptsAspirationFailHigh_ReturnsLowerBound()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1"));
         var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_000), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_695), onDepthCompleted: completed.Add);
 
         await Assert.That(result.Depth).IsEqualTo(3);
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
@@ -442,7 +444,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenDepthCompletionCallbackCancels_KeepsExactScore()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         using var cancellation = new CancellationTokenSource();
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 3), onDepthCompleted: completed =>
@@ -461,7 +463,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMoveTimeAboveTimerMax_ReturnsLegalMove()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
 
         var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.MaxValue), Nodes: 2_000));
 
@@ -472,7 +474,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithNegativeMoveTime_ReturnsLegalMove()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
 
         var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.FromMilliseconds(-5)), Depth: 1));
 
@@ -483,7 +485,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithInfiniteMoveTime_CompletesRequestedDepth()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
 
         var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(Timeout.InfiniteTimeSpan), Depth: 1));
 
@@ -495,7 +497,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithElapsedSoftLimit_CompletesOnlyFirstDepth()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         var budget = new TimeBudget(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 4, Time: budget));
@@ -508,7 +510,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMateLimit_StopsAtMateInOne()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 6, Mate: 1));
@@ -521,7 +523,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenMateExceedsLimit_CompletesRequestedDepth()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("2r2r1k/6pp/1q5N/8/2Q5/8/8/K7 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 5, Mate: 1));
@@ -533,7 +535,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMateLimit_StopsAtMateInTwo()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("2r2r1k/6pp/1q5N/8/2Q5/8/8/K7 w - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 5, Mate: 2));
@@ -545,7 +547,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMateLimit_WhenOpponentCanMate_CompletesRequestedDepth()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("7k/8/6K1/8/8/8/8/1Q6 b - - 0 1"));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 4, Mate: 1));
@@ -557,7 +559,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMultipleThreadsAndElapsedSoftLimit_ReturnsBeforeHardLimit()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetThreadCount(4);
         var budget = new TimeBudget(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
 
@@ -575,7 +577,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMultipleThreadsAndFixedTime_ReturnsLegalMove()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetThreadCount(4);
         var budget = TimeBudget.Fixed(TimeSpan.FromMilliseconds(200));
 
@@ -592,7 +594,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenPositionSearchedAgain_UsesTranspositionTable()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15"));
 
         var first = engine.FindBestMove(new SearchLimits(Depth: 3));
@@ -605,7 +607,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenPositionRepeatsWithDifferentHalfmoveClock_UsesTranspositionTable()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("4k3/8/8/8/8/8/8/R3K3 w - - 0 1"));
         var first = engine.FindBestMove(new SearchLimits(Depth: 4));
 
@@ -618,7 +620,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_NearFiftyMoveLimitAfterLowClockSearch_ScoresDraw()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("8/8/8/3k4/8/8/8/Q3K3 w - - 0 1"));
         var lowClock = engine.FindBestMove(new SearchLimits(Depth: 4));
 
@@ -632,7 +634,7 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WithMultipleThreads_ReturnsLegalMoveWithoutMutatingPosition()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetThreadCount(2);
         var legalMovesBefore = CountLegalMoves(engine);
 
@@ -650,7 +652,7 @@ public class VeloceEngineTests
     [Test]
     public async Task Perft_FromStartPosition_ReturnsKnownNodeCount(int depth, long expectedNodes)
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
 
         var nodes = engine.Perft(depth);
 
@@ -660,7 +662,7 @@ public class VeloceEngineTests
     [Test]
     public async Task Perft_ReportsRootMoveCounts()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         var rootCounts = new Dictionary<string, long>();
 
         var nodes = engine.Perft(2, (move, moveNodes) => rootCounts.Add(move.ToString(), moveNodes));
@@ -673,7 +675,7 @@ public class VeloceEngineTests
     [Test]
     public async Task Perft_WhenCheckedByDoublePushedPawn_NonCaptureOntoEnPassantSquareIsNotAnEvasion()
     {
-        var engine = new VeloceEngine();
+        var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse("8/4k3/1R6/4Pp2/4K3/8/5r2/8 w - f6 0 119"));
         var rootMoves = new List<string>();
 

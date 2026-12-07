@@ -2,7 +2,6 @@ using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using ChessLite.State;
-using Veloce.Evaluation;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
 
@@ -21,7 +20,7 @@ public class VeloceEngine
         Action<SearchResult>? onDepthCompleted = null,
         CancellationToken cancellationToken = default)
     {
-        return _search.FindBestMove(_game, limits, onDepthCompleted, cancellationToken);
+        return _search.FindBestMove(_game, _network, limits, onDepthCompleted, cancellationToken);
     }
 
     public void SetHashSize(int megabytes)
@@ -55,12 +54,12 @@ public class VeloceEngine
         _network = Network.Load(file);
     }
 
-    public (int Nnue, int Pesto) Evaluate()
+    public int Evaluate()
     {
         var position = _game.Position;
         var accumulators = new AccumulatorStack<PlatformKernel>(_network, capacity: 1);
         accumulators.Refresh(position);
-        return (accumulators.Evaluate(0, position.WhiteToMove), position.Evaluate());
+        return accumulators.Evaluate(0, position.WhiteToMove);
     }
 
     public bool WhiteToMove => _game.Position.WhiteToMove;

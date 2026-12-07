@@ -20,7 +20,7 @@ $output = $commands | & $enginePath
 $errors = @($output | Where-Object { $_ -like 'info string *' })
 if ($errors) { throw ($errors -join [Environment]::NewLine) }
 
-$scores = @($output | ForEach-Object { if ($_ -match '^nnue (-?\d+) ') { $Matches[1] } })
+$scores = @($output | ForEach-Object { if ($_ -match '^nnue (-?\d+)$') { $Matches[1] } })
 if ($scores.Count -ne $positions.Count) {
     throw "Expected $($positions.Count) evals, got $($scores.Count)."
 }

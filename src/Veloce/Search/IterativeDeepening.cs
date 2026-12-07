@@ -2,7 +2,7 @@ using System.Diagnostics;
 using ChessLite;
 using ChessLite.Movement;
 using Veloce.Engine;
-using Veloce.Evaluation;
+using Veloce.Evaluation.Nnue;
 using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
@@ -14,22 +14,24 @@ internal sealed class IterativeDeepening
 
     private readonly TranspositionTable _transpositions;
     private readonly QuietHistory _history;
+    private readonly Network _network;
     private readonly int _helperNumber;
     private readonly bool _stopsAtSoftLimit;
 
-    private IterativeDeepening(TranspositionTable transpositions, QuietHistory history, int helperNumber, bool stopsAtSoftLimit)
+    private IterativeDeepening(TranspositionTable transpositions, QuietHistory history, Network network, int helperNumber, bool stopsAtSoftLimit)
     {
         _transpositions = transpositions;
         _history = history;
+        _network = network;
         _helperNumber = helperNumber;
         _stopsAtSoftLimit = stopsAtSoftLimit;
     }
 
-    public static IterativeDeepening Main(TranspositionTable transpositions, QuietHistory history) =>
-        new(transpositions, history, 0, stopsAtSoftLimit: true);
+    public static IterativeDeepening Main(TranspositionTable transpositions, QuietHistory history, Network network) =>
+        new(transpositions, history, network, 0, stopsAtSoftLimit: true);
 
-    public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, int helperNumber) =>
-        new(transpositions, history, helperNumber, stopsAtSoftLimit: false);
+    public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, Network network, int helperNumber) =>
+        new(transpositions, history, network, helperNumber, stopsAtSoftLimit: false);
 
     public SearchResult FindBestMove(
         Game game,
@@ -38,7 +40,7 @@ internal sealed class IterativeDeepening
         SearchDeadline deadline)
     {
         var now = Stopwatch.GetTimestamp();
-        var negamax = new Negamax(_transpositions, _history, limits.Nodes ?? long.MaxValue);
+        var negamax = new Negamax(_transpositions, _history, _network, game, limits.Nodes ?? long.MaxValue);
         var token = deadline.Token;
 
         Span<Move> moves = stackalloc Move[218];
@@ -51,7 +53,7 @@ internal sealed class IterativeDeepening
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
         var rootScoreIsExact = moveCount == legalMoveCount;
         var bestMove = moves[0];
-        var bestScore = new Score(MaterialEvaluator.Evaluate(game.Position));
+        var bestScore = new Score(negamax.RootEvaluation);
         var completedDepth = 0;
         Move[] principalVariation = [bestMove];
         var rootKey = Negamax.GetTranspositionKey(game);
