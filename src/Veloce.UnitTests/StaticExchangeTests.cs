@@ -63,6 +63,24 @@ public class StaticExchangeTests
         await Assert.That(SeeGe("3qk3/2P5/8/8/8/8/8/4K3 w - - 0 1", "c7c8q", 10_000)).IsTrue();
     }
 
+    [Test]
+    [Arguments(0, true)]
+    [Arguments(100, true)]
+    [Arguments(101, false)]
+    public async Task SeeGe_KingRecaptureOntoSquareGuardedByKing_IsIllegal(int threshold, bool expected)
+    {
+        await Assert.That(SeeGe("8/5b2/4k3/3p4/2K5/8/3R4/8 w - - 0 1", "d2d5", threshold)).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments(0, false)]
+    [Arguments(-799, false)]
+    [Arguments(-800, true)]
+    public async Task SeeGe_KingRecapturesUndefendedQueen_LosesQueenForPawn(int threshold, bool expected)
+    {
+        await Assert.That(SeeGe("8/8/4k3/3p4/8/8/8/3QK3 w - - 0 1", "d1d5", threshold)).IsEqualTo(expected);
+    }
+
     private static bool SeeGe(string fen, string uciMove, int threshold)
     {
         var game = new Game(Fen.Parse(fen));
