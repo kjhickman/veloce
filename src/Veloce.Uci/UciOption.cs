@@ -15,6 +15,7 @@ internal sealed class UciOptions(VeloceEngine engine)
         new CheckOption("UCI_AnalyseMode", false),
         new CheckOption("Ponder", false),
         new SpinOption("Move Overhead", DefaultMoveOverheadMilliseconds, 0, 5000, static (options, milliseconds) => options.MoveOverheadMilliseconds = milliseconds),
+        new StringOption("EvalFile", static (options, path) => options._engine.LoadNetwork(path)),
     ];
 
     public int MoveOverheadMilliseconds { get; private set; } = DefaultMoveOverheadMilliseconds;
@@ -53,6 +54,18 @@ internal sealed record CheckOption(string Name, bool Default) : UciOption(Name)
 
     public override void Apply(UciOptions options, string value)
     {
+    }
+}
+
+internal sealed record StringOption(string Name, Action<UciOptions, string?> Set) : UciOption(Name)
+{
+    private const string EmptyValue = "<empty>";
+
+    public override string Declaration => $"option name {Name} type string default {EmptyValue}";
+
+    public override void Apply(UciOptions options, string value)
+    {
+        Set(options, value is "" or EmptyValue ? null : value);
     }
 }
 

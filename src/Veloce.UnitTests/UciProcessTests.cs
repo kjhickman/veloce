@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using ChessLite.Parsing;
 using Veloce.Engine;
+using Veloce.Evaluation;
+using Veloce.Evaluation.Nnue;
 using Veloce.Search;
 using Veloce.Uci;
 
@@ -97,6 +100,7 @@ public class UciProcessTests
             "option name UCI_AnalyseMode type check default false",
             "option name Ponder type check default false",
             "option name Move Overhead type spin default 10 min 0 max 5000",
+            "option name EvalFile type string default <empty>",
         ];
         await Assert.That(Regex.IsMatch(output[0], "^id name Veloce \\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?$")).IsTrue();
         await Assert.That(output.Where(line => line.StartsWith("option ", StringComparison.Ordinal))).IsEquivalentTo(expectedOptions);
@@ -726,6 +730,45 @@ public class UciProcessTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
         await Assert.That(bestMove.Split(' ')[1]).IsEqualTo("a1a8");
+    }
+
+    [Test]
+    public async Task UciProcess_EvalAfterEvalFile_PrintsFileNetworkAndPestoScores()
+    {
+        const string blackToMove = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1";
+        using var network = new TempFile(TestNetworks.ConstantEvalScaleFile());
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"setoption name EvalFile value {network.Path}");
+        await SendLine(process, $"position fen {blackToMove}");
+        await SendLine(process, "eval");
+        var evaluation = await ReadUntil(process, line => line.StartsWith("nnue ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(evaluation).IsEqualTo($"nnue {Network.EvalScale} pesto {Fen.Parse(blackToMove).Evaluate()}");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_EvalFileWithWrongLength_ReportsSizeAndKeepsNetwork()
+    {
+        using var network = new TempFile(TestNetworks.ConstantEvalScaleFile());
+        using var truncated = new TempFile(new byte[3]);
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"setoption name EvalFile value {network.Path}");
+        await SendLine(process, $"setoption name EvalFile value {truncated.Path}");
+        await SendLine(process, "eval");
+        var output = await ReadUntilOutput(process, line => line.StartsWith("nnue ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(output).Contains($"info string An NNUE file must be {Network.FileLength} bytes, but this file is 3 bytes.");
+        await Assert.That(output[^1]).IsEqualTo($"nnue {Network.EvalScale} pesto 0");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
     [Test]

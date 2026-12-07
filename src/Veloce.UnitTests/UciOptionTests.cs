@@ -44,4 +44,19 @@ public class UciOptionTests
 
         await Assert.That(options.MoveOverheadMilliseconds).IsEqualTo(expected);
     }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("<empty>")]
+    public async Task SetOption_EvalFileEmpty_RestoresEmbeddedNetwork(string value)
+    {
+        using var file = new TempFile(TestNetworks.ConstantEvalScaleFile());
+        var engine = new VeloceEngine();
+        var options = new UciOptions(engine);
+        options.Set("EvalFile", file.Path);
+
+        options.Set("EvalFile", value);
+
+        await Assert.That(engine.Evaluate()).IsEqualTo(new VeloceEngine().Evaluate());
+    }
 }

@@ -32,12 +32,24 @@ internal static class TestNetworks
 
     public static Network Load(ReadOnlySpan<short> values)
     {
+        return Network.Load(new MemoryStream(Bytes(values)));
+    }
+
+    public static byte[] ConstantEvalScaleFile()
+    {
+        var values = new short[Network.FileLength / sizeof(short)];
+        values[OutputBiasIndex] = Network.QA * Network.QB;
+        return Bytes(values);
+    }
+
+    private static byte[] Bytes(ReadOnlySpan<short> values)
+    {
         var bytes = new byte[values.Length * sizeof(short)];
         for (var i = 0; i < values.Length; i++)
         {
             BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * sizeof(short)), values[i]);
         }
 
-        return Network.Load(new MemoryStream(bytes));
+        return bytes;
     }
 }
