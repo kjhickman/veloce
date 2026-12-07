@@ -342,6 +342,17 @@ internal sealed class Negamax
         return pieces.IsNotEmpty();
     }
 
+    private static bool IsKingAndPawnsSideOutOfMoves(Game game)
+    {
+        if (HasNonPawnMaterial(game))
+        {
+            return false;
+        }
+
+        Span<Move> moves = stackalloc Move[218];
+        return game.WriteLegalMoves(moves) == 0;
+    }
+
     private int Quiescence(Game game, int alpha, int beta, int ply, int qPly, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -361,6 +372,11 @@ internal sealed class Negamax
         var inCheck = game.IsInCheck();
         if (!inCheck)
         {
+            if (IsKingAndPawnsSideOutOfMoves(game))
+            {
+                return 0;
+            }
+
             var standPat = MaterialEvaluator.Evaluate(game.Position);
             if (standPat >= beta)
             {
