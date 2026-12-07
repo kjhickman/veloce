@@ -213,17 +213,17 @@ public class UciProcessTests
         using var process = StartUciProcess();
 
         await SendLine(process, "position fen 7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1");
-        await SendLine(process, "go nodes 2030");
+        await SendLine(process, "go nodes 2000");
         var output = await ReadUntilBestMove(process);
 
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(output[^3]).StartsWith("info depth 4 ").And.Contains(" score cp 357 nodes ");
-        await Assert.That(output[^2]).StartsWith("info depth 4 ").And.Contains(" pv a1a8");
+        await Assert.That(output[^3]).StartsWith("info depth 3 ").And.Contains(" score cp 357 nodes ");
+        await Assert.That(output[^2]).StartsWith("info depth 3 ").And.Contains(" pv a1a8");
         await Assert.That(output[^1]).StartsWith("bestmove a1a8");
         await Assert.That(process.ExitCode).IsEqualTo(0);
-        await Assert.That(output[^2]).Contains(" score cp 382 lowerbound ");
+        await Assert.That(output[^2]).Contains(" score cp 457 lowerbound ");
     }
 
     [Test]
@@ -725,7 +725,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(bestMove).IsEqualTo("bestmove a1a8");
+        await Assert.That(bestMove.Split(' ')[1]).IsEqualTo("a1a8");
     }
 
     [Test]

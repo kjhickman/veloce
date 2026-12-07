@@ -75,16 +75,17 @@ internal sealed class Negamax
             int score;
             try
             {
+                var childDepth = GetChildDepth(depth, game.IsInCheck());
                 if (searchedPvWindow)
                 {
-                    score = -Search(game, depth - 1, -beta, -alpha, 1, true, cancellationToken);
+                    score = -Search(game, childDepth, -beta, -alpha, 1, true, cancellationToken);
                 }
                 else
                 {
-                    score = -Search(game, depth - 1, -alpha - 1, -alpha, 1, true, cancellationToken);
+                    score = -Search(game, childDepth, -alpha - 1, -alpha, 1, true, cancellationToken);
                     if (score > alpha && score < beta)
                     {
-                        score = -Search(game, depth - 1, -beta, -alpha, 1, true, cancellationToken);
+                        score = -Search(game, childDepth, -beta, -alpha, 1, true, cancellationToken);
                         searchedPvWindow = true;
                     }
                 }
@@ -227,7 +228,7 @@ internal sealed class Negamax
                     continue;
                 }
 
-                var childDepth = givesCheck ? depth : depth - 1;
+                var childDepth = GetChildDepth(depth, givesCheck);
                 if (searchedMoves == 0)
                 {
                     score = -Search(game, childDepth, -beta, -alpha, ply + 1, true, cancellationToken);
@@ -295,6 +296,8 @@ internal sealed class Negamax
             && beta < Score.MateThreshold
             && HasNonPawnMaterial(game);
     }
+
+    private static int GetChildDepth(int depth, bool givesCheck) => givesCheck ? depth : depth - 1;
 
     private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta, bool isPvNode)
     {
