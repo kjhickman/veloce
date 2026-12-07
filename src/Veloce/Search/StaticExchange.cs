@@ -64,6 +64,12 @@ internal static class StaticExchange
                 candidates = sideAttackers & position.GetPieceBitboard(attacker);
             }
 
+            if (attacker is PieceType.WhiteKing or PieceType.BlackKing)
+            {
+                var opponentAttackers = position.GetAttackersTo(to, occupied) & (whiteToMove ? position.BlackPieces : position.WhitePieces);
+                return (opponentAttackers.IsEmpty() ? result : result ^ 1) == 1;
+            }
+
             swap = PieceValues[(int)attacker] - swap;
             if (swap < result)
             {
