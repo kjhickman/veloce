@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Veloce.Engine;
 using Veloce.Search;
+using Veloce.Uci;
 
 namespace Veloce.UnitTests;
 
@@ -11,6 +12,48 @@ public class UciProcessTests
     private const string BestMovePattern = "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$";
     private const string OnlyMove = "R6k/8/5K2/8/8/8/8/8 b - - 0 1";
     private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
+
+    [Test]
+    public async Task UciProcess_FirstSearch_MatchesFreshEngine()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "go depth 5");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var expected = new VeloceEngine().FindBestMove(new SearchLimits(Depth: 5));
+        var nodes = Regex.Match(output[^2], @"\bnodes (\d+)\b").Groups[1].Value;
+        await Assert.That(nodes).IsEqualTo(expected.Nodes.ToString(CultureInfo.InvariantCulture));
+        await Assert.That(output[^1].Split(' ')[1]).IsEqualTo(UciFormatting.FormatMove(expected.PrincipalVariation[0]));
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_FirstSearchOnOneProcessor_ReturnsBestMovePromptly()
+    {
+        using var process = StartUciProcess(singleProcessor: true);
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "isready");
+        await ReadUntil(process, line => line == "readyok");
+
+        var stopwatch = Stopwatch.StartNew();
+        await SendLine(process, "go depth 1");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+        stopwatch.Stop();
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertBestMoveLine(bestMove);
+        await Assert.That(stopwatch.Elapsed.TotalMilliseconds).IsLessThanOrEqualTo(100);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
 
     [Test]
     public async Task UciProcess_RespondsToBasicTranscript()
@@ -700,6 +743,11 @@ public class UciProcessTests
 
     private static Process StartUciProcess(params string[] arguments)
     {
+        return StartUciProcess(singleProcessor: false, arguments);
+    }
+
+    private static Process StartUciProcess(bool singleProcessor, params string[] arguments)
+    {
         var startInfo = new ProcessStartInfo("dotnet")
         {
             RedirectStandardInput = true,
@@ -707,6 +755,11 @@ public class UciProcessTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        if (singleProcessor)
+        {
+            startInfo.Environment["DOTNET_PROCESSOR_COUNT"] = "1";
+        }
+
         startInfo.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Veloce.Uci.dll"));
         foreach (var argument in arguments)
         {
