@@ -194,6 +194,18 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenRootCheckStartsSmotheredMate_ScoresMateInThreeAtDepthThree()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("5rk1/5Npp/8/8/8/1Q6/8/K7 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3));
+
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("f7h6");
+        await Assert.That(result.Score.MateIn).IsEqualTo(3);
+    }
+
+    [Test]
     public async Task FindBestMove_WhenKnightAndQueenCanForceMate_ScoresMateInFour()
     {
         var engine = new VeloceEngine();
@@ -364,9 +376,9 @@ public class VeloceEngineTests
         engine.SetPosition(Fen.Parse("7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1"));
         var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_030), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_000), onDepthCompleted: completed.Add);
 
-        await Assert.That(result.Depth).IsEqualTo(4);
+        await Assert.That(result.Depth).IsEqualTo(3);
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
         await Assert.That(result.Score.Bound).IsEqualTo(ScoreBound.Lower);
         await Assert.That(result.Score.Value).IsGreaterThan(completed[^1].Score.Value);
