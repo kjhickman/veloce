@@ -7,7 +7,7 @@ use std::{collections::HashMap, process::ExitCode};
 use net::{Network, SCALE};
 
 const USAGE: &str = "usage:
-  nnue train --data <file> --id <name> [--superbatches N]
+  nnue train --data <file> --id <name> [--superbatches 40] [--lr-step 18]
   nnue eval --net <file> --fens <file> [--scale 400]
   nnue sample --data <file> --count N";
 
@@ -16,6 +16,7 @@ enum Command {
         data: String,
         id: String,
         superbatches: usize,
+        lr_step: usize,
     },
     Eval {
         net: String,
@@ -35,8 +36,9 @@ fn main() -> ExitCode {
             data,
             id,
             superbatches,
+            lr_step,
         } => {
-            train::run(&data, &id, superbatches);
+            train::run(&data, &id, superbatches, lr_step);
             Ok(())
         }
         Command::Eval { net, fens, scale } => eval(&net, &fens, scale),
@@ -61,6 +63,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
             data: flags.required("data")?,
             id: flags.required("id")?,
             superbatches: flags.number("superbatches", 40)?,
+            lr_step: flags.number("lr-step", 18)?,
         },
         "eval" => Command::Eval {
             net: flags.required("net")?,

@@ -13,7 +13,7 @@ use crate::net::{HIDDEN_SIZE, INPUT_COUNT, QA, QB, SCALE};
 
 const CHECKPOINT_DIRECTORY: &str = "artifacts/nnue/checkpoints";
 
-pub fn run(data: &str, id: &str, superbatches: usize) {
+pub fn run(data: &str, id: &str, superbatches: usize, lr_step: usize) {
     let mut trainer = ValueTrainerBuilder::default()
         .dual_perspective()
         .optimiser(AdamW)
@@ -46,7 +46,7 @@ pub fn run(data: &str, id: &str, superbatches: usize) {
         lr_scheduler: lr::StepLR {
             start: 0.001,
             gamma: 0.1,
-            step: 18,
+            step: lr_step,
         },
         save_rate: 10,
     };
