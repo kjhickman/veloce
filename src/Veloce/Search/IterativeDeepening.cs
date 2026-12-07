@@ -54,7 +54,7 @@ internal sealed class IterativeDeepening
         var rootKey = Negamax.GetTranspositionKey(game);
         var diversifiedRootMove = _helperNumber == 0 ? Move.NullMove : moves[_helperNumber % moveCount];
 
-        var maxDepth = Math.Max(1, limits.Depth ?? int.MaxValue);
+        var maxDepth = Math.Clamp(limits.Depth ?? Negamax.MaxSearchPly, 1, Negamax.MaxSearchPly);
         var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
         for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, bestScore, limits.Mate, deadline); depth++)
         {

@@ -3,11 +3,14 @@ using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using Veloce.Engine;
+using Veloce.Search;
 
 namespace Veloce.UnitTests;
 
 public class VeloceEngineTests
 {
+    private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
+
     [Test]
     public async Task FindBestMove_FromStartPosition_ReturnsLegalMove()
     {
@@ -19,6 +22,49 @@ public class VeloceEngineTests
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
         await Assert.That(result.Depth).IsEqualTo(8);
         await Assert.That(result.Nodes).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task FindBestMove_WithDepthAboveMaxSearchPly_StopsAtMaxSearchPly()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
+        var completedDepths = new List<int>();
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 200), onDepthCompleted: completed => completedDepths.Add(completed.Depth));
+
+        await Assert.That(completedDepths.SequenceEqual(Enumerable.Range(1, Negamax.MaxSearchPly))).IsTrue();
+        await Assert.That(result.Depth).IsEqualTo(Negamax.MaxSearchPly);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a2");
+    }
+
+    [Test]
+    public async Task FindBestMove_WithoutLimits_StopsAtMaxSearchPly()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var result = engine.FindBestMove(new SearchLimits(), cancellationToken: timeout.Token);
+
+        await Assert.That(timeout.IsCancellationRequested).IsFalse();
+        await Assert.That(result.Depth).IsEqualTo(Negamax.MaxSearchPly);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a2");
+    }
+
+    [Test]
+    public async Task FindBestMove_WithMultipleThreadsWithoutLimits_StopsAtMaxSearchPly()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
+        engine.SetThreadCount(4);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var result = engine.FindBestMove(new SearchLimits(), cancellationToken: timeout.Token);
+
+        await Assert.That(timeout.IsCancellationRequested).IsFalse();
+        await Assert.That(result.Depth).IsEqualTo(Negamax.MaxSearchPly);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a2");
     }
 
     [Test]
