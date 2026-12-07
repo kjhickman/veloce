@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using Veloce.Engine;
@@ -10,6 +11,7 @@ public class GoCommandTests
 {
     private const string WhiteToMove = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
     private const string BlackToMove = "4k3/8/8/8/8/8/8/4K3 b - - 0 1";
+    private const string OnlyMove = "R6k/8/5K2/8/8/8/8/8 b - - 0 1";
 
     [Test]
     [Arguments(WhiteToMove, "go", null, null, null, null)]
@@ -35,6 +37,14 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go nodes 300", null, null, null, 300L)]
     [Arguments(WhiteToMove, "go perft invalid depth 2", 2, null, null, null)]
     [Arguments(WhiteToMove, "go infinite nodes 400", null, null, null, 400L)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000", 1, 983_000L, 1966L, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 depth 10", 1, 983_000L, 1966L, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 nodes 5000", 1, 983_000L, 1966L, 5000L)]
+    [Arguments(OnlyMove, "go movetime 250", null, 250_000L, 250L, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 movetime 250", null, 250_000L, 250L, null)]
+    [Arguments(OnlyMove, "go wtime 60000", null, null, null, null)]
+    [Arguments(OnlyMove, "go infinite", null, null, null, null)]
+    [Arguments(OnlyMove, "go depth 200", 200, null, null, null)]
     public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
     {
         var (searched, _) = await RunGo(fen, command);
@@ -61,6 +71,61 @@ public class GoCommandTests
         var (searched, _) = await RunGo(WhiteToMove, "go wtime 8000 movestogo 4", new UciOptions(new VeloceEngine()).MoveOverheadMilliseconds);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, 948_500, 1897, null) });
+    }
+
+    [Test]
+    public async Task GoClock_WithMultipleThreadsOnOnlyMove_StopsHelpersCleanlyAfterDepthOne()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse(OnlyMove));
+        engine.SetThreadCount(4);
+        using var transcript = new StringWriter();
+        var output = new UciWriter(transcript);
+        var completedDepths = new List<int>();
+        var searchCompleted = new TaskCompletionSource<SearchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new SearchSession(output, engine, (limits, onDepthCompleted, cancellationToken) =>
+        {
+            var searched = engine.FindBestMove(limits, completed =>
+            {
+                completedDepths.Add(completed.Depth);
+                onDepthCompleted(completed);
+            }, cancellationToken);
+            searchCompleted.SetResult(searched);
+            return searched;
+        });
+
+        SearchResult result;
+        TimeSpan elapsed;
+        var start = Stopwatch.GetTimestamp();
+        try
+        {
+            await GoCommand.HandleAsync(engine, session, output, 0, "go wtime 600000 btime 600000".Split(' '));
+            result = await searchCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            elapsed = Stopwatch.GetElapsedTime(start);
+        }
+        finally
+        {
+            await session.StopAsync();
+        }
+
+        Span<Move> legalMoves = stackalloc Move[218];
+        var legalMoveCount = engine.WriteLegalMoves(legalMoves);
+        var onlyLegalMove = legalMoves[0].ToString();
+        var lines = transcript.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        var followUp = engine.FindBestMove(new SearchLimits(Depth: 2));
+
+        await Assert.That(elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+        await Assert.That(completedDepths).IsEquivalentTo(new[] { 1 });
+        await Assert.That(result.Depth).IsEqualTo(1);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("h8h7");
+        await Assert.That(legalMoveCount).IsEqualTo(1);
+        await Assert.That(onlyLegalMove).IsEqualTo("h8h7");
+        await Assert.That(engine.WhiteToMove).IsFalse();
+        await Assert.That(lines[^1]).IsEqualTo("bestmove h8h7");
+        await Assert.That(lines[..^1].All(line => line.StartsWith("info depth 1 ", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(lines.Length).IsEqualTo(3);
+        await Assert.That(followUp.Depth).IsEqualTo(2);
+        await Assert.That(followUp.BestMove?.ToString()).IsEqualTo("h8h7");
     }
 
     [Test]
@@ -150,6 +215,14 @@ public class GoCommandTests
     }
 
     [Test]
+    public async Task GoParse_ClockSearchWithSingleSearchMoveOnMultiMoveRoot_KeepsDepthUnlimited()
+    {
+        var request = ParseFromStartPosition("go wtime 60000 btime 60000 searchmoves e2e4");
+
+        await Assert.That(request.Limits.Depth).IsNull();
+    }
+
+    [Test]
     [Arguments("go depth 4 searchmoves e2e5", true)]
     [Arguments("go depth 4 searchmoves", false)]
     [Arguments("go depth 4 searchmoves MATE h2h3", false)]
@@ -168,6 +241,15 @@ public class GoCommandTests
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
         await Assert.That(pending).IsEqualTo(Limits(null, 983_000, 1966, 700));
+    }
+
+    [Test]
+    public async Task GoPonder_OnOnlyMove_PondersWithoutDepthAndLimitsPonderHitToDepthOne()
+    {
+        var (searched, pending) = await RunGo(OnlyMove, "go ponder wtime 60000 btime 60000");
+
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, null) });
+        await Assert.That(pending).IsEqualTo(Limits(1, 983_000, 1966, null));
     }
 
     [Test]
