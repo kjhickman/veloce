@@ -1,4 +1,5 @@
 runner := "dotnet run --project src/Veloce.Runner --"
+nnue := "cargo run -q -r --manifest-path tools/nnue/Cargo.toml --"
 
 default:
     @just --list --unsorted
@@ -110,3 +111,12 @@ aws-cleanup *args:
 
 promote-baseline:
     pwsh scripts/promote-baseline.ps1
+
+nnue-train data id superbatches="40" lr-step="18":
+    {{nnue}} train --data '{{data}}' --id '{{id}}' --superbatches {{superbatches}} --lr-step {{lr-step}}
+
+nnue-eval net fens scale="400":
+    {{nnue}} eval --net '{{net}}' --fens '{{fens}}' --scale {{scale}}
+
+nnue-sample data count="20":
+    {{nnue}} sample --data '{{data}}' --count {{count}}

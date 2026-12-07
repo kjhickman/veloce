@@ -1,5 +1,6 @@
 [Oo]bj/
 [Bb]in/
+target/
 .nuget/
 _ReSharper.*
 packages/
