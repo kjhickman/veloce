@@ -1,12 +1,16 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Veloce.Engine;
+using Veloce.Search;
 
 namespace Veloce.UnitTests;
 
 public class UciProcessTests
 {
     private const string BestMovePattern = "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$";
+    private const string OnlyMove = "R6k/8/5K2/8/8/8/8/8 b - - 0 1";
+    private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
 
     [Test]
     public async Task UciProcess_RespondsToBasicTranscript()
@@ -93,6 +97,45 @@ public class UciProcessTests
         await Assert.That(output.Any(line => line.StartsWith("info string ", StringComparison.Ordinal))).IsFalse();
         await AssertBestMoveLine(output[^1]);
         new VeloceEngine().MakeUciMove(output[^1].Split(' ')[1]);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(4)]
+    public async Task UciProcess_GoClockOnOnlyMove_ReturnsAfterFirstDepth(int threads)
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"setoption name Threads value {threads}");
+        await SendLine(process, $"position fen {OnlyMove}");
+        await SendLine(process, "go wtime 60000 btime 60000");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertOnlyFirstDepth(output);
+        await Assert.That(output[^1]).IsEqualTo("bestmove h8h7");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("go movetime 5000", 2, Negamax.MaxSearchPly)]
+    [Arguments("go wtime 60000 btime 60000 movetime 5000 depth 3", 3, 3)]
+    public async Task UciProcess_GoMoveTimeOnOnlyMove_DoesNotStopAtFirstDepth(string command, int minimumDepth, int maximumDepth)
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"position fen {OnlyMoveInstantDraw}");
+        await SendLine(process, command);
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(SearchDepths(output).Max()).IsGreaterThanOrEqualTo(minimumDepth).And.IsLessThanOrEqualTo(maximumDepth);
+        await Assert.That(output[^1]).IsEqualTo("bestmove a1a2");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -216,6 +259,23 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_GoClockWithSingleSearchMoveOnMultiMoveRoot_DoesNotStopAtFirstDepth()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1");
+        await SendLine(process, "go wtime 60000 btime 60000 depth 3 searchmoves e1d1");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(SearchDepths(output)).Contains(3);
+        await Assert.That(output[^1]).IsEqualTo("bestmove e1d1");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_GoSearchMovesWithoutLegalMatches_WarnsAndReturnsLegalMove()
     {
         using var process = StartUciProcess();
@@ -331,6 +391,26 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_GoPonderOnOnlyMove_HoldsBestMoveThenReturnsAtDepthOneAfterPonderHit()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"position fen {OnlyMoveInstantDraw}");
+        await SendLine(process, "go ponder wtime 60000 btime 60000");
+        await AssertCappedSearchHoldsBestMove(process);
+
+        await SendLine(process, "ponderhit");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertOnlyFirstDepth(output);
+        await Assert.That(output[^1]).IsEqualTo("bestmove a1a2");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_GoPonderStop_ReturnsBestMove()
     {
         using var process = StartUciProcess();
@@ -369,6 +449,28 @@ public class UciProcessTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
         await AssertBestMoveLine(bestMove);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_GoInfiniteOnOnlyMove_CapsDepthAndHoldsBestMoveUntilStop()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"position fen {OnlyMoveInstantDraw}");
+        await SendLine(process, "go infinite");
+        await AssertCappedSearchHoldsBestMove(process);
+
+        await SendLine(process, "stop");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var postStopDepths = SearchDepths(output).ToArray();
+        await Assert.That(postStopDepths).IsNotEmpty();
+        await Assert.That(postStopDepths.Max()).IsLessThanOrEqualTo(Negamax.MaxSearchPly);
+        await Assert.That(output[^1]).IsEqualTo("bestmove a1a2");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -672,6 +774,31 @@ public class UciProcessTests
     private static async Task<List<string>> ReadUntilBestMove(Process process)
     {
         return await ReadUntilOutput(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+    }
+
+    private static async Task AssertCappedSearchHoldsBestMove(Process process)
+    {
+        var output = await ReadUntilOutput(process, line => line.StartsWith($"info depth {Negamax.MaxSearchPly} ", StringComparison.Ordinal)
+            || line.StartsWith("bestmove ", StringComparison.Ordinal));
+        await SendLine(process, "isready");
+        output.AddRange(await ReadUntilOutput(process, line => line == "readyok"));
+
+        await Assert.That(output.Any(line => line.StartsWith("bestmove ", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(SearchDepths(output).Max()).IsEqualTo(Negamax.MaxSearchPly);
+    }
+
+    private static async Task AssertOnlyFirstDepth(List<string> output)
+    {
+        var depths = SearchDepths(output).ToArray();
+        await Assert.That(depths).Contains(1);
+        await Assert.That(depths.All(depth => depth == 1)).IsTrue();
+        await Assert.That(output.Count(line => line.StartsWith("info ", StringComparison.Ordinal))).IsLessThanOrEqualTo(2);
+    }
+
+    private static IEnumerable<int> SearchDepths(IEnumerable<string> output)
+    {
+        return output.Where(line => line.StartsWith("info depth ", StringComparison.Ordinal))
+            .Select(line => int.Parse(line.Split(' ')[2], CultureInfo.InvariantCulture));
     }
 
     private static async Task AssertBestMoveLine(string bestMove)

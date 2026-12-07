@@ -30,6 +30,7 @@ internal static class GoCommand
     };
 
     private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
+    private readonly record struct ResolvedTime(TimeBudget? Budget, bool ManagedByClock);
 
     public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, int moveOverheadMilliseconds, string[] commandParts)
     {
@@ -158,9 +159,11 @@ internal static class GoCommand
             }
         }
 
+        var time = ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds);
+        var effectiveDepth = time.ManagedByClock && legalMoves.Length == 1 ? 1 : depth;
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves)
-            : new SearchLimits(depth, ResolveTime(moveTime, whiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds), nodeLimit, searchMoves, mate);
+            : new SearchLimits(effectiveDepth, time.Budget, nodeLimit, searchMoves, mate);
         var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
@@ -179,20 +182,20 @@ internal static class GoCommand
         output.WriteLine($"Nodes searched: {nodes}");
     }
 
-    private static TimeBudget? ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo, int moveOverheadMilliseconds)
+    private static ResolvedTime ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo, int moveOverheadMilliseconds)
     {
         if (moveTimeMilliseconds is { } explicitMoveTime)
         {
-            return TimeBudget.Fixed(ToTimeSpan(explicitMoveTime));
+            return new(TimeBudget.Fixed(ToTimeSpan(explicitMoveTime)), ManagedByClock: false);
         }
 
         if (clock.RemainingMilliseconds is { } remaining)
         {
             var hard = ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo, moveOverheadMilliseconds));
-            return new TimeBudget(TimeSpan.FromTicks(hard.Ticks / 2), hard);
+            return new(new TimeBudget(TimeSpan.FromTicks(hard.Ticks / 2), hard), ManagedByClock: true);
         }
 
-        return null;
+        return new(null, ManagedByClock: false);
     }
 
     private static TimeSpan ToTimeSpan(long milliseconds)
