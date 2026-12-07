@@ -11,6 +11,9 @@ public static class Program
         "uci", "debug", "setoption", "isready", "ucinewgame", "position", "go", "ponderhit", "bench", "stop", "quit",
     };
 
+    private const string WarmUpPosition = "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+    private static readonly string[][] WarmUpSearches = [["go", "depth", "5"], ["go", "movetime", "300"]];
+
     private static readonly string EngineVersion = typeof(Program).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
         .InformationalVersion
@@ -27,6 +30,8 @@ public static class Program
             output.Flush();
             return;
         }
+
+        WarmUpAsync().GetAwaiter().GetResult();
 
         var session = new SearchSession(output, engine);
         var options = new UciOptions(engine);
@@ -111,6 +116,19 @@ public static class Program
             }
 
             output.Flush();
+        }
+    }
+
+    private static async Task WarmUpAsync()
+    {
+        var engine = new VeloceEngine();
+        var output = new UciWriter(TextWriter.Null);
+        var session = new SearchSession(output, engine);
+        PositionCommand.Handle(engine, output, WarmUpPosition.Split(' '));
+        foreach (var go in WarmUpSearches)
+        {
+            await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds: 0, go);
+            await session.WaitForSearchAsync();
         }
     }
 }

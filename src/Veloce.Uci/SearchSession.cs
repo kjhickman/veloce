@@ -31,6 +31,14 @@ internal sealed class SearchSession(
         }
     }
 
+    public Task WaitForSearchAsync()
+    {
+        lock (_stateLock)
+        {
+            return _activeSearch ?? Task.CompletedTask;
+        }
+    }
+
     public async ValueTask StopAsync(bool emitBestMove = true)
     {
         Task? activeSearch;

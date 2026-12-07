@@ -1,3 +1,4 @@
+using ChessLite;
 using ChessLite.Parsing;
 using Veloce.Engine;
 using Veloce.Uci;
@@ -6,6 +7,35 @@ namespace Veloce.UnitTests;
 
 public class SearchSessionTests
 {
+    [Test]
+    public async Task WaitForSearchAsync_WaitsForBestMoveWithoutCancelling()
+    {
+        using var writer = new StringWriter();
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var move = TestMoves.Find(new Game(), "e2e4");
+        var result = new SearchResult(1, 1, new Score(0), 1, TimeSpan.Zero, 0, [move]);
+        var session = new SearchSession(new UciWriter(writer), new VeloceEngine(), (_, _, token) =>
+        {
+            started.SetResult(token);
+            release.Task.GetAwaiter().GetResult();
+            return result;
+        });
+
+        await session.StartAsync(new SearchLimits(Depth: 1));
+        var cancellation = await started.Task;
+        var join = session.WaitForSearchAsync();
+        var completedBeforeRelease = join.IsCompleted;
+        release.SetResult();
+        await join;
+
+        var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        await Assert.That(completedBeforeRelease).IsFalse();
+        await Assert.That(cancellation.IsCancellationRequested).IsFalse();
+        await Assert.That(lines[^1]).IsEqualTo("bestmove e2e4");
+        await Assert.That(session.WaitForSearchAsync().IsCompleted).IsTrue();
+    }
+
     [Test]
     [Arguments("4k1r1/8/8/8/1P6/8/r7/7K w - - 0 1", "bestmove b4b5")]
     [Arguments("4k1r1/8/8/8/8/8/r7/7K w - - 0 1", "bestmove 0000")]
