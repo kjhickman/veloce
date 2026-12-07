@@ -9,6 +9,7 @@ internal sealed class LazySmpSearch
     private const int MinThreadCount = 1;
     private const int MaxThreadCount = 128;
     private readonly TranspositionTable _transpositions = new();
+    private readonly QuietHistory?[] _histories = new QuietHistory?[MaxThreadCount];
     private int _threadCount = MinThreadCount;
 
     public int ThreadCount => Volatile.Read(ref _threadCount);
@@ -20,6 +21,14 @@ internal sealed class LazySmpSearch
     public void ClearHash()
     {
         _transpositions.Clear();
+    }
+
+    public void ClearHistory()
+    {
+        foreach (var history in _histories)
+        {
+            history?.Clear();
+        }
     }
 
     public void SetHashSize(int megabytes)
@@ -51,15 +60,16 @@ internal sealed class LazySmpSearch
         {
             var helperGame = game.Clone();
             var helperNumber = i + 1;
+            var helperHistory = GetHistory(helperNumber);
             helpers[i] = Task.Run(
-                () => IterativeDeepening.Helper(_transpositions, helperNumber).FindBestMove(helperGame, limits, null, deadline),
+                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperNumber).FindBestMove(helperGame, limits, null, deadline),
                 CancellationToken.None);
         }
 
         SearchResult mainResult;
         try
         {
-            mainResult = IterativeDeepening.Main(_transpositions).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
+            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0)).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
         }
         finally
         {
@@ -86,4 +96,6 @@ internal sealed class LazySmpSearch
 
         return bestResult with { Nodes = nodes, HashFull = HashFull };
     }
+
+    private QuietHistory GetHistory(int threadNumber) => _histories[threadNumber] ??= new QuietHistory();
 }

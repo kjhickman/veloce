@@ -82,6 +82,28 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task NewGame_AfterSearches_RepeatsFreshEngineSearch()
+    {
+        const string middlegame = "r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15";
+        var limits = new SearchLimits(Depth: 7);
+        var fresh = new VeloceEngine();
+        fresh.SetPosition(Fen.Parse(middlegame));
+        var freshResult = fresh.FindBestMove(limits);
+
+        var reused = new VeloceEngine();
+        reused.FindBestMove(limits);
+        reused.SetPosition(Fen.Parse(middlegame));
+        reused.FindBestMove(limits);
+        reused.NewGame();
+        reused.SetPosition(Fen.Parse(middlegame));
+        var reusedResult = reused.FindBestMove(limits);
+
+        await Assert.That(reusedResult.Nodes).IsEqualTo(freshResult.Nodes);
+        await Assert.That(reusedResult.BestMove).IsEqualTo(freshResult.BestMove);
+        await Assert.That(reusedResult.Score).IsEqualTo(freshResult.Score);
+    }
+
+    [Test]
     public async Task FindBestMove_FromFen_ReturnsLegalMove()
     {
         var engine = new VeloceEngine();

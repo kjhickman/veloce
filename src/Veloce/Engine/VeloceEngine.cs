@@ -51,6 +51,7 @@ public class VeloceEngine
     {
         _game = new Game();
         _search.ClearHash();
+        _search.ClearHistory();
     }
 
     public void SetPosition(Position position)

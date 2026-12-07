@@ -28,17 +28,20 @@ internal sealed class Negamax
 
     private const int NoTableCutoffHalfmoveClock = 90;
 
+    private const int MaxFailedQuietsTracked = 64;
+
     private static readonly int[,] LateMoveReductions = CreateLateMoveReductions();
 
     private readonly TranspositionTable _transpositions;
-    private readonly MoveOrderer _ordering = new();
+    private readonly MoveOrderer _ordering;
     private readonly long _nodeLimit;
     private long _nodes;
     private int _selectiveDepth;
 
-    public Negamax(TranspositionTable transpositions, long nodeLimit)
+    public Negamax(TranspositionTable transpositions, QuietHistory history, long nodeLimit)
     {
         _transpositions = transpositions;
+        _ordering = new MoveOrderer(history);
         _nodeLimit = nodeLimit;
     }
 
@@ -207,10 +210,12 @@ internal sealed class Negamax
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
         var pruneQuietMoves = canPrune && staticEval.HasValue && depth <= QuietMovePruningMaxDepth;
+        Span<Move> failedQuiets = stackalloc Move[MaxFailedQuietsTracked];
+        var failedQuietCount = 0;
 
         for (var i = 0; i < moveCount; i++)
         {
-            var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, useKillers: true);
+            var move = _ordering.PickNextMove(moves, moveCount, i, tableMove, ply, QuietOrdering.KillersAndHistory);
             game.MakeMoveUnchecked(move);
             int score;
             try
@@ -270,10 +275,15 @@ internal sealed class Negamax
             {
                 if (!move.IsCapture)
                 {
-                    _ordering.RecordQuietCutoff(ply, move, depth);
+                    _ordering.RecordQuietCutoff(ply, move, depth, failedQuiets[..failedQuietCount]);
                 }
 
                 break;
+            }
+
+            if (!move.IsCapture && failedQuietCount < MaxFailedQuietsTracked)
+            {
+                failedQuiets[failedQuietCount++] = move;
             }
         }
 
@@ -398,7 +408,7 @@ internal sealed class Negamax
 
         for (var i = 0; i < moveCount; i++)
         {
-            var move = _ordering.PickNextMove(moves, moveCount, i, Move.NullMove, ply, useKillers: false);
+            var move = _ordering.PickNextMove(moves, moveCount, i, Move.NullMove, ply, QuietOrdering.None);
             game.MakeMoveUnchecked(move);
             int score;
             try
