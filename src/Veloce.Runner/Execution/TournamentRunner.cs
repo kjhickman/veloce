@@ -30,7 +30,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 throw new UsageException($"Concurrency {explicitConcurrency} with {play.EngineThreads} engine threads exceeds {profile.Cores} host cores.");
 
             var schedule = new MatchSchedule(play.TimeControl, play.Rounds, play.EngineThreads,
-                play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads));
+                play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads), play.HashMegabytes);
             MatchPlan plan;
             ReuseKey? key = null;
             if (request is RunRequest.Sprt sprt)

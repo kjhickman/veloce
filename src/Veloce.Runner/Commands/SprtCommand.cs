@@ -34,6 +34,6 @@ internal sealed class SprtCommand(TournamentRunner runner) : TournamentOptions
             _ => throw new UsageException($"Unknown SPRT mode '{Mode}'. Use gain or nonreg.")
         };
 
-        return new RunRequest.Sprt(Source, GetPlayOptions(Rounds, "5+0.05"), GetTarget(), SprtBounds.Create(mode, Elo0, Elo1), !NoReuse);
+        return new RunRequest.Sprt(Source, GetPlayOptions(Rounds, "5+0.05", 16), GetTarget(), SprtBounds.Create(mode, Elo0, Elo1), !NoReuse);
     }
 }

@@ -39,6 +39,21 @@ public class CommandBindingTests
     }
 
     [Test]
+    [Arguments("sprt", 16)]
+    [Arguments("sprt --hash 64", 64)]
+    [Arguments("gauntlet", 256)]
+    [Arguments("gauntlet --hash 128", 128)]
+    public async Task HashDefaultsPerCommandAndOverridesBind(string arguments, int megabytes)
+    {
+        var args = arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var play = args[0] == "sprt"
+            ? (await BindAsync<SprtCommand>(args)).BuildRequest().Play
+            : (await BindAsync<GauntletCommand>(args)).BuildRequest().Play;
+
+        await Assert.That(play.HashMegabytes).IsEqualTo(megabytes);
+    }
+
+    [Test]
     [Arguments("--threads")]
     [Arguments("--engine-threads")]
     public async Task ThreadAliasesAndSprtBoundsBind(string alias)
@@ -95,7 +110,7 @@ public class CommandBindingTests
     public async Task GauntletAliasDefaultsAndRosterSettingsBind()
     {
         var defaults = (await BindAsync<GauntletCommand>("gauntlet")).BuildRequest();
-        await Assert.That(defaults.Play).IsEqualTo(PlayOptions.Create("10+0.1", 100));
+        await Assert.That(defaults.Play).IsEqualTo(PlayOptions.Create("120+1", 100, 1, null, 256));
         await Assert.That(defaults.Roster.File).IsNull();
         await Assert.That(defaults.Roster.LocalOpponentsDirectory).IsNull();
         await Assert.That(defaults.Roster.EngineFilters.IsEmpty).IsTrue();
@@ -108,7 +123,7 @@ public class CommandBindingTests
             "--engines", "first", "Second Rated", "--min-elo", "1500", "--max-elo", "2200", "--fixed-anchors", "--simulations", "50",
             "--rounds", "40", "--threads", "2", "--tc", "10+0.1")).BuildRequest();
         await Assert.That(custom.Source).IsEqualTo(SourcePolicy.Dirty);
-        await Assert.That(custom.Play).IsEqualTo(PlayOptions.Create("10+0.1", 40, 2));
+        await Assert.That(custom.Play).IsEqualTo(PlayOptions.Create("10+0.1", 40, 2, null, 256));
         await Assert.That(custom.Roster.File).IsEqualTo("a b.json");
         await Assert.That(custom.Roster.LocalOpponentsDirectory).IsEqualTo("opponents");
         await Assert.That(custom.Roster.EngineFilters.SequenceEqual(["first", "Second Rated"])).IsTrue();

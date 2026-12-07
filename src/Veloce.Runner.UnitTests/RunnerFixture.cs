@@ -45,7 +45,7 @@ internal sealed class RunnerFixture : IDisposable
               "source": { "repo": "https://example.test/first", "tag": "v1", "commit": "1111111111111111111111111111111111111111", "license": "MIT" }
             },
             {
-              "id": "second", "pgnName": "Second Rated", "elo": 2100, "uncertainty": 30, "supportsThreads": true,
+              "id": "second", "pgnName": "Second Rated", "elo": 2100, "uncertainty": 30, "supportsThreads": true, "supportsHash": true,
               "source": { "repo": "https://example.test/second", "tag": "v1", "commit": "2222222222222222222222222222222222222222", "license": "MIT" }
             },
             {
@@ -56,7 +56,7 @@ internal sealed class RunnerFixture : IDisposable
         }
         """;
 
-    public static MatchSchedule Schedule(int threads = 1) => new(TimeControl.Parse("5+0.05"), 100, threads, 2);
+    public static MatchSchedule Schedule(int threads = 1) => new(TimeControl.Parse("5+0.05"), 100, threads, 2, 16);
 
     public static MatchPlan.Gauntlet Gauntlet(string bookHash, int threads = 1, AnchorMode mode = AnchorMode.Fixed) =>
         new(Schedule(threads), bookHash, OpponentRoster.ParseJson(RosterJson).Select(new RosterSelection(anchorMode: mode), threads), mode);

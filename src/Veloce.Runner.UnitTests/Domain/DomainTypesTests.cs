@@ -91,9 +91,29 @@ public class DomainTypesTests
         var tc = TimeControl.Parse("5");
 
         await Assert.That(() => PlayOptions.Create("5", 0)).Throws<UsageException>();
-        await Assert.That(() => new MatchSchedule(tc, -1, 1, 1)).Throws<ArgumentOutOfRangeException>();
-        await Assert.That(() => new MatchSchedule(tc, 1, 0, 1)).Throws<ArgumentOutOfRangeException>();
-        await Assert.That(() => new MatchSchedule(tc, 1, 1, 0)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => new MatchSchedule(tc, -1, 1, 1, 16)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => new MatchSchedule(tc, 1, 0, 1, 16)).Throws<ArgumentOutOfRangeException>();
+        await Assert.That(() => new MatchSchedule(tc, 1, 1, 0, 16)).Throws<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(16385)]
+    public async Task HashSizesOutsideTheEngineRangeAreRejected(int megabytes)
+    {
+        var tc = TimeControl.Parse("5");
+
+        await Assert.That(() => PlayOptions.Create("5", 1, 1, null, megabytes)).Throws<UsageException>();
+        await Assert.That(() => new MatchSchedule(tc, 1, 1, 1, megabytes)).Throws<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task PlayOptionsKeepTheRequestedHashSize()
+    {
+        var options = PlayOptions.Create("120+1", 100, 1, null, 256);
+
+        await Assert.That(options.HashMegabytes).IsEqualTo(256);
+        await Assert.That(PlayOptions.Create("5", 1).HashMegabytes).IsEqualTo(16);
     }
 
     [Test]

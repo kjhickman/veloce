@@ -20,7 +20,7 @@ public class ReuseKeyTests
             var key = Key();
             var line = key.Format();
 
-            await Assert.That(line).IsEqualTo($"Reuse key: v=2 candidate={Candidate} baseline={Baseline} mode=nonreg tc=5+0.05 rounds=1000 threads=1 concurrency=5 elo0=-4.5 elo1=0 book={Book} target=local runtime={Runtime}");
+            await Assert.That(line).IsEqualTo($"Reuse key: v=3 candidate={Candidate} baseline={Baseline} mode=nonreg tc=5+0.05 rounds=1000 threads=1 concurrency=5 hash=16 elo0=-4.5 elo1=0 book={Book} target=local runtime={Runtime}");
             await Assert.That(ReuseKey.TryParse(line, out var parsed)).IsTrue();
             await Assert.That(parsed).IsEqualTo(key);
         }
@@ -36,6 +36,7 @@ public class ReuseKeyTests
         var original = Key();
 
         await Assert.That(Parsed(Key(threads: 10))).IsNotEqualTo(original);
+        await Assert.That(Parsed(Key(hash: 256))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(target: "aws:us-east-2:c7a.16xlarge"))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(runtime: "osx-arm64:sha256:abc124"))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(book: new string('d', 64)))).IsNotEqualTo(original);
@@ -45,6 +46,10 @@ public class ReuseKeyTests
 
     [Test]
     [Arguments("threads=1", "threads=1 threads=10")]
+    [Arguments("hash=16", "hash=0")]
+    [Arguments("hash=16", "hash=16384000")]
+    [Arguments("hash=16", "hash=-16")]
+    [Arguments("v=3", "v=2")]
     [Arguments("threads=1", "version=1")]
     [Arguments(" threads=1", "")]
     [Arguments("threads=1", "threads=0")]
@@ -52,7 +57,6 @@ public class ReuseKeyTests
     [Arguments("threads=1", "threads=1\t")]
     [Arguments("threads=1", "threads=1\n")]
     [Arguments("tc=5+0.05", "tc=5+0,05")]
-    [Arguments("v=2", "v=1")]
     [Arguments("mode=nonreg", "mode=Nonreg")]
     [Arguments("elo0=-4.5", "elo0=-4,5")]
     [Arguments("elo0=-4.5", "elo0=1")]
@@ -75,7 +79,7 @@ public class ReuseKeyTests
     }
 
     private static ReuseKey Key(int threads = 1, string target = "local", string runtime = Runtime,
-        string? book = null, decimal elo0 = -4.5m, SprtMode mode = SprtMode.Nonreg) =>
+        string? book = null, decimal elo0 = -4.5m, SprtMode mode = SprtMode.Nonreg, int hash = 16) =>
         new(Candidate, Baseline, SprtBounds.Create(mode, elo0, 0), new MatchSchedule(TimeControl.Parse("5+0.05"),
-            1000, threads, 5), book ?? Book, target, runtime);
+            1000, threads, 5, hash), book ?? Book, target, runtime);
 }

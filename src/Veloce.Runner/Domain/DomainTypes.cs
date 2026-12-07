@@ -95,26 +95,31 @@ internal sealed partial record TimeControl
 
 internal sealed record PlayOptions
 {
-    private PlayOptions(TimeControl timeControl, int rounds, int engineThreads, int? concurrency)
+    private PlayOptions(TimeControl timeControl, int rounds, int engineThreads, int? concurrency, int hashMegabytes)
     {
         TimeControl = timeControl;
         Rounds = rounds;
         EngineThreads = engineThreads;
         Concurrency = concurrency;
+        HashMegabytes = hashMegabytes;
     }
 
     public TimeControl TimeControl { get; }
     public int Rounds { get; }
     public int EngineThreads { get; }
     public int? Concurrency { get; }
+    public int HashMegabytes { get; }
 
-    public static PlayOptions Create(string timeControl, int rounds, int engineThreads = 1, int? concurrency = null)
+    public static PlayOptions Create(string timeControl, int rounds, int engineThreads = 1, int? concurrency = null,
+        int hashMegabytes = 16)
     {
         if (rounds < 1)
             throw new UsageException("Rounds must be positive.");
+        if (hashMegabytes is < 1 or > MatchSchedule.MaxHashMegabytes)
+            throw new UsageException($"Hash must be between 1 and {MatchSchedule.MaxHashMegabytes} MB.");
 
         return new PlayOptions(TimeControl.Parse(timeControl), rounds, Math.Max(1, engineThreads),
-            concurrency is > 0 ? concurrency : null);
+            concurrency is > 0 ? concurrency : null, hashMegabytes);
     }
 }
 
@@ -183,22 +188,28 @@ internal abstract record RunRequest
 
 internal sealed record MatchSchedule
 {
-    public MatchSchedule(TimeControl timeControl, int rounds, int engineThreads, int concurrency)
+    public const int MaxHashMegabytes = 16_384;
+
+    public MatchSchedule(TimeControl timeControl, int rounds, int engineThreads, int concurrency, int hashMegabytes)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(rounds, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(engineThreads, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(concurrency, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(hashMegabytes, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(hashMegabytes, MaxHashMegabytes);
 
         TimeControl = timeControl;
         Rounds = rounds;
         EngineThreads = engineThreads;
         Concurrency = concurrency;
+        HashMegabytes = hashMegabytes;
     }
 
     public TimeControl TimeControl { get; }
     public int Rounds { get; }
     public int EngineThreads { get; }
     public int Concurrency { get; }
+    public int HashMegabytes { get; }
 }
 
 internal static class ConcurrencyPolicy
@@ -209,7 +220,7 @@ internal static class ConcurrencyPolicy
 
 internal abstract record MatchPlan
 {
-    internal const int RulesVersion = 2;
+    internal const int RulesVersion = 3;
 
     private MatchPlan(MatchSchedule schedule, string bookSha256)
     {

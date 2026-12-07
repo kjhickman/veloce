@@ -43,11 +43,12 @@ public class RemoteJobProtocolTests
         await Assert.That(json.Contains("/bin/sh", StringComparison.Ordinal)).IsFalse();
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        await Assert.That(root.GetProperty("protocolVersion").GetInt32()).IsEqualTo(1);
+        await Assert.That(root.GetProperty("protocolVersion").GetInt32()).IsEqualTo(2);
         await Assert.That(root.GetProperty("rulesVersion").GetInt32()).IsEqualTo(MatchPlan.RulesVersion);
         await Assert.That(root.GetProperty("runId").GetString()).IsEqualTo(job.Id.Value);
         await Assert.That(root.GetProperty("bookSha256").GetString()).IsEqualTo(job.Match.BookSha256);
         await Assert.That(root.GetProperty("schedule").GetProperty("timeControl").GetString()).IsEqualTo("5+0.05");
+        await Assert.That(root.GetProperty("schedule").GetProperty("hashMegabytes").GetInt32()).IsEqualTo(16);
         await Assert.That(root.GetProperty("kind").GetString()).IsEqualTo(gauntlet ? "gauntlet" : "sprt");
         await Assert.That(root.TryGetProperty(gauntlet ? "sprt" : "gauntlet", out _)).IsFalse();
     }
@@ -156,6 +157,7 @@ public class RemoteJobProtocolTests
     [Arguments("duplicate", "Invalid remote job")]
     [Arguments("integerEnum", "Invalid remote job")]
     [Arguments("missingRoundCount", "Invalid remote job")]
+    [Arguments("missingHash", "Invalid remote job")]
     [Arguments("nullSchedule", "Invalid remote job")]
     public async Task RejectsInvalidWireJobBeforeStartingChildren(string mutation, string diagnostic)
     {
@@ -167,7 +169,7 @@ public class RemoteJobProtocolTests
         {
             var path = Path.Combine(files.Root, "job.json");
             var original = await File.ReadAllTextAsync(path);
-            await File.WriteAllTextAsync(path, "{\"protocolVersion\":1," + original[1..]);
+            await File.WriteAllTextAsync(path, "{\"protocolVersion\":2," + original[1..]);
         }
         else if (mutation == "missingBinary")
         {
@@ -183,8 +185,9 @@ public class RemoteJobProtocolTests
                     case "runId": node[mutation] = "20261204-143022-00000000"; break;
                     case "integerEnum": node["sprt"]!["mode"] = 0; break;
                     case "missingRoundCount": node["schedule"]!.AsObject().Remove("rounds"); break;
+                    case "missingHash": node["schedule"]!.AsObject().Remove("hashMegabytes"); break;
                     case "nullSchedule": node["schedule"] = null; break;
-                    case "futureSchema": node["protocolVersion"] = 2; node["newJobSchema"] = true; break;
+                    case "futureSchema": node["protocolVersion"] = 3; node["newJobSchema"] = true; break;
                     default: node[mutation] = 999; break;
                 }
             });

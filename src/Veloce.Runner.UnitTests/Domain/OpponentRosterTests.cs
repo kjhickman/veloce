@@ -11,7 +11,7 @@ public class OpponentRosterTests
     public async Task ParseAcceptsPinnedReleasesAndUciOptions()
     {
         var roster = OpponentRoster.ParseJson(RosterJson(EngineJson("blunder", "Blunder 8.5.5 64-bit", 2695,
-            uncertainty: 20, supportsThreads: true, options: """{"Hash":"16","Move Overhead":"10"}""")));
+            uncertainty: 20, supportsThreads: true, supportsHash: true, options: """{"Move Overhead":"10"}""")));
         var engine = roster.Engines.Single();
 
         await Assert.That((roster.SchemaVersion, roster.CcrlList, roster.CcrlSnapshot)).IsEqualTo((1, "40/15", "2024-11-16"));
@@ -20,7 +20,20 @@ public class OpponentRosterTests
         await Assert.That(engine.ReleaseIdentity).IsEqualTo($"https://example.com/engine@{SourceCommit}");
         await Assert.That((engine.SourceTag, engine.SourceCommit, engine.License)).IsEqualTo(("v1", SourceCommit, "MIT"));
         await Assert.That(engine.SupportsThreads).IsTrue();
+        await Assert.That(engine.SupportsHash).IsTrue();
         await Assert.That(engine.UciOptions["Move Overhead"]).IsEqualTo("10");
+        await Assert.That(engine.UciOptions.ContainsKey("Hash")).IsFalse();
+    }
+
+    [Test]
+    public async Task HashSupportDefaultsToOffAndHashIsNotAUciOption()
+    {
+        var roster = OpponentRoster.ParseJson(RosterJson(EngineJson("pulse", "Pulse 1.7.1 64-bit", 1510)));
+
+        await Assert.That(roster.Engines.Single().SupportsHash).IsFalse();
+        await Assert.That(() => OpponentRoster.ParseJson(RosterJson(EngineJson("pulse", "Pulse 1.7.1 64-bit", 1510,
+            options: """{"Hash":"16"}"""))))
+            .Throws<UsageException>();
     }
 
     [Test]
@@ -118,13 +131,14 @@ public class OpponentRosterTests
         """;
 
     internal static string EngineJson(string id, string name, int elo, int? uncertainty = null,
-        bool supportsThreads = false, bool enabled = true, string options = "{}") => $$"""
+        bool supportsThreads = false, bool enabled = true, string options = "{}", bool supportsHash = false) => $$"""
         {
           "id": {{JsonSerializer.Serialize(id)}},
           "pgnName": {{JsonSerializer.Serialize(name)}},
           "elo": {{JsonSerializer.Serialize(elo)}},
           "uncertainty": {{JsonSerializer.Serialize(uncertainty)}},
           "supportsThreads": {{JsonSerializer.Serialize(supportsThreads)}},
+          "supportsHash": {{JsonSerializer.Serialize(supportsHash)}},
           "enabled": {{JsonSerializer.Serialize(enabled)}},
           "uciOptions": {{options}},
           "source": {

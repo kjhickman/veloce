@@ -105,7 +105,7 @@ The runner uses these settings:
 - Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` once gains get small.
 - Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
 
-A run fails if fastchess fails, if any game ends by time forfeit, illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/`. Use `just check-pgn` on `games.pgn` and `just check-log` on the raw `fastchess.log` in that directory.
+A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT, a time loss is also a failure. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/`. Use `just check-pgn` on `games.pgn` and `just check-log` on the raw `fastchess.log` in that directory.
 
 Interpretation rule:
 
@@ -122,13 +122,13 @@ Do not move or promote `baseline` unless explicitly asked.
 
 On a reuse miss, the runner publishes both engines from frozen source snapshots. It does not check out or move `baseline`.
 
-The `v=2` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, and execution target and runtime. AWS and local runs do not share reuse keys, and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
+The `v=3` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, hash size, and execution target and runtime. AWS and local runs do not share reuse keys, and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
 
 ## AWS images and Elo gauntlets
 
 Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, opening book, or packaged engine releases change. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
 
-Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL 40/15 opponents pinned in `tools/runner/engines.json`. Gauntlets default to `10+0.1` and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL at that time control, not an official CCRL 40/15 rating. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
+Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. Blunder 6.1.0 caps its hash at 256 MB, so gauntlet hashes above 256 are not valid for the current roster. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 
 ## Generated Files
 

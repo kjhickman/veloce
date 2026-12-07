@@ -9,6 +9,7 @@ internal sealed record RatedOpponent(
     decimal Rating,
     decimal? Uncertainty,
     bool SupportsThreads,
+    bool SupportsHash,
     ImmutableSortedDictionary<string, string> UciOptions,
     string SourceRepo,
     string SourceTag,
@@ -146,6 +147,8 @@ internal sealed class OpponentRoster
             {
                 if (!IsText(option.Name) || option.Name.Contains('=') || !IsText(option.Value.GetString()))
                     throw new UsageException($"'{id}' has an invalid UCI option.");
+                if (option.Name == "Hash")
+                    throw new UsageException($"'{id}' must set supportsHash instead of a Hash UCI option.");
 
                 options.Add(option.Name, option.Value.GetString()!);
             }
@@ -156,6 +159,7 @@ internal sealed class OpponentRoster
 
         return new RatedOpponent(id, ReadString(engine, "pgnName"), ReadPositive(engine.GetProperty("elo"), "elo"),
             uncertainty, engine.TryGetProperty("supportsThreads", out var supportsThreads) && supportsThreads.GetBoolean(),
+            engine.TryGetProperty("supportsHash", out var supportsHash) && supportsHash.GetBoolean(),
             options.ToImmutable(), ReadString(source, "repo"), ReadString(source, "tag"), commit, ReadString(source, "license"),
             !engine.TryGetProperty("enabled", out var enabled) || enabled.GetBoolean());
     }

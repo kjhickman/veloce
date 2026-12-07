@@ -34,7 +34,7 @@ public class TournamentRunnerTests
         await Assert.That(setup.Publishes.Count).IsEqualTo(2);
         await Assert.That(setup.Host.Executions).IsEqualTo(1);
         await Assert.That(lines.Select(line => line.Text).First()).Contains(first.ResultDirectory);
-        await Assert.That(lines.Any(line => line.Text.StartsWith("Reuse key: v=2 ", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(lines.Any(line => line.Text.StartsWith("Reuse key: v=3 ", StringComparison.Ordinal))).IsTrue();
         await Assert.That(lines.Any(line => line.Text == "Games: 2")).IsTrue();
         await Assert.That(lines.Last().Text).IsEqualTo("SPRT result: H1 accepted");
         await Assert.That(setup.Host.EngineDirectories.Count).IsEqualTo(1);

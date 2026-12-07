@@ -11,7 +11,7 @@ namespace Veloce.Runner.Remote;
 internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot = RemoteLayout.WorkRoot, string imageRoot = RemoteLayout.ImageRoot,
     string fastchessPath = RemoteLayout.Fastchess, string ordoPath = RemoteLayout.Ordo) : IRemoteWorkerProtocol
 {
-    private const int ProtocolVersion = 1;
+    private const int ProtocolVersion = 2;
     private const UnixFileMode FileModeBits = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
     private const UnixFileMode ExecutableModeBits = FileModeBits | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
@@ -112,7 +112,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
                 throw new RunnerException($"Remote job run ID '{job.RunId}' does not match '{id}'.");
 
             var schedule = new MatchSchedule(TimeControl.Parse(job.Schedule.TimeControl), job.Schedule.Rounds,
-                job.Schedule.EngineThreads, job.Schedule.Concurrency);
+                job.Schedule.EngineThreads, job.Schedule.Concurrency, job.Schedule.HashMegabytes);
             plan = job switch
             {
                 { Kind: "sprt", Sprt: { } sprt, Gauntlet: null } => new MatchPlan.Sprt(schedule, job.BookSha256,
@@ -162,6 +162,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
                 Rating = opponent.Rating,
                 Uncertainty = opponent.Uncertainty,
                 SupportsThreads = opponent.SupportsThreads,
+                SupportsHash = opponent.SupportsHash,
                 UciOptions = opponent.UciOptions.WithComparers(StringComparer.Ordinal)
             });
         }
@@ -187,7 +188,8 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         {
             var match = job.Match;
             var schedule = match.Schedule;
-            var wireSchedule = new WireSchedule(schedule.TimeControl.Value, schedule.Rounds, schedule.EngineThreads, schedule.Concurrency);
+            var wireSchedule = new WireSchedule(schedule.TimeControl.Value, schedule.Rounds, schedule.EngineThreads, schedule.Concurrency,
+                schedule.HashMegabytes);
             return match switch
             {
                 MatchPlan.Sprt sprt => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
@@ -195,15 +197,15 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
                 MatchPlan.Gauntlet gauntlet => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
                     "gauntlet", wireSchedule, match.BookSha256, Gauntlet: new WireGauntlet(gauntlet.AnchorMode, gauntlet.Simulations,
                         [.. gauntlet.Roster.Engines.Select(opponent => new WireOpponent(opponent.Id, opponent.PgnName, opponent.ReleaseIdentity,
-                            opponent.Rating, opponent.Uncertainty, opponent.SupportsThreads, opponent.UciOptions))])),
+                            opponent.Rating, opponent.Uncertainty, opponent.SupportsThreads, opponent.SupportsHash, opponent.UciOptions))])),
                 _ => throw new RunnerException("Unknown remote match plan.")
             };
         }
     }
 
-    private sealed record WireSchedule(string TimeControl, int Rounds, int EngineThreads, int Concurrency);
+    private sealed record WireSchedule(string TimeControl, int Rounds, int EngineThreads, int Concurrency, int HashMegabytes);
     private sealed record WireSprt(SprtMode Mode, decimal Elo0, decimal Elo1);
     private sealed record WireGauntlet(AnchorMode AnchorMode, int Simulations, WireOpponent[] Opponents);
     private sealed record WireOpponent(string Id, string PgnName, string ReleaseIdentity, decimal Rating, decimal? Uncertainty,
-        bool SupportsThreads, ImmutableSortedDictionary<string, string> UciOptions);
+        bool SupportsThreads, bool SupportsHash, ImmutableSortedDictionary<string, string> UciOptions);
 }

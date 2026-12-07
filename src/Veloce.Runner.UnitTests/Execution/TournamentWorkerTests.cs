@@ -13,7 +13,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.Sprt(new MatchSchedule(TimeControl.Parse("5+0.05"), 271, 4, 3), digest,
+        var plan = new MatchPlan.Sprt(new MatchSchedule(TimeControl.Parse("5+0.05"), 271, 4, 3, 16), digest,
             SprtBounds.Create(SprtMode.Nonreg, -8, 1));
         var calls = new List<ProcessStartInfo>();
         var output = new[] { new RunLine("Games: 12", false), new RunLine("Warning; Illegal PV move baseline: e2e5", true) };
@@ -133,7 +133,7 @@ public class TournamentWorkerTests
         var second = Path.Combine(host.OpponentsDirectory!, "second");
         string[] engineArgs = ["-engine", "name=Veloce", $"cmd={Path.Combine(veloce, "Veloce.Uci")}", "proto=uci", $"dir={veloce}", "option.Hash=16", "option.Threads=4",
             "-engine", "name=First, Rated", $"cmd={Path.Combine(first, "first")}", "proto=uci", $"dir={first}", "option.Own Book=book with spaces.bin", "option.Threads=2",
-            "-engine", "name=Second Rated", $"cmd={Path.Combine(second, "second")}", "proto=uci", $"dir={second}", "option.Threads=4"];
+            "-engine", "name=Second Rated", $"cmd={Path.Combine(second, "second")}", "proto=uci", $"dir={second}", "option.Hash=16", "option.Threads=4"];
         await Assert.That(calls.Take(3).All(start => start.ArgumentList[0] == "--compliance")).IsTrue();
         await Assert.That(calls[3].ArgumentList.Take(engineArgs.Length).SequenceEqual(engineArgs)).IsTrue();
         await Assert.That(calls[3].ArgumentList.Skip(engineArgs.Length).All(arg => !arg.StartsWith("option.", StringComparison.Ordinal))).IsTrue();

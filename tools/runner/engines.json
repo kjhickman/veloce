@@ -1,70 +1,68 @@
 {
   "schemaVersion": 1,
   "ccrl": {
-    "list": "40/15",
-    "snapshot": "2024-11-16",
-    "url": "https://www.computerchess.org/rating_list_all.html"
+    "list": "Blitz",
+    "snapshot": "2026-12-05",
+    "url": "https://computerchess.org.uk/ccrl/404/rating_list_all.html"
   },
   "engines": [
     {
-      "id": "pulse-1-6-1",
-      "pgnName": "Pulse 1.6.1 64-bit",
-      "elo": 1514,
-      "uncertainty": 10.7,
+      "id": "blunder-6-1-0",
+      "pgnName": "Blunder 6.1.0 64-bit",
+      "elo": 2106,
+      "uncertainty": 19,
       "supportsThreads": false,
+      "supportsHash": true,
       "enabled": true,
       "uciOptions": {},
       "source": {
-        "repo": "https://github.com/fluxroot/pulse",
-        "tag": "1.6.1",
-        "commit": "4cdbe6f6141016f3d610e849cb328b0fcd3071fe",
+        "repo": "https://github.com/deanmchris/blunder",
+        "tag": "v6.1.0",
+        "commit": "a5e1f1bfe1958f87023e62d9e04a6e54fc7df5b2",
         "license": "MIT"
       }
     },
     {
-      "id": "goldfish-1-13-0",
-      "pgnName": "Goldfish 1.13.0 64-bit",
-      "elo": 1982,
-      "uncertainty": 9.2,
+      "id": "stash-17-0",
+      "pgnName": "Stash 17.0 64-bit",
+      "elo": 2296,
+      "uncertainty": 19,
       "supportsThreads": false,
+      "supportsHash": true,
       "enabled": true,
-      "uciOptions": {
-        "Hash": "16"
-      },
+      "uciOptions": {},
       "source": {
-        "repo": "https://github.com/bsamseth/Goldfish",
-        "tag": "v1.13.0",
-        "commit": "b7aed1c1b9188c55f4d773fd4fac43de30c83cbb",
-        "license": "MIT"
+        "repo": "https://github.com/mhouppin/stash-bot",
+        "tag": "v17.0",
+        "commit": "f85863d68b2f20812f8e1b330cd2613212a1b12a",
+        "license": "GPL-3.0"
       }
     },
     {
-      "id": "topple-0-2-1",
-      "pgnName": "Topple 0.2.1 64-bit",
-      "elo": 2439,
-      "uncertainty": 7.7,
+      "id": "stash-19-0",
+      "pgnName": "Stash 19.0 64-bit",
+      "elo": 2473,
+      "uncertainty": 18,
       "supportsThreads": false,
+      "supportsHash": true,
       "enabled": true,
-      "uciOptions": {
-        "Hash": "16"
-      },
+      "uciOptions": {},
       "source": {
-        "repo": "https://github.com/konsolas/ToppleChess",
-        "tag": "v0.2.1",
-        "commit": "e563b77dcb15d6c2b55f47aefb68b86e0913e6fb",
-        "license": "MIT"
+        "repo": "https://github.com/mhouppin/stash-bot",
+        "tag": "v19.0",
+        "commit": "de408a3e8d8ffbd41f4b1608b19f18c69eac2512",
+        "license": "GPL-3.0"
       }
     },
     {
       "id": "blunder-8-5-5",
       "pgnName": "Blunder 8.5.5 64-bit",
-      "elo": 2695,
-      "uncertainty": 5.6,
+      "elo": 2663,
+      "uncertainty": 11,
       "supportsThreads": false,
+      "supportsHash": true,
       "enabled": true,
-      "uciOptions": {
-        "Hash": "16"
-      },
+      "uciOptions": {},
       "source": {
         "repo": "https://github.com/deanmchris/blunder",
         "tag": "v8.5.5",
@@ -73,19 +71,34 @@
       }
     },
     {
-      "id": "topple-0-7-0",
-      "pgnName": "Topple 0.7.0 64-bit",
-      "elo": 2825,
-      "uncertainty": 10.7,
+      "id": "weiss-0-10",
+      "pgnName": "Weiss 0.10 64-bit",
+      "elo": 2847,
+      "uncertainty": 17,
       "supportsThreads": false,
+      "supportsHash": true,
       "enabled": true,
-      "uciOptions": {
-        "Hash": "16"
-      },
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/TerjeKir/Weiss",
+        "tag": "v0.10",
+        "commit": "5a22d0b7547ccba85748b5ed848063297850eb5a",
+        "license": "GPL-3.0"
+      }
+    },
+    {
+      "id": "topple-0-7-5",
+      "pgnName": "Topple 0.7.5 64-bit",
+      "elo": 3004,
+      "uncertainty": 16,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
       "source": {
         "repo": "https://github.com/konsolas/ToppleChess",
-        "tag": "v0.7.0",
-        "commit": "9579fc27d82f2963b343b9ec42b123d74e641c4a",
+        "tag": "v0.7.5",
+        "commit": "2ce25ac05508b64165b150a8007b213d464ad784",
         "license": "MIT"
       }
     }

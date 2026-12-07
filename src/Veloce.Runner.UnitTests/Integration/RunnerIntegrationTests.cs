@@ -45,6 +45,19 @@ public class RunnerIntegrationTests
     }
 
     [Test]
+    public async Task PackagedRosterIsSixBlitzEnginesSpanningTheVeloceBand()
+    {
+        var roster = await OpponentRoster.LoadAsync(Path.Combine(RunnerFixture.FindRepositoryRoot(), "tools", "runner", "engines.json"), default);
+        var enabled = roster.Select(new RosterSelection(), 1).Engines;
+
+        await Assert.That(roster.CcrlList).IsEqualTo("Blitz");
+        await Assert.That(enabled.Length).IsEqualTo(6);
+        await Assert.That(enabled.All(engine => engine.SupportsHash)).IsTrue();
+        await Assert.That(enabled.Count(engine => engine.Rating is >= 2300 and <= 2700)).IsGreaterThanOrEqualTo(2);
+        await Assert.That(enabled.Count(engine => engine.Rating > 2825)).IsGreaterThanOrEqualTo(2);
+    }
+
+    [Test]
     public async Task RemoteScriptStagesABundleAndExecutesOnlyOnce()
     {
         if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux())

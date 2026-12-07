@@ -36,7 +36,7 @@ internal sealed record ReuseKey
     public string Runtime { get; }
 
     public string Format() => string.Create(CultureInfo.InvariantCulture,
-        $"{Prefix}v={MatchPlan.RulesVersion} candidate={CandidateTree} baseline={BaselineTree} mode={ModeToken(Bounds.Mode)} tc={Schedule.TimeControl} rounds={Schedule.Rounds} threads={Schedule.EngineThreads} concurrency={Schedule.Concurrency} elo0={Bounds.Elo0:0.############################} elo1={Bounds.Elo1:0.############################} book={BookSha256} target={Target} runtime={Runtime}");
+        $"{Prefix}v={MatchPlan.RulesVersion} candidate={CandidateTree} baseline={BaselineTree} mode={ModeToken(Bounds.Mode)} tc={Schedule.TimeControl} rounds={Schedule.Rounds} threads={Schedule.EngineThreads} concurrency={Schedule.Concurrency} hash={Schedule.HashMegabytes} elo0={Bounds.Elo0:0.############################} elo1={Bounds.Elo1:0.############################} book={BookSha256} target={Target} runtime={Runtime}");
 
     public static bool TryParse(string line, [NotNullWhen(true)] out ReuseKey? key)
     {
@@ -52,7 +52,7 @@ internal sealed record ReuseKey
                 return false;
         }
 
-        if (fields.Count != 13
+        if (fields.Count != 14
             || fields.GetValueOrDefault("v") != MatchPlan.RulesVersion.ToString(CultureInfo.InvariantCulture)
             || !fields.TryGetValue("candidate", out var candidate)
             || !fields.TryGetValue("baseline", out var baseline)
@@ -61,6 +61,7 @@ internal sealed record ReuseKey
             || !TryPositiveInt(fields.GetValueOrDefault("rounds"), out var rounds)
             || !TryPositiveInt(fields.GetValueOrDefault("threads"), out var threads)
             || !TryPositiveInt(fields.GetValueOrDefault("concurrency"), out var concurrency)
+            || !TryPositiveInt(fields.GetValueOrDefault("hash"), out var hashMegabytes)
             || !decimal.TryParse(fields.GetValueOrDefault("elo0"), EloStyle, CultureInfo.InvariantCulture, out var elo0)
             || !decimal.TryParse(fields.GetValueOrDefault("elo1"), EloStyle, CultureInfo.InvariantCulture, out var elo1)
             || !fields.TryGetValue("book", out var book)
@@ -72,7 +73,7 @@ internal sealed record ReuseKey
         {
             var bounds = SprtBounds.Create(fields["mode"] == "gain" ? SprtMode.Gain : SprtMode.Nonreg, elo0, elo1);
             key = new ReuseKey(candidate, baseline, bounds,
-                new MatchSchedule(TimeControl.Parse(timeControl), rounds, threads, concurrency), book, target, runtime);
+                new MatchSchedule(TimeControl.Parse(timeControl), rounds, threads, concurrency, hashMegabytes), book, target, runtime);
             return true;
         }
         catch (Exception ex) when (ex is UsageException or ArgumentException)

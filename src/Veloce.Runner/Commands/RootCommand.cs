@@ -20,8 +20,11 @@ internal abstract class TournamentOptions
     [CliOption(Name = "--concurrency", Description = "Parallel games (0 selects automatically)")]
     public int Concurrency { get; set; }
 
-    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for SPRT, 10+0.1 for gauntlet)")]
+    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for SPRT, 120+1 for gauntlet)")]
     public string? TimeControl { get; set; }
+
+    [CliOption(Name = "--hash", Required = false, Description = "Hash table size in MB (default: 16 for SPRT, 256 for gauntlet)")]
+    public int? Hash { get; set; }
 
     [CliOption(Name = "--aws", Description = "Run on an on-demand EC2 instance in " + AwsCli.Region)]
     public bool Aws { get; set; }
@@ -40,8 +43,8 @@ internal abstract class TournamentOptions
 
     protected SourcePolicy Source => Dirty ? SourcePolicy.Dirty : SourcePolicy.Clean;
 
-    protected PlayOptions GetPlayOptions(int rounds, string defaultTimeControl) =>
-        PlayOptions.Create(TimeControl ?? defaultTimeControl, rounds, EngineThreads, Concurrency);
+    protected PlayOptions GetPlayOptions(int rounds, string defaultTimeControl, int defaultHashMegabytes) =>
+        PlayOptions.Create(TimeControl ?? defaultTimeControl, rounds, EngineThreads, Concurrency, Hash ?? defaultHashMegabytes);
 
     protected Target GetTarget()
     {

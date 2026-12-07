@@ -138,8 +138,9 @@ internal sealed class TournamentWorker(IChildProcesses processes)
     private static WorkerEngine[] ResolveEngines(PreparedJob job, WorkerEnvironment host)
     {
         var threads = job.Match.Schedule.EngineThreads;
+        var hash = Number(job.Match.Schedule.HashMegabytes);
         var options = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal)
-            .Add("Hash", "16").Add("Threads", Number(threads));
+            .Add("Hash", hash).Add("Threads", Number(threads));
         if (job.Match is MatchPlan.Sprt)
             return [VeloceEngine("candidate", "candidate"), VeloceEngine("baseline", "baseline")];
 
@@ -148,6 +149,8 @@ internal sealed class TournamentWorker(IChildProcesses processes)
         return [VeloceEngine("candidate", OpponentRoster.CandidateName), .. gauntlet.Roster.Engines.Select(opponent =>
         {
             var opponentOptions = opponent.UciOptions;
+            if (opponent.SupportsHash)
+                opponentOptions = opponentOptions.Add("Hash", hash);
             if (threads > 1 && !opponentOptions.ContainsKey("Threads"))
                 opponentOptions = opponentOptions.Add("Threads", Number(threads));
 
