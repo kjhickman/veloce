@@ -30,6 +30,10 @@ internal sealed class Negamax
     private const int LateMoveReductionMinSearchedMoves = 2;
     private const int LateMoveReductionTableSize = 64;
 
+    private const int SingularMinDepth = 8;
+    private const int SingularTableDepthMargin = 3;
+    private const int SingularMarginPerDepth = 2;
+
     private const int NoTableCutoffHalfmoveClock = 90;
 
     private const int MaxFailedQuietsTracked = 64;
@@ -130,7 +134,7 @@ internal sealed class Negamax
         return (depthBestMove, depthBestScore);
     }
 
-    private int Search(Game game, int depth, int alpha, int beta, int ply, bool allowNullMove, CancellationToken cancellationToken)
+    private int Search(Game game, int depth, int alpha, int beta, int ply, bool allowNullMove, CancellationToken cancellationToken, Move excludedMove = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         RecordNode();
@@ -141,17 +145,18 @@ internal sealed class Negamax
             return 0;
         }
 
-        if (depth == 0)
+        if (depth == 0 || ply >= MaxSearchPly)
         {
             return Quiescence(game, alpha, beta, ply, 0, cancellationToken);
         }
 
         var originalAlpha = alpha;
         var isPvNode = (long)beta - originalAlpha > 1;
+        var isSingularSearch = excludedMove != Move.NullMove;
         var key = GetTranspositionKey(game);
         if (_transpositions.TryGet(key, out var entry))
         {
-            if (entry.Depth >= depth && game.Position.HalfmoveClock < NoTableCutoffHalfmoveClock)
+            if (!isSingularSearch && entry.Depth >= depth && game.Position.HalfmoveClock < NoTableCutoffHalfmoveClock)
             {
                 var score = ScoreFromTable(entry.Score, ply);
                 if (entry.Bound == TranspositionBound.Exact)
@@ -212,6 +217,26 @@ internal sealed class Negamax
             ? entry.Move.FindMatchingMove(moves, moveCount)
             : Move.NullMove;
 
+        var extendTableMove = false;
+        if (!isSingularSearch
+            && depth >= SingularMinDepth
+            && tableMove != Move.NullMove
+            && entry.Depth >= depth - SingularTableDepthMargin
+            && entry.Bound is TranspositionBound.Lower or TranspositionBound.Exact
+            && Math.Abs(entry.Score) < Score.MateThreshold)
+        {
+            var singularBeta = entry.Score - SingularMarginPerDepth * depth;
+            var singularScore = Search(game, (depth - 1) / 2, singularBeta - 1, singularBeta, ply, false, cancellationToken, tableMove);
+            if (singularScore < singularBeta)
+            {
+                extendTableMove = true;
+            }
+            else if (singularBeta >= beta)
+            {
+                return singularBeta;
+            }
+        }
+
         var bestScore = int.MinValue + 1;
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
@@ -225,6 +250,11 @@ internal sealed class Negamax
         for (var i = 0; i < moveCount; i++)
         {
             var move = _ordering.PickNextMove(moves, losingCaptures, moveCount, i, tableMove, ply, QuietOrdering.KillersAndHistory);
+            if (move == excludedMove)
+            {
+                continue;
+            }
+
             if (pruneLosingExchanges
                 && searchedMoves > 0
                 && move != tableMove
@@ -254,7 +284,7 @@ internal sealed class Negamax
                     continue;
                 }
 
-                var childDepth = GetChildDepth(depth, givesCheck);
+                var childDepth = GetChildDepth(depth, givesCheck || (extendTableMove && move == tableMove));
                 if (searchedMoves == 0)
                 {
                     score = -Search(game, childDepth, -beta, -alpha, ply + 1, true, cancellationToken);
@@ -308,6 +338,11 @@ internal sealed class Negamax
             }
         }
 
+        if (isSingularSearch)
+        {
+            return bestScore;
+        }
+
         var bound = bestScore <= originalAlpha
             ? TranspositionBound.Upper
             : bestScore >= beta
@@ -328,7 +363,7 @@ internal sealed class Negamax
             && HasNonPawnMaterial(game);
     }
 
-    private static int GetChildDepth(int depth, bool givesCheck) => givesCheck ? depth : depth - 1;
+    private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;
 
     private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta, bool isPvNode)
     {
