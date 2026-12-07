@@ -32,6 +32,22 @@ public class MatchEvidenceTests
     }
 
     [Test]
+    [Arguments("time forfeit", true, false)]
+    [Arguments("time forfeit", false, true)]
+    [Arguments("illegal move", false, false)]
+    [Arguments("STALL", false, false)]
+    public async Task PgnTreatsTimeForfeitsAsResultsOnlyWhenTheCallerAllowsThem(string termination, bool rejectTimeForfeits, bool valid)
+    {
+        using var pgn = new StringReader($"""
+            [Event "Tournament"]
+            [Round "1"]
+            [Termination "{termination}"]
+            """);
+
+        await Assert.That(MatchEvidence.ValidatePgn(pgn, rejectTimeForfeits).IsValid).IsEqualTo(valid);
+    }
+
+    [Test]
     public async Task PgnCountsGamesWithoutLeakingHeadersAndIgnoresTerminationWordsInMoves()
     {
         using var pgn = new StringReader("""

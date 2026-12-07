@@ -35,10 +35,11 @@ internal sealed record LogValidationResult(int WarningCount, string? FirstWarnin
 
 internal static partial class MatchEvidence
 {
-    public static PgnValidationResult ValidatePgn(TextReader reader) => Read(reader, new PgnScan());
+    public static PgnValidationResult ValidatePgn(TextReader reader, bool rejectTimeForfeits = true) =>
+        Read(reader, new PgnScan(rejectTimeForfeits));
 
-    public static Task<PgnValidationResult> ValidatePgnFileAsync(string path, CancellationToken ct) =>
-        ReadFileAsync(path, new PgnScan(), ct);
+    public static Task<PgnValidationResult> ValidatePgnFileAsync(string path, CancellationToken ct, bool rejectTimeForfeits = true) =>
+        ReadFileAsync(path, new PgnScan(rejectTimeForfeits), ct);
 
     public static LogValidationResult ValidateLog(TextReader reader, string? requiredEngine = null) => Read(reader, new LogScan(requiredEngine));
 
@@ -79,7 +80,7 @@ internal static partial class MatchEvidence
         }
     }
 
-    private sealed class PgnScan : IScan<PgnValidationResult>
+    private sealed class PgnScan(bool rejectTimeForfeits) : IScan<PgnValidationResult>
     {
         private readonly ImmutableArray<BadGameTermination>.Builder badGames = ImmutableArray.CreateBuilder<BadGameTermination>();
         private int gameCount;
@@ -117,7 +118,7 @@ internal static partial class MatchEvidence
 
         private void AddBadGame()
         {
-            if (BadTermination().IsMatch(termination))
+            if (UnplayableTermination().IsMatch(termination) || (rejectTimeForfeits && TimeForfeit().IsMatch(termination)))
                 badGames.Add(new BadGameTermination(gameCount, round, white, black, termination));
         }
     }
@@ -202,6 +203,9 @@ internal static partial class MatchEvidence
     [GeneratedRegex("""\A\[(Round|White|Black|Termination) "(.*)"\]\z""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PgnTag();
 
-    [GeneratedRegex("time forfeit|illegal move|abandoned|stall|disconnect", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex BadTermination();
+    [GeneratedRegex("illegal move|abandoned|stall|disconnect", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UnplayableTermination();
+
+    [GeneratedRegex("time forfeit", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TimeForfeit();
 }

@@ -33,6 +33,9 @@ profile depth="0":
 check-pgn pgn:
     pwsh scripts/check-pgn.ps1 {{pgn}}
 
+check-gauntlet-pgn pgn:
+    pwsh scripts/check-pgn.ps1 {{pgn}} -AllowTimeForfeits
+
 check-log log:
     pwsh scripts/check-log.ps1 {{log}}
 

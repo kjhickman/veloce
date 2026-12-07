@@ -137,14 +137,16 @@ public class ResultStoreTests
     }
 
     [Test]
-    public async Task GauntletFinalizesWithTheVeloceRating()
+    [Arguments("normal")]
+    [Arguments("time forfeit")]
+    public async Task GauntletFinalizesWithTheVeloceRating(string termination)
     {
         using var sandbox = new RunnerFixture();
         var repo = new Repository(sandbox.Root);
         var id = RunId.New();
         var plan = RunnerFixture.Gauntlet(BookHash);
         await using var run = new ResultStore().Begin(repo, id, plan, null, Snapshots(repo), isDirty: true);
-        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "completed");
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "completed", termination: termination);
 
         await Assert.That(await run.FinalizeAsync(evidence, default)).IsEqualTo(
             new RunOutcome.Rated(run.Files.Root, new EngineRating("Veloce", 1934.5m, 12.5m, 200)));

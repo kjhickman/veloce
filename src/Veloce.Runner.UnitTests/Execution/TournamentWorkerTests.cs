@@ -98,6 +98,7 @@ public class TournamentWorkerTests
     [Arguments("completed", "Illegal MOVE", "", 0, false)]
     [Arguments("completed", "normal", "Warning; Illegal PV move - move e4e2 from Veloce", 0, false)]
     [Arguments("completed", "normal", "Warning; Illegal PV move - move g8f7 from First, Rated", 0, true)]
+    [Arguments("completed", "time forfeit", "", 0, true)]
     [Arguments("completed", "normal", "Warning; Illegal PV move without engine attribution", 0, false)]
     [Arguments("completed", "normal", "", 1, false)]
     public async Task GauntletPreservesEngineOptionsAndOnlyRatesAValidCompletedMatch(string reason, string termination, string rawLog,

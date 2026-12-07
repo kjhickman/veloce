@@ -55,7 +55,7 @@ internal sealed class TournamentWorker(IChildProcesses processes)
 
             if (job.Match is MatchPlan.Gauntlet gauntlet)
             {
-                if (await MatchValidation.ReadFinishAsync(files, ct, OpponentRoster.CandidateName) != FinishReason.Completed)
+                if (await MatchValidation.ReadFinishAsync(files, gauntlet, ct) != FinishReason.Completed)
                     throw new RunnerException("A gauntlet must complete before Ordo can rate it.");
                 if (host.OrdoPath is null)
                     throw new RunnerException("Ordo is required for gauntlets.");

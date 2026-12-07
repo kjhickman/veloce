@@ -39,19 +39,20 @@ internal static class MatchValidation
             if (!receipt.Artifacts.Any(digest => digest.Name == Path.GetFileName(path)))
                 throw new RunnerException($"Worker receipt is missing artifact '{Path.GetFileName(path)}'.");
 
-        var events = await ReadEventsAsync(files, ct, plan is MatchPlan.Gauntlet ? OpponentRoster.CandidateName : null);
+        var events = await ReadEventsAsync(files, plan, ct);
         if (events.StartedConcurrency != plan.Schedule.Concurrency)
             throw new RunnerException($"Fastchess started with concurrency {events.StartedConcurrency}, but the plan requested {plan.Schedule.Concurrency}.");
 
         return events.Finish;
     }
 
-    public static async Task<FinishReason> ReadFinishAsync(EvidenceFiles files, CancellationToken ct, string? requiredEngine = null) =>
-        (await ReadEventsAsync(files, ct, requiredEngine)).Finish;
+    public static async Task<FinishReason> ReadFinishAsync(EvidenceFiles files, MatchPlan plan, CancellationToken ct) =>
+        (await ReadEventsAsync(files, plan, ct)).Finish;
 
-    private static async Task<EventSummary> ReadEventsAsync(EvidenceFiles files, CancellationToken ct, string? requiredEngine)
+    private static async Task<EventSummary> ReadEventsAsync(EvidenceFiles files, MatchPlan plan, CancellationToken ct)
     {
-        var pgn = await MatchEvidence.ValidatePgnFileAsync(files.Pgn, ct);
+        var gauntlet = plan is MatchPlan.Gauntlet;
+        var pgn = await MatchEvidence.ValidatePgnFileAsync(files.Pgn, ct, rejectTimeForfeits: !gauntlet);
         if (pgn.GameCount == 0)
             throw new RunnerException("Tournament PGN contains no games.");
         if (!pgn.BadGames.IsEmpty)
@@ -60,7 +61,7 @@ internal static class MatchValidation
             throw new RunnerException($"Tournament PGN has {pgn.BadGames.Length} invalid game termination(s). Game {first.Game}: {first.Termination}.");
         }
 
-        var log = await MatchEvidence.ValidateLogFileAsync(files.FastchessLog, ct, requiredEngine);
+        var log = await MatchEvidence.ValidateLogFileAsync(files.FastchessLog, ct, gauntlet ? OpponentRoster.CandidateName : null);
         if (!log.IsValid)
             throw new RunnerException($"Fastchess reported {log.WarningCount} illegal PV warning(s). {log.FirstWarning}");
 

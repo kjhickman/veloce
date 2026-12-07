@@ -105,7 +105,7 @@ The runner uses these settings:
 - Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` once gains get small.
 - Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
 
-A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT, a time loss is also a failure. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/`. Use `just check-pgn` on `games.pgn` and `just check-log` on the raw `fastchess.log` in that directory.
+A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT, a time loss also fails the run. In gauntlets, a time loss is a game result that Ordo counts, so it does not fail the run. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/`. Use `just check-pgn` on `games.pgn` for SPRT, or `just check-gauntlet-pgn` for gauntlets, and `just check-log` on the raw `fastchess.log` in that directory.
 
 Interpretation rule:
 

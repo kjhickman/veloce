@@ -1,11 +1,13 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Pgn
+    [string]$Pgn,
+    [switch]$AllowTimeForfeits
 )
 
 $ErrorActionPreference = 'Stop'
 
-$badTermination = 'time forfeit|illegal move|abandoned|stall|disconnect'
+$badTermination = if ($AllowTimeForfeits) { 'illegal move|abandoned|stall|disconnect' } else { 'time forfeit|illegal move|abandoned|stall|disconnect' }
+$badLabel = if ($AllowTimeForfeits) { 'illegal move, crash or stall' } else { 'time forfeit, illegal move, crash or stall' }
 
 if (-not (Test-Path $Pgn)) {
     "check-pgn: FAIL, PGN was not found: $Pgn"
@@ -23,10 +25,10 @@ foreach ($line in Get-Content -LiteralPath $Pgn) {
 
 $offending = @($games | Where-Object { $_.Termination -match $badTermination })
 if ($offending.Count -gt 0) {
-    "check-pgn: FAIL, $($offending.Count) of $($games.Count) games ended by time forfeit, illegal move, crash or stall in $Pgn"
+    "check-pgn: FAIL, $($offending.Count) of $($games.Count) games ended by $badLabel in $Pgn"
     $offending | Format-Table -AutoSize | Out-String -Stream | Where-Object { $_ }
     exit 1
 }
 
-"check-pgn: pass, $($games.Count) games with no time forfeit, illegal move, crash or stall in $Pgn"
+"check-pgn: pass, $($games.Count) games with no $badLabel in $Pgn"
 exit 0
