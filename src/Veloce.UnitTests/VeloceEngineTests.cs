@@ -216,16 +216,33 @@ public class VeloceEngineTests
         await Assert.That(result.Score.MateIn).IsEqualTo(4);
     }
 
+    [Arguments(1)]
+    [Arguments(2)]
     [Test]
-    public async Task FindBestMove_WhenCaptureStalemates_AvoidsCapture()
+    public async Task FindBestMove_WhenCaptureStalemates_AvoidsCapture(int depth)
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("7k/8/6n1/8/8/8/6Q1/1K6 w - - 0 1"));
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 2));
+        var result = engine.FindBestMove(new SearchLimits(Depth: depth));
 
         await Assert.That(result.BestMove?.ToString()).IsNotEqualTo("g2g6");
         await Assert.That(result.Score.Value).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenLosingKingCanStalemateWinningPawnSide_ScoresDraw()
+    {
+        var position = Fen.Parse("K7/P2k4/8/8/8/8/8/8 b - - 0 1");
+        var engine = new VeloceEngine();
+        engine.SetPosition(position);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 1));
+
+        var game = new Game(position);
+        game.MakeMove(result.BestMove!.Value);
+        await Assert.That(game.GetPositionStatus().IsStalemate).IsTrue();
+        await Assert.That(result.Score.Value).IsEqualTo(0);
     }
 
     [Test]
