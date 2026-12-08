@@ -1,5 +1,5 @@
 param(
-    [int]$Runs = 5,
+    [int]$Runs = 9,
     [string]$BaselinePath,
     [int]$Threads = 1,
     [int]$MoveTime = 300,

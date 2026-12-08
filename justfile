@@ -22,10 +22,10 @@ bench:
 bench-check:
     pwsh scripts/bench-check.ps1
 
-bench-speed runs="5":
+bench-speed runs="9":
     pwsh scripts/bench-speed.ps1 -Runs {{runs}}
 
-bench-speed-threads threads="4" runs="5":
+bench-speed-threads threads="4" runs="9":
     pwsh scripts/bench-speed.ps1 -Threads {{threads}} -Runs {{runs}}
 
 profile depth="0":

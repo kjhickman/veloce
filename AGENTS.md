@@ -77,7 +77,7 @@ just promote-baseline
 
 Bench nodes and nps are never pass or fail signals. Only SPRT decides strength. Compare nps only when the bench node count is unchanged, i.e. for pure speed changes.
 
-For a pure speed change, run `just bench-speed` (or `just bench-speed <runs>`, default 5). Each run sends `bench` to one engine process three times over UCI and times only the third, so the measurement sees JIT-optimized code as games do. It alternates candidate and baseline bench runs and pairs run i of each into the ratio candidate nps / baseline nps. It reports a speedup when the median ratio is at least 1.015 and the candidate is faster in at least 80% of pairs (rounded up), and a slowdown when the median ratio is at most 1/1.015 and the candidate is slower in at least 80% of pairs. Anything else is inconclusive.
+For a pure speed change, run `just bench-speed` (or `just bench-speed <runs>`, default 9). Each run sends `bench` to one engine process three times over UCI and times only the third, so the measurement sees JIT-optimized code as games do. It alternates candidate and baseline bench runs and pairs run i of each into the ratio candidate nps / baseline nps. It reports a speedup when the median ratio is at least 1.015 and the candidate is faster in at least 80% of pairs (rounded up), and a slowdown when the median ratio is at most 1/1.015 and the candidate is slower in at least 80% of pairs. Anything else is inconclusive.
 
 ## Multi-threaded Changes
 
