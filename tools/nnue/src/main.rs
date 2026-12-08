@@ -4,10 +4,10 @@ mod train;
 
 use std::{collections::HashMap, process::ExitCode};
 
-use net::{Network, SCALE};
+use net::{DEFAULT_HIDDEN_SIZE, Network, SCALE};
 
 const USAGE: &str = "usage:
-  nnue train --data <file> --id <name> [--superbatches 40] [--lr-step 18]
+  nnue train --data <file> --id <name> [--hidden 128] [--superbatches 40] [--lr-step 18]
   nnue eval --net <file> --fens <file> [--scale 400]
   nnue sample --data <file> --count N";
 
@@ -15,6 +15,7 @@ enum Command {
     Train {
         data: String,
         id: String,
+        hidden: usize,
         superbatches: usize,
         lr_step: usize,
     },
@@ -35,10 +36,11 @@ fn main() -> ExitCode {
         Command::Train {
             data,
             id,
+            hidden,
             superbatches,
             lr_step,
         } => {
-            train::run(&data, &id, superbatches, lr_step);
+            train::run(&data, &id, hidden, superbatches, lr_step);
             Ok(())
         }
         Command::Eval { net, fens, scale } => eval(&net, &fens, scale),
@@ -62,6 +64,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         "train" => Command::Train {
             data: flags.required("data")?,
             id: flags.required("id")?,
+            hidden: flags.number("hidden", DEFAULT_HIDDEN_SIZE)?,
             superbatches: flags.number("superbatches", 40)?,
             lr_step: flags.number("lr-step", 18)?,
         },
