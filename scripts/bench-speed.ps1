@@ -3,13 +3,14 @@ param(
     [string]$BaselinePath,
     [int]$Threads = 1,
     [int]$MoveTime = 300,
-    [int]$Hash = 16
+    [int]$Hash = 16,
+    [int]$WarmUpBenches = 2
 )
 
 $ErrorActionPreference = 'Stop'
 
 function Invoke-Bench([string]$EnginePath) {
-    $output = & $EnginePath bench
+    $output = (@('bench') * ($WarmUpBenches + 1)) + 'quit' | & $EnginePath
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $line = $output | Where-Object { $_ -match '^Bench: (\d+) nodes (\d+) nps' } | Select-Object -Last 1
     if (-not $line) { throw "$EnginePath printed no Bench line." }
