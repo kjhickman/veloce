@@ -2,7 +2,7 @@ using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Primitives;
 using Veloce.Engine;
-using Veloce.Evaluation;
+using Veloce.Evaluation.Nnue;
 using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
@@ -11,6 +11,7 @@ internal sealed class Negamax
 {
     internal const int MaxSearchPly = 128;
     private const int MaxQuiescencePly = 8;
+    private const int DeepestEvaluatedPly = MaxSearchPly + MaxQuiescencePly;
 
     private const int NullMoveMinDepth = 3;
     private const int NullMoveReduction = 2;
@@ -42,16 +43,22 @@ internal sealed class Negamax
 
     private readonly TranspositionTable _transpositions;
     private readonly MoveOrderer _ordering;
+    private readonly AccumulatorStack<PlatformKernel> _accumulators;
     private readonly long _nodeLimit;
     private long _nodes;
     private int _selectiveDepth;
 
-    public Negamax(TranspositionTable transpositions, QuietHistory history, long nodeLimit)
+    public Negamax(TranspositionTable transpositions, QuietHistory history, Network network, Game root, long nodeLimit)
     {
         _transpositions = transpositions;
         _ordering = new MoveOrderer(history);
+        _accumulators = new AccumulatorStack<PlatformKernel>(network, DeepestEvaluatedPly + 1);
+        _accumulators.Refresh(root.Position);
+        RootEvaluation = Evaluate(root, 0);
         _nodeLimit = nodeLimit;
     }
+
+    public int RootEvaluation { get; }
 
     public long Nodes => _nodes;
 
@@ -83,11 +90,12 @@ internal sealed class Negamax
             cancellationToken.ThrowIfCancellationRequested();
 
             var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
-            game.MakeMoveUnchecked(move);
+            game.MakeMoveUnchecked(move, out var delta);
             var searchedPvWindow = searchedMoves == 0;
             int score;
             try
             {
+                _accumulators.Apply(0, delta);
                 var childDepth = GetChildDepth(depth, game.IsInCheck());
                 if (searchedPvWindow)
                 {
@@ -177,7 +185,7 @@ internal sealed class Negamax
         }
 
         var inCheck = game.IsInCheck();
-        int? staticEval = inCheck ? null : MaterialEvaluator.Evaluate(game.Position);
+        int? staticEval = inCheck ? null : Evaluate(game, ply);
         var canPrune = !isPvNode && alpha > -Score.MateThreshold && beta < Score.MateThreshold;
         if (canPrune
             && staticEval is int eval
@@ -187,23 +195,10 @@ internal sealed class Negamax
             return eval;
         }
 
-        if (ShouldTryNullMove(game, depth, alpha, beta, allowNullMove, inCheck))
+        if (ShouldTryNullMove(game, depth, alpha, beta, allowNullMove, inCheck)
+            && SearchAfterNullMove(game, depth - 1 - NullMoveReduction, beta, ply, cancellationToken) >= beta)
         {
-            game.MakeNullMoveUnchecked();
-            int score;
-            try
-            {
-                score = -Search(game, depth - 1 - NullMoveReduction, -beta, -beta + 1, ply + 1, false, cancellationToken);
-            }
-            finally
-            {
-                game.UndoMove();
-            }
-
-            if (score >= beta)
-            {
-                return beta;
-            }
+            return beta;
         }
 
         Span<Move> moves = stackalloc Move[218];
@@ -267,7 +262,7 @@ internal sealed class Negamax
                 continue;
             }
 
-            game.MakeMoveUnchecked(move);
+            game.MakeMoveUnchecked(move, out var delta);
             int score;
             try
             {
@@ -284,6 +279,7 @@ internal sealed class Negamax
                     continue;
                 }
 
+                _accumulators.Apply(ply, delta);
                 var childDepth = GetChildDepth(depth, givesCheck || (extendTableMove && move == tableMove));
                 if (searchedMoves == 0)
                 {
@@ -351,6 +347,20 @@ internal sealed class Negamax
         _transpositions.Store(key, ScoreToTable(bestScore, ply), new CompactMove(bestMove), depth, bound);
 
         return bestScore;
+    }
+
+    internal int SearchAfterNullMove(Game game, int depth, int beta, int ply, CancellationToken cancellationToken)
+    {
+        game.MakeNullMoveUnchecked(out var delta);
+        try
+        {
+            _accumulators.Apply(ply, delta);
+            return -Search(game, depth, -beta, -beta + 1, ply + 1, false, cancellationToken);
+        }
+        finally
+        {
+            game.UndoMove();
+        }
     }
 
     private static bool ShouldTryNullMove(Game game, int depth, int alpha, int beta, bool allowNullMove, bool inCheck)
@@ -432,7 +442,7 @@ internal sealed class Negamax
 
         if (qPly >= MaxQuiescencePly)
         {
-            return MaterialEvaluator.Evaluate(game.Position);
+            return Evaluate(game, ply);
         }
 
         var inCheck = game.IsInCheck();
@@ -443,7 +453,7 @@ internal sealed class Negamax
                 return 0;
             }
 
-            var standPat = MaterialEvaluator.Evaluate(game.Position);
+            var standPat = Evaluate(game, ply);
             if (standPat >= beta)
             {
                 return beta;
@@ -473,10 +483,11 @@ internal sealed class Negamax
                 continue;
             }
 
-            game.MakeMoveUnchecked(move);
+            game.MakeMoveUnchecked(move, out var delta);
             int score;
             try
             {
+                _accumulators.Apply(ply, delta);
                 score = -Quiescence(game, -beta, -alpha, ply + 1, qPly + 1, cancellationToken);
             }
             finally
@@ -502,6 +513,8 @@ internal sealed class Negamax
     {
         return game.IsInCheck() ? -Score.Mate + ply : 0;
     }
+
+    private int Evaluate(Game game, int ply) => _accumulators.Evaluate(ply, game.Position.WhiteToMove);
 
     private void RecordNode()
     {

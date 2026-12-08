@@ -1,6 +1,7 @@
 using ChessLite.Movement;
 using ChessLite.Primitives;
 using ChessLite.State;
+using Veloce.Engine;
 
 namespace Veloce.Evaluation.Nnue;
 
@@ -47,7 +48,8 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         ref readonly var us = ref whiteToMove ? ref entry.White : ref entry.Black;
         ref readonly var them = ref whiteToMove ? ref entry.Black : ref entry.White;
         var sum = TKernel.ScreluDot(us, network.UsOutputWeights) + TKernel.ScreluDot(them, network.ThemOutputWeights);
-        return (int)(((long)(sum / Network.QA) + network.OutputBias) * Network.EvalScale / (Network.QA * Network.QB));
+        var scaled = ((long)(sum / Network.QA) + network.OutputBias) * Network.EvalScale / (Network.QA * Network.QB);
+        return (int)Math.Clamp(scaled, -Score.MaxStaticEvaluation, Score.MaxStaticEvaluation);
     }
 
     private void Update(

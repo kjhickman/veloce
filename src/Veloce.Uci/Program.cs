@@ -102,11 +102,7 @@ public static class Program
                         break;
 
                     case "eval":
-                        {
-                            var (nnue, pesto) = engine.Evaluate();
-                            output.WriteLine($"nnue {nnue} pesto {pesto}");
-                        }
-
+                        output.WriteLine($"nnue {engine.Evaluate()}");
                         break;
 
                     case "stop":

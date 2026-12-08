@@ -1,9 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using ChessLite.Parsing;
 using Veloce.Engine;
-using Veloce.Evaluation;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
 using Veloce.Uci;
@@ -214,20 +212,25 @@ public class UciProcessTests
     [Test]
     public async Task UciProcess_GoNodesInterruptsAspirationFailHigh_ReportsLowerBound()
     {
+        using var network = new TempFile(TestNetworks.MaterialFile());
         using var process = StartUciProcess();
 
+        await SendLine(process, $"setoption name EvalFile value {network.Path}");
         await SendLine(process, "position fen 7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1");
-        await SendLine(process, "go nodes 2000");
+        await SendLine(process, "go nodes 2695");
         var output = await ReadUntilBestMove(process);
 
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(output[^3]).StartsWith("info depth 3 ").And.Contains(" score cp 357 nodes ");
-        await Assert.That(output[^2]).StartsWith("info depth 3 ").And.Contains(" pv a1a8");
+        var completed = Regex.Match(output[^3], @"^info depth 3 .* score cp (-?\d+) nodes ");
+        var interrupted = Regex.Match(output[^2], @"^info depth 3 .* score cp (-?\d+) lowerbound .* pv a1a8");
+        await Assert.That(completed.Success).IsTrue();
+        await Assert.That(interrupted.Success).IsTrue();
+        await Assert.That(int.Parse(interrupted.Groups[1].Value, CultureInfo.InvariantCulture))
+            .IsGreaterThan(int.Parse(completed.Groups[1].Value, CultureInfo.InvariantCulture));
         await Assert.That(output[^1]).StartsWith("bestmove a1a8");
         await Assert.That(process.ExitCode).IsEqualTo(0);
-        await Assert.That(output[^2]).Contains(" score cp 457 lowerbound ");
     }
 
     [Test]
@@ -252,8 +255,10 @@ public class UciProcessTests
     [Arguments("go depth 2 searchmoves e1f1", "e1f1")]
     public async Task UciProcess_GoOnDrawnRoot_ReturnsExpectedMove(string command, string expectedMove)
     {
+        using var network = new TempFile(TestNetworks.MaterialFile());
         using var process = StartUciProcess();
 
+        await SendLine(process, $"setoption name EvalFile value {network.Path}");
         await SendLine(process, "position fen 4k3/8/8/8/8/8/r7/R3K3 w - - 100 51");
         await SendLine(process, command);
         var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
@@ -733,7 +738,7 @@ public class UciProcessTests
     }
 
     [Test]
-    public async Task UciProcess_EvalAfterEvalFile_PrintsFileNetworkAndPestoScores()
+    public async Task UciProcess_EvalAfterEvalFile_PrintsFileNetworkScore()
     {
         const string blackToMove = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1";
         using var network = new TempFile(TestNetworks.ConstantEvalScaleFile());
@@ -747,7 +752,7 @@ public class UciProcessTests
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await Assert.That(evaluation).IsEqualTo($"nnue {Network.EvalScale} pesto {Fen.Parse(blackToMove).Evaluate()}");
+        await Assert.That(evaluation).IsEqualTo($"nnue {Network.EvalScale}");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -767,7 +772,7 @@ public class UciProcessTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
         await Assert.That(output).Contains($"info string An NNUE file must be {Network.FileLength} bytes, but this file is 3 bytes.");
-        await Assert.That(output[^1]).IsEqualTo($"nnue {Network.EvalScale} pesto 0");
+        await Assert.That(output[^1]).IsEqualTo($"nnue {Network.EvalScale}");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 

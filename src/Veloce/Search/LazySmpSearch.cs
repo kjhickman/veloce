@@ -1,5 +1,6 @@
 using ChessLite;
 using Veloce.Engine;
+using Veloce.Evaluation.Nnue;
 using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
@@ -43,6 +44,7 @@ internal sealed class LazySmpSearch
 
     public SearchResult FindBestMove(
         Game game,
+        Network network,
         SearchLimits limits,
         Action<SearchResult>? onDepthCompleted = null,
         CancellationToken cancellationToken = default)
@@ -62,14 +64,14 @@ internal sealed class LazySmpSearch
             var helperNumber = i + 1;
             var helperHistory = GetHistory(helperNumber);
             helpers[i] = Task.Run(
-                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperNumber).FindBestMove(helperGame, limits, null, deadline),
+                () => IterativeDeepening.Helper(_transpositions, helperHistory, network, helperNumber).FindBestMove(helperGame, limits, null, deadline),
                 CancellationToken.None);
         }
 
         SearchResult mainResult;
         try
         {
-            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0)).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
+            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), network).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
         }
         finally
         {
