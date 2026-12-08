@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using ChessLite.Movement;
 using ChessLite.Primitives;
 using Veloce.Search.Transposition;
@@ -174,18 +176,38 @@ internal sealed class MoveOrderer(QuietHistory history)
 
     public static Move PickNextScoredMove(Span<Move> moves, Span<bool> losingCaptures, Span<int> scores, int startIndex)
     {
-        var bestIndex = startIndex;
-        for (var i = startIndex + 1; i < scores.Length; i++)
-        {
-            if (scores[i] > scores[bestIndex])
-            {
-                bestIndex = i;
-            }
-        }
-
+        var bestIndex = startIndex + IndexOfFirstMax(scores[startIndex..]);
         Swap(moves, losingCaptures, startIndex, bestIndex);
         (scores[startIndex], scores[bestIndex]) = (scores[bestIndex], scores[startIndex]);
         return moves[startIndex];
+    }
+
+    internal static int IndexOfFirstMax(ReadOnlySpan<int> scores)
+    {
+        if (!Vector128.IsHardwareAccelerated || scores.Length < Vector128<int>.Count)
+        {
+            var bestIndex = 0;
+            var bestScore = scores[0];
+            for (var i = 1; i < scores.Length; i++)
+            {
+                var score = scores[i];
+                bestIndex = score > bestScore ? i : bestIndex;
+                bestScore = Math.Max(score, bestScore);
+            }
+
+            return bestIndex;
+        }
+
+        ref var first = ref MemoryMarshal.GetReference(scores);
+        var lastOffset = (nuint)(scores.Length - Vector128<int>.Count);
+        var max = Vector128.LoadUnsafe(ref first, lastOffset);
+        for (nuint offset = 0; offset < lastOffset; offset += (nuint)Vector128<int>.Count)
+        {
+            max = Vector128.Max(max, Vector128.LoadUnsafe(ref first, offset));
+        }
+
+        var best = Math.Max(Math.Max(max[0], max[1]), Math.Max(max[2], max[3]));
+        return scores.IndexOf(best);
     }
 
     private static void Swap(Span<Move> moves, Span<bool> losingCaptures, int first, int second)
