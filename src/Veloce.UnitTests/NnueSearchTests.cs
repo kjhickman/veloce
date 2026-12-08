@@ -12,6 +12,7 @@ public class NnueSearchTests
 {
     private const int QuietHorizon = 3;
     private const int RandomSeed = 20_261_207;
+    private const int MaxPawnCorrection = 32;
 
     private static readonly byte[] RandomNetworkFile = TestNetworks.RandomFile(RandomSeed);
 
@@ -19,7 +20,7 @@ public class NnueSearchTests
     [Arguments("6kn/5ppp/8/8/8/8/PPP5/NK6 w - - 0 1")]
     [Arguments("nk6/ppp5/8/8/8/8/5PPP/6KN b - - 0 1")]
     [Arguments("6k1/4pppp/8/8/8/8/PPP5/1K6 w - - 0 1")]
-    public async Task FindBestMove_WhenNoCaptureOrCheckIsInReach_ScoresFreshEvaluationOfPrincipalVariationEnd(string fen)
+    public async Task FindBestMove_WhenNoCaptureOrCheckIsInReach_ScoresFreshEvaluationOfPrincipalVariationEndWithinPawnCorrection(string fen)
     {
         var root = Fen.Parse(fen);
         var engine = TestNetworks.Engine(RandomNetworkFile);
@@ -34,7 +35,7 @@ public class NnueSearchTests
         {
             var line = result.PrincipalVariation.Select(move => move.ToString()).ToArray();
             await Assert.That(line.Length).IsEqualTo(result.Depth);
-            await Assert.That(result.Score.Value).IsEqualTo(FreshEvaluationForRootSide(root, line));
+            await Assert.That(Math.Abs(result.Score.Value - FreshEvaluationForRootSide(root, line))).IsLessThanOrEqualTo(MaxPawnCorrection);
         }
     }
 

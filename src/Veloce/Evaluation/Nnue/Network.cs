@@ -4,7 +4,7 @@ namespace Veloce.Evaluation.Nnue;
 
 internal sealed class Network
 {
-    public const int HiddenSize = 128;
+    public const int HiddenSize = 256;
     public const int InputCount = 768;
     public const int QA = 255;
     public const int QB = 64;
@@ -12,7 +12,7 @@ internal sealed class Network
     public const int FileLength = (OutputBiasOffset + sizeof(short) + FileAlignment - 1) / FileAlignment * FileAlignment;
 
     private const int TrainingEvalScale = 400;
-    private const double OutputPerPestoCentipawn = 4.0298;
+    private const double OutputPerPestoCentipawn = 4.4722;
     private const int LayerCount = InputCount + 3;
     private const int OutputBiasOffset = LayerCount * HiddenSize * sizeof(short);
     private const int FileAlignment = 64;
