@@ -5,7 +5,7 @@ using Veloce.Runner.Execution;
 namespace Veloce.Runner.Commands;
 
 [CliCommand(Name = "sprt", Parent = typeof(RootCommand), Description = "Run an SPRT against the baseline branch")]
-internal sealed class SprtCommand(TournamentRunner runner) : TournamentOptions
+internal sealed class SprtCommand(TournamentRunner runner) : HeadToHeadOptions
 {
     [CliOption(Name = "--rounds", Description = "Maximum opening pairs")]
     public int Rounds { get; set; } = 10_000;
@@ -34,7 +34,6 @@ internal sealed class SprtCommand(TournamentRunner runner) : TournamentOptions
             _ => throw new UsageException($"Unknown SPRT mode '{Mode}'. Use gain or nonreg.")
         };
 
-        return new RunRequest.HeadToHead(Source, GetPlayOptions(Rounds, "5+0.05", 16), GetTarget(), OpeningBooks.Sprt,
-            new SprtRequest(SprtBounds.Create(mode, Elo0, Elo1), !NoReuse));
+        return BuildHeadToHead(Rounds, new SprtRequest(SprtBounds.Create(mode, Elo0, Elo1), !NoReuse));
     }
 }

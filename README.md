@@ -15,7 +15,7 @@ A *temporarily* low-performance chess engine written in C# for GUIs that support
 
 ## Run a local SPRT
 
-Install fastchess and put it on `PATH`. Use `just sprt` to compare committed `HEAD` with the `baseline` branch, or `just sprt-dirty` to test uncommitted engine changes. Use `just sprt-nonreg` for a non-regression test.
+Install fastchess and put it on `PATH`. Use `just sprt` to compare committed `HEAD` with the `baseline` branch, or `just sprt-dirty` to test uncommitted engine changes. Use `just sprt-nonreg` for a non-regression test. These recipes accept runner options, for example `just sprt-dirty --book uho` to play from the UHO book instead of `8moves_v3.pgn`.
 
 The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Pass the raw `fastchess.log` from that directory to `just check-log`. The `v=4` reuse key hashes scoped engine inputs and includes the opening book file, PGN ply limit and SHA-256, match settings, concurrency, hash size, and execution target and runtime, so AWS and local runs do not reuse each other's decisions. Use `dotnet run --project src/Veloce.Runner -- sprt --no-reuse` to skip reuse.
 

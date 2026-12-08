@@ -170,6 +170,21 @@ public class CommandBindingTests
     }
 
     [Test]
+    public async Task SprtBookDefaultsToTheCatalogAndBindsByIdOrFileName()
+    {
+        await Assert.That((await BindAsync<SprtCommand>("sprt")).BuildRequest().Book).IsEqualTo(OpeningBooks.Sprt);
+        await Assert.That((await BindAsync<SprtCommand>("sprt", "--book", "uho")).BuildRequest().Book).IsEqualTo(OpeningBooks.UhoLichess.Book);
+        var aws = (await BindAsync<SprtCommand>("sprt", "--aws", "--book", "UHO_Lichess_4852_v1.epd")).BuildRequest();
+        await Assert.That(aws.Book).IsEqualTo(OpeningBooks.UhoLichess.Book);
+        await Assert.That(aws.Target is Target.Aws).IsTrue();
+
+        var unknown = await BindAsync<SprtCommand>("sprt", "--book", "missing.epd");
+        await Assert.That(() => unknown.BuildRequest()).Throws<UsageException>()
+            .WithMessageContaining("Unknown opening book 'missing.epd'. Known books: 8moves (8moves_v3.pgn), uho (UHO_Lichess_4852_v1.epd).");
+        await Assert.That(Cli.Parse<RootCommand>(["gauntlet", "--book", "uho"]).ParseResult.Errors.Count).IsGreaterThan(0);
+    }
+
+    [Test]
     public async Task LeaseLifetimeHelpMatchesTheBoundDefault()
     {
         var result = Cli.Parse<RootCommand>(["sprt", "--help"]);
