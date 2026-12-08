@@ -77,7 +77,7 @@ just promote-baseline
 
 Bench nodes and nps are never pass or fail signals. Only SPRT decides strength. Compare nps only when the bench node count is unchanged, i.e. for pure speed changes.
 
-For a pure speed change, run `just bench-speed` (or `just bench-speed <runs>`, default 5). Each run sends `bench` to one engine process three times over UCI and times only the third, so the measurement sees JIT-optimized code as games do. It alternates candidate and baseline bench runs and reports a speedup only when the candidate's slowest run beats the baseline's fastest, and a slowdown only in the reverse case. Anything else is inconclusive. On one machine, the same binary varies by about 1% in median between runs.
+For a pure speed change, run `just bench-speed` (or `just bench-speed <runs>`, default 5). Each run sends `bench` to one engine process three times over UCI and times only the third, so the measurement sees JIT-optimized code as games do. It alternates candidate and baseline bench runs and pairs run i of each into the ratio candidate nps / baseline nps. It reports a speedup when the median ratio is at least 1.015 and the candidate is faster in at least 80% of pairs (rounded up), and a slowdown when the median ratio is at most 1/1.015 and the candidate is slower in at least 80% of pairs. Anything else is inconclusive.
 
 ## Multi-threaded Changes
 
@@ -85,7 +85,7 @@ Bench, `just bench-speed` and the default SPRT all run 1 thread per engine. Most
 
 A change also needs multi-threaded tests if it touches state shared between search threads (transposition table, `LazySmpSearch`, anything static or shared) or is meant to improve multi-threaded speed. The standard is 4 threads:
 
-- speed: `just bench-speed-threads` (or `just bench-speed-threads <threads> <runs>`). It alternates candidate and baseline over UCI, searching each bench position for a fixed movetime, and compares aggregate nps with the same speedup, slowdown and inconclusive rule. Nodes differ between runs at more than 1 thread, so it never compares nodes. A higher nps is not a gain by itself: lazy SMP threads can search faster by duplicating work.
+- speed: `just bench-speed-threads` (or `just bench-speed-threads <threads> <runs>`). It alternates candidate and baseline over UCI, searching each bench position for a fixed movetime, and judges the paired aggregate nps ratios with the same speedup, slowdown and inconclusive rule. Nodes differ between runs at more than 1 thread, so it never compares nodes. A higher nps is not a gain by itself: lazy SMP threads can search faster by duplicating work.
 - strength: `just sprt-dirty-threads` or `just sprt-dirty-nonreg-threads`, then `just sprt-threads` or `just sprt-nonreg-threads` after committing, in addition to the 1-thread SPRT whenever bench changed.
 
 Concurrency is divided by engine threads, so a 4-thread SPRT on a 6-performance-core Mac plays 1 game at a time. Run 4-thread SPRTs on a machine with more cores.
