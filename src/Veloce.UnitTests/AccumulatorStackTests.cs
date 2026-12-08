@@ -95,8 +95,8 @@ public class AccumulatorStackTests
     }
 
     [Test]
-    [Arguments("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", 262_120)]
-    [Arguments("4k3/8/8/8/8/8/8/Q3K3 b - - 0 1", -129_560)]
+    [Arguments("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", 523_240)]
+    [Arguments("4k3/8/8/8/8/8/8/Q3K3 b - - 0 1", -260_120)]
     public async Task Evaluate_WithHandComputedNetwork_FollowsBulletOutputFormula(string fen, int expectedBeforeEvalScale)
     {
         const int sideFeatureValues = Network.InputCount / 2 * Network.HiddenSize;
@@ -113,6 +113,17 @@ public class AccumulatorStackTests
 
         await Assert.That(stack.Evaluate(0, position.WhiteToMove))
             .IsEqualTo(expectedBeforeEvalScale * Network.EvalScale / (Network.QA * Network.QB));
+    }
+
+    [Test]
+    public async Task Evaluate_WhenOutputSumExceedsInt_KeepsItsSign()
+    {
+        var stack = new AccumulatorStack<PlatformKernel>(Network.Load(new MemoryStream(TestNetworks.SaturatedFile(65))), 1);
+        var position = Fen.Parse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+
+        stack.Refresh(position);
+
+        await Assert.That(stack.Evaluate(0, position.WhiteToMove)).IsEqualTo(8_486_400 * Network.EvalScale / (Network.QA * Network.QB));
     }
 
     private static string? FirstMismatchWithScalar<TKernel>()

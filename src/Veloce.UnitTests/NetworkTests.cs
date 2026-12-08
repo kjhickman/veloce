@@ -5,10 +5,11 @@ namespace Veloce.UnitTests;
 
 public class NetworkTests
 {
-    private const int BulletFileLength = 197_440;
-    private const int FeatureBiasByteOffset = 196_608;
-    private const int OutputWeightsByteOffset = 196_864;
-    private const int OutputBiasByteOffset = 197_376;
+    private const int BulletFileLength = 394_816;
+    private const int HiddenSize = 256;
+    private const int FeatureBiasByteOffset = 393_216;
+    private const int OutputWeightsByteOffset = 393_728;
+    private const int OutputBiasByteOffset = 394_752;
 
     [Test]
     public async Task Load_WithBulletQuantisedLayout_ReadsEachSection()
@@ -25,11 +26,11 @@ public class NetworkTests
         var featureWeightsMatch = MemoryMarshal.Cast<HiddenLayer, short>(network.FeatureWeights)
             .SequenceEqual(values.AsSpan(0, FeatureBiasByteOffset / sizeof(short)));
         var featureBiasMatches = ((ReadOnlySpan<short>)network.FeatureBias)
-            .SequenceEqual(values.AsSpan(FeatureBiasByteOffset / sizeof(short), 128));
+            .SequenceEqual(values.AsSpan(FeatureBiasByteOffset / sizeof(short), HiddenSize));
         var usOutputWeightsMatch = ((ReadOnlySpan<short>)network.UsOutputWeights)
-            .SequenceEqual(values.AsSpan(OutputWeightsByteOffset / sizeof(short), 128));
+            .SequenceEqual(values.AsSpan(OutputWeightsByteOffset / sizeof(short), HiddenSize));
         var themOutputWeightsMatch = ((ReadOnlySpan<short>)network.ThemOutputWeights)
-            .SequenceEqual(values.AsSpan(OutputWeightsByteOffset / sizeof(short) + 128, 128));
+            .SequenceEqual(values.AsSpan(OutputWeightsByteOffset / sizeof(short) + HiddenSize, HiddenSize));
 
         await Assert.That(featureWeightsMatch).IsTrue();
         await Assert.That(featureBiasMatches).IsTrue();
@@ -42,7 +43,7 @@ public class NetworkTests
     [Arguments(0)]
     [Arguments(BulletFileLength - 1)]
     [Arguments(BulletFileLength + 1)]
-    [Arguments(394_816)]
+    [Arguments(197_440)]
     public async Task Load_WhenLengthIsNotBulletQuantisedLength_ThrowsInvalidData(int length)
     {
         var stream = new MemoryStream(new byte[length]);
