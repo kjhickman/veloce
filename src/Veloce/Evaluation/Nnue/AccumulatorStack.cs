@@ -19,15 +19,13 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         ref var entry = ref _entries[0];
         entry.White = network.FeatureBias;
         entry.Black = network.FeatureBias;
-        var rows = network.FeatureWeights;
+        var noRows = new FeatureRows(in NoRow, in NoRow);
         for (var pieceType = PieceType.WhitePawn; pieceType <= PieceType.BlackKing; pieceType++)
         {
             var pieces = position.GetPieceBitboard(pieceType);
             while (pieces.IsNotEmpty())
             {
-                var index = FeatureTable.Index(pieceType, pieces.GetFirstSquare());
-                TKernel.Update(entry.White, ref entry.White, NoRow, NoRow, rows[FeatureTable.White[index]], NoRow);
-                TKernel.Update(entry.Black, ref entry.Black, NoRow, NoRow, rows[FeatureTable.Black[index]], NoRow);
+                TKernel.SubAdd(entry, ref entry, noRows, Rows(pieceType, pieces.GetFirstSquare()));
                 pieces &= pieces - 1;
             }
         }
@@ -38,8 +36,28 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         ref readonly var source = ref _entries[ply];
         ref var target = ref _entries[ply + 1];
         var (removed, added) = delta;
-        Update(source.White, ref target.White, FeatureTable.White, removed, added);
-        Update(source.Black, ref target.Black, FeatureTable.Black, removed, added);
+        if (delta.IsEmpty)
+        {
+            target = source;
+        }
+        else if (removed.Count == 1)
+        {
+            TKernel.SubAdd(source, ref target, Rows(removed[0]), Rows(added[0]));
+        }
+        else if (added.Count == 1)
+        {
+            TKernel.SubSubAdd(source, ref target, Rows(removed[0]), Rows(removed[1]), Rows(added[0]));
+        }
+        else
+        {
+            TKernel.SubSubAddAdd(
+                source,
+                ref target,
+                Rows(removed[0]),
+                Rows(removed[1]),
+                Rows(added[0]),
+                Rows(added[1]));
+        }
     }
 
     public int Evaluate(int ply, bool whiteToMove)
@@ -52,28 +70,16 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         return (int)Math.Clamp(scaled, -Score.MaxStaticEvaluation, Score.MaxStaticEvaluation);
     }
 
-    private void Update(
-        in HiddenLayer source,
-        ref HiddenLayer target,
-        ReadOnlySpan<int> features,
-        SquarePieceList removed,
-        SquarePieceList added) =>
-        TKernel.Update(
-            source,
-            ref target,
-            Row(features, removed, 0),
-            Row(features, removed, 1),
-            Row(features, added, 0),
-            Row(features, added, 1));
-
-    private ref readonly HiddenLayer Row(ReadOnlySpan<int> features, SquarePieceList pieces, int index)
+    private FeatureRows Rows(SquarePiece piece)
     {
-        if (index >= pieces.Count)
-        {
-            return ref NoRow;
-        }
+        var (square, pieceType) = piece;
+        return Rows(pieceType, square);
+    }
 
-        var (square, pieceType) = pieces[index];
-        return ref network.FeatureWeights[features[FeatureTable.Index(pieceType, square)]];
+    private FeatureRows Rows(PieceType pieceType, Square square)
+    {
+        var index = FeatureTable.Index(pieceType, square);
+        var rows = network.FeatureWeights;
+        return new FeatureRows(in rows[FeatureTable.White[index]], in rows[FeatureTable.Black[index]]);
     }
 }
