@@ -21,11 +21,11 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go movetime 250 depth 4 nodes 900", 4, 250_000L, 250L, 900L)]
     [Arguments(WhiteToMove, "go wtime 8000 movestogo 4", null, 950_000L, 1900L, null)]
     [Arguments(WhiteToMove, "go wtime 8000 movestogo 4 movetime 1900", null, 1_900_000L, 1900L, null)]
-    [Arguments(WhiteToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 1_358_000L, 2716L, null)]
-    [Arguments(BlackToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 670_500L, 1341L, null)]
+    [Arguments(WhiteToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 1_850_000L, 3700L, null)]
+    [Arguments(BlackToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 912_500L, 1825L, null)]
     [Arguments(WhiteToMove, "go wtime 10000 btime 10000 movestogo 5 depth 6", 6, 950_000L, 1900L, null)]
-    [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000", null, 49_999_983_000L, 99_999_966L, null)]
-    [Arguments(WhiteToMove, "go wtime 30000000000 btime 30000000000", null, 499_999_983_000L, 999_999_966L, null)]
+    [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000", null, 74_999_975_000L, 149_999_950L, null)]
+    [Arguments(WhiteToMove, "go wtime 30000000000 btime 30000000000", null, 749_999_975_000L, 1_499_999_950L, null)]
     [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000 movestogo 1", null, 1_499_999_500_000L, 2_999_999_000L, null)]
     [Arguments(WhiteToMove, "go movetime 3000000000", null, 3_000_000_000_000L, 3_000_000_000L, null)]
     [Arguments(WhiteToMove, "go movetime 9223372036854775807", null, 922_337_203_685_477_000L, 922_337_203_685_477L, null)]
@@ -37,9 +37,9 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go nodes 300", null, null, null, 300L)]
     [Arguments(WhiteToMove, "go perft invalid depth 2", 2, null, null, null)]
     [Arguments(WhiteToMove, "go infinite nodes 400", null, null, null, 400L)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000", 1, 983_000L, 1966L, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 depth 10", 1, 983_000L, 1966L, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 nodes 5000", 1, 983_000L, 1966L, 5000L)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000", 1, 1_475_000L, 2950L, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 depth 10", 1, 1_475_000L, 2950L, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 nodes 5000", 1, 1_475_000L, 2950L, 5000L)]
     [Arguments(OnlyMove, "go movetime 250", null, 250_000L, 250L, null)]
     [Arguments(OnlyMove, "go wtime 60000 btime 60000 movetime 250", null, 250_000L, 250L, null)]
     [Arguments(OnlyMove, "go wtime 60000", null, null, null, null)]
@@ -53,7 +53,7 @@ public class GoCommandTests
     }
 
     [Test]
-    [Arguments(WhiteToMove, "go wtime 1500 btime 1500", 1000, 7_500L, 15L)]
+    [Arguments(WhiteToMove, "go wtime 1500 btime 1500", 1000, 11_500L, 23L)]
     [Arguments(WhiteToMove, "go wtime 2000 winc 100000", 1000, 475_000L, 950L)]
     [Arguments(WhiteToMove, "go wtime 800 btime 800", 1000, 500L, 1L)]
     [Arguments(BlackToMove, "go wtime 60000 btime 3000", 5000, 500L, 1L)]
@@ -183,7 +183,7 @@ public class GoCommandTests
     public async Task GoParse_PonderWithClock_DeliversBestMoveOnCompletionAfterPonderHit()
     {
         var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
-        var limits = new SearchLimits(Time: new TimeBudget(TimeSpan.FromMilliseconds(983), TimeSpan.FromMilliseconds(1966)));
+        var limits = new SearchLimits(Time: new TimeBudget(TimeSpan.FromMilliseconds(1475), TimeSpan.FromMilliseconds(2950)));
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(limits, BestMoveDelivery.OnCompletion));
 
         await Assert.That(request).IsEqualTo(expected);
@@ -240,7 +240,7 @@ public class GoCommandTests
         var (searched, pending) = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700");
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
-        await Assert.That(pending).IsEqualTo(Limits(null, 983_000, 1966, 700));
+        await Assert.That(pending).IsEqualTo(Limits(null, 1_475_000, 2950, 700));
     }
 
     [Test]
@@ -249,7 +249,7 @@ public class GoCommandTests
         var (searched, pending) = await RunGo(OnlyMove, "go ponder wtime 60000 btime 60000");
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, null) });
-        await Assert.That(pending).IsEqualTo(Limits(1, 983_000, 1966, null));
+        await Assert.That(pending).IsEqualTo(Limits(1, 1_475_000, 2950, null));
     }
 
     [Test]
@@ -258,7 +258,7 @@ public class GoCommandTests
         var (searched, pending) = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700", 1000);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
-        await Assert.That(pending).IsEqualTo(Limits(null, 966_500, 1933, 700));
+        await Assert.That(pending).IsEqualTo(Limits(null, 1_450_000, 2900, 700));
     }
 
     [Test]

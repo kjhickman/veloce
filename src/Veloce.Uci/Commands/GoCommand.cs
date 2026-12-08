@@ -21,7 +21,7 @@ internal abstract record GoRequest
 
 internal static class GoCommand
 {
-    private const int DefaultMovesToGo = 30;
+    private const int DefaultMovesToGo = 20;
     private const long MaxTimeSpanMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
     private static readonly HashSet<string> GoKeywords = new(StringComparer.OrdinalIgnoreCase)
