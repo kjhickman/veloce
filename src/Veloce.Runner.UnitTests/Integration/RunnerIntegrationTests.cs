@@ -53,8 +53,8 @@ public class RunnerIntegrationTests
         await Assert.That(roster.CcrlList).IsEqualTo("Blitz");
         await Assert.That(enabled.Length).IsEqualTo(6);
         await Assert.That(enabled.All(engine => engine.SupportsHash)).IsTrue();
-        await Assert.That(enabled.Count(engine => engine.Rating is >= 2300 and <= 2700)).IsGreaterThanOrEqualTo(2);
-        await Assert.That(enabled.Count(engine => engine.Rating > 2825)).IsGreaterThanOrEqualTo(2);
+        await Assert.That(enabled.Count(engine => engine.Rating < 3100)).IsGreaterThanOrEqualTo(2);
+        await Assert.That(enabled.Count(engine => engine.Rating > 3200)).IsGreaterThanOrEqualTo(2);
     }
 
     [Test]

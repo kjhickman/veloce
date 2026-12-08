@@ -2,26 +2,10 @@
   "schemaVersion": 1,
   "ccrl": {
     "list": "Blitz",
-    "snapshot": "2026-12-05",
+    "snapshot": "2026-12-08",
     "url": "https://computerchess.org.uk/ccrl/404/rating_list_all.html"
   },
   "engines": [
-    {
-      "id": "blunder-6-1-0",
-      "pgnName": "Blunder 6.1.0 64-bit",
-      "elo": 2106,
-      "uncertainty": 19,
-      "supportsThreads": false,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/deanmchris/blunder",
-        "tag": "v6.1.0",
-        "commit": "a5e1f1bfe1958f87023e62d9e04a6e54fc7df5b2",
-        "license": "MIT"
-      }
-    },
     {
       "id": "stash-17-0",
       "pgnName": "Stash 17.0 64-bit",
@@ -55,22 +39,6 @@
       }
     },
     {
-      "id": "blunder-8-5-5",
-      "pgnName": "Blunder 8.5.5 64-bit",
-      "elo": 2663,
-      "uncertainty": 11,
-      "supportsThreads": false,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/deanmchris/blunder",
-        "tag": "v8.5.5",
-        "commit": "89230a74a966b3400610271eca49c4be241e94cd",
-        "license": "MIT"
-      }
-    },
-    {
       "id": "weiss-0-10",
       "pgnName": "Weiss 0.10 64-bit",
       "elo": 2847,
@@ -100,6 +68,38 @@
         "tag": "v0.7.5",
         "commit": "2ce25ac05508b64165b150a8007b213d464ad784",
         "license": "MIT"
+      }
+    },
+    {
+      "id": "stash-32-0",
+      "pgnName": "Stash 32.0 64-bit",
+      "elo": 3241,
+      "uncertainty": 14,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/mhouppin/stash-bot",
+        "tag": "v32.0",
+        "commit": "fe709bd43a78d83d335e09c6c04b4e218d018ba4",
+        "license": "GPL-3.0"
+      }
+    },
+    {
+      "id": "weiss-2-0",
+      "pgnName": "Weiss 2.0 64-bit",
+      "elo": 3318,
+      "uncertainty": 7,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/TerjeKir/Weiss",
+        "tag": "v2.0",
+        "commit": "0db49c7270f5c6286a983390a5ea2780e1e0c9f4",
+        "license": "GPL-3.0"
       }
     }
   ]

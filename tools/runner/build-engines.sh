@@ -28,27 +28,27 @@ build_topple_075() {
     install -m 0755 "$1/build/Topple_0.7.5_legacy" "$2/$3"
 }
 
-build_blunder() (
-    cd -- "$1/blunder"
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v3 go build -mod=readonly -o "$2/$3" .
-)
-
 build_stash() {
-    make -C "$1/src" EXE=stash-bot CC="$cc" ARCH=x86-64-bmi2 EXT_OFLAGS="-march=x86-64-v3" -j"$(nproc)"
+    CFLAGS=-Wno-error=maybe-uninitialized make -C "$1/src" EXE=stash-bot CC="$cc" ARCH=x86-64-bmi2 EXT_OFLAGS="-march=x86-64-v3" -j"$(nproc)"
     install -m 0755 "$1/src/stash-bot" "$2/$3"
 }
 
-build_weiss() {
+build_weiss_010() {
     make -C "$1/src" bench-pext COMP="$cc" CFLAGS="-std=gnu11 -Wall -Wextra -Wshadow -O3 -flto -march=x86-64-v3"
+    install -m 0755 "$1/src/weiss" "$2/$3"
+}
+
+build_weiss_20() {
+    make -C "$1/src" basic CC="$cc" CFLAGS="-std=gnu11 -Wall -Wextra -Wshadow -O3 -flto -march=x86-64-v3 -DUSE_PEXT"
     install -m 0755 "$1/src/weiss" "$2/$3"
 }
 
 rows=$(jq -er '.engines[] | [.id, .source.repo, .source.commit] | @tsv' "$manifest")
 while IFS=$'\t' read -r id repo commit; do
     case "$id" in
-        blunder-6-1-0 | blunder-8-5-5) build=build_blunder ;;
-        stash-17-0 | stash-19-0) build=build_stash ;;
-        weiss-0-10) build=build_weiss ;;
+        stash-17-0 | stash-19-0 | stash-32-0) build=build_stash ;;
+        weiss-0-10) build=build_weiss_010 ;;
+        weiss-2-0) build=build_weiss_20 ;;
         topple-0-7-5) build=build_topple_075 ;;
         *) printf 'No build recipe for engine %s\n' "$id" >&2; exit 1 ;;
     esac
