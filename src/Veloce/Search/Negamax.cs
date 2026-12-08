@@ -262,23 +262,23 @@ internal sealed class Negamax
                 continue;
             }
 
+            var givesCheck = game.Position.GivesCheck(move);
+            if (pruneQuietMoves
+                && searchedMoves > 0
+                && !move.IsCapture
+                && move.PromotedPieceType == PromotedPieceType.None
+                && !givesCheck
+                && move != tableMove
+                && (i >= LateMovePruningBaseThreshold + depth * depth
+                    || staticEval.GetValueOrDefault() + FutilityMargin * depth <= alpha))
+            {
+                continue;
+            }
+
             game.MakeMoveUnchecked(move, out var delta);
             int score;
             try
             {
-                var givesCheck = game.IsInCheck();
-                if (pruneQuietMoves
-                    && searchedMoves > 0
-                    && !move.IsCapture
-                    && move.PromotedPieceType == PromotedPieceType.None
-                    && !givesCheck
-                    && move != tableMove
-                    && (i >= LateMovePruningBaseThreshold + depth * depth
-                        || staticEval.GetValueOrDefault() + FutilityMargin * depth <= alpha))
-                {
-                    continue;
-                }
-
                 _accumulators.Apply(ply, delta);
                 var childDepth = GetChildDepth(depth, givesCheck || (extendTableMove && move == tableMove));
                 if (searchedMoves == 0)
