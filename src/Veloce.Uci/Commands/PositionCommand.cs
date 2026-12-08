@@ -48,11 +48,7 @@ internal static class PositionCommand
         while (index < commandParts.Length)
         {
             var move = commandParts[index++];
-            try
-            {
-                engine.MakeUciMove(move);
-            }
-            catch (ArgumentException)
+            if (!engine.TryMakeUciMove(move))
             {
                 output.WriteLine(UciFormatting.FormatInfoString($"illegal move: {move}"));
                 break;

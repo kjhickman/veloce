@@ -137,7 +137,7 @@ public class GoCommandTests
     [Arguments("go infinite mate 1")]
     public async Task GoParse_SearchWaitsForStop(string command)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
 
         await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnStop);
     }
@@ -152,7 +152,7 @@ public class GoCommandTests
     [Arguments("go wtime 0 btime 60000")]
     public async Task GoParse_SearchDeliversBestMoveOnCompletion(string command)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
 
         await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnCompletion);
     }
@@ -165,7 +165,7 @@ public class GoCommandTests
     [Arguments("go infinite mate 2", null)]
     public async Task GoParse_ParsesMateLimit(string command, int? mate)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
 
         await Assert.That(request.Limits.Mate).IsEqualTo(mate);
     }
@@ -173,7 +173,7 @@ public class GoCommandTests
     [Test]
     public async Task GoParse_PonderWithoutLimits_WaitsForStopAfterPonderHit()
     {
-        var request = GoCommand.Parse(["go", "ponder"], whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
+        var request = GoCommand.Parse(["go", "ponder"], new VeloceEngine(), moveOverheadMilliseconds: 0);
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(new SearchLimits(), BestMoveDelivery.OnStop));
 
         await Assert.That(request).IsEqualTo(expected);
@@ -182,7 +182,7 @@ public class GoCommandTests
     [Test]
     public async Task GoParse_PonderWithClock_DeliversBestMoveOnCompletionAfterPonderHit()
     {
-        var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
+        var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
         var limits = new SearchLimits(Time: new TimeBudget(TimeSpan.FromMilliseconds(1475), TimeSpan.FromMilliseconds(2950)));
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(limits, BestMoveDelivery.OnCompletion));
 
@@ -194,7 +194,7 @@ public class GoCommandTests
     [Arguments("go perft -2", 0)]
     public async Task GoParse_PerftUsesNonNegativeDepth(string command, int depth)
     {
-        var request = GoCommand.Parse(command.Split(' '), whiteToMove: true, moveOverheadMilliseconds: 0, legalMoves: []);
+        var request = GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
 
         await Assert.That(request).IsEqualTo(new GoRequest.Perft(depth));
     }
@@ -208,10 +208,21 @@ public class GoCommandTests
     {
         var request = ParseFromStartPosition(command);
 
-        await Assert.That(request.Limits.SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(expectedMoves.Split(' '));
+        await Assert.That(request.Limits.SearchMoves).IsEquivalentTo(GeneratedMoves(new VeloceEngine(), expectedMoves));
         await Assert.That(request.Limits.Depth).IsEqualTo(depth);
         await Assert.That(request.Limits.Time is not null).IsEqualTo(hasTime);
         await Assert.That(request.NoLegalSearchMoves).IsFalse();
+    }
+
+    [Test]
+    public async Task GoParse_SpecialSearchMovesEqualGeneratedMoves()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("r3k3/1P6/8/3pP3/8/8/8/R3K2R w KQ d6 0 1"));
+
+        var request = (GoRequest.Search)GoCommand.Parse("go searchmoves e5d6 E1G1 e1c1 b7a8Q b7b8n".Split(' '), engine, 0);
+
+        await Assert.That(request.Limits.SearchMoves).IsEquivalentTo(GeneratedMoves(engine, "e5d6 e1g1 e1c1 b7a8q b7b8n"));
     }
 
     [Test]
@@ -308,10 +319,21 @@ public class GoCommandTests
 
     private static GoRequest.Search ParseFromStartPosition(string command)
     {
-        var engine = new VeloceEngine();
+        return (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), 0);
+    }
+
+    private static Move[] GeneratedMoves(VeloceEngine engine, string uciMoves)
+    {
         Span<Move> legalMoves = stackalloc Move[218];
         var legalMoveCount = engine.WriteLegalMoves(legalMoves);
-        return (GoRequest.Search)GoCommand.Parse(command.Split(' '), true, 0, legalMoves[..legalMoveCount]);
+        var moves = uciMoves.Split(' ');
+        var generated = new Move[moves.Length];
+        for (var i = 0; i < moves.Length; i++)
+        {
+            generated[i] = TestMoves.Find(legalMoves, legalMoveCount, moves[i]);
+        }
+
+        return generated;
     }
 
     private static (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes) Limits(int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
