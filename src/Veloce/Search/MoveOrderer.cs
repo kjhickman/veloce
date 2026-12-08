@@ -228,6 +228,11 @@ internal sealed class MoveOrderer(QuietHistory history)
             }
         }
 
+        return QuietHistoryScore(ply, move);
+    }
+
+    public int QuietHistoryScore(int ply, Move move)
+    {
         var (previous, beforePrevious) = GetPreviousMoves(ply);
         return history.Score(move, previous, beforePrevious);
     }
