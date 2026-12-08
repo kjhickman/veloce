@@ -40,6 +40,24 @@ public class ResultStoreTests
     }
 
     [Test]
+    public async Task WorktreeRunsLandInTheMainCheckoutAndAreReusableFromAnyCheckout()
+    {
+        using var sandbox = new RunnerFixture();
+        var main = Path.Combine(sandbox.Root, "main");
+        var worktree = new Repository(Path.Combine(sandbox.Root, "worktree"), main);
+        var (_, store, id, key, plan, run) = BeginSprt(worktree);
+        await using var disposable = run;
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "sprt_h1");
+        await run.FinalizeAsync(evidence, default);
+
+        await Assert.That(run.Files.Root).IsEqualTo(Path.Combine(main, "artifacts", "results", "sprt", id.Value));
+        await Assert.That(Directory.Exists(Path.Combine(worktree.Root, "artifacts"))).IsFalse();
+        foreach (var other in new[] { new Repository(Path.Combine(sandbox.Root, "other worktree"), main), new Repository(main, main) })
+            await Assert.That((await store.FindReusableAsync(other, key, plan, default))!.Outcome)
+                .IsEqualTo(new RunOutcome.Decided(run.Files.Root, SprtDecision.H1, Reused: true));
+    }
+
+    [Test]
     public async Task CompletedEventOverridesMisleadingHumanH1AndChildCannotSpoofMetadata()
     {
         using var sandbox = new RunnerFixture();
@@ -142,7 +160,7 @@ public class ResultStoreTests
     public async Task GauntletFinalizesWithTheVeloceRating(string termination)
     {
         using var sandbox = new RunnerFixture();
-        var repo = new Repository(sandbox.Root);
+        var repo = new Repository(sandbox.Root, sandbox.Root);
         var id = RunId.New();
         var plan = RunnerFixture.Gauntlet(BookHash);
         await using var run = new ResultStore().Begin(repo, id, plan, null, Snapshots(repo), isDirty: true);
@@ -157,9 +175,11 @@ public class ResultStoreTests
 
     private static readonly string BookHash = new('a', 64);
 
-    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.Sprt, ResultRun) BeginSprt(RunnerFixture sandbox)
+    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.Sprt, ResultRun) BeginSprt(RunnerFixture sandbox) =>
+        BeginSprt(new Repository(sandbox.Root, sandbox.Root));
+
+    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.Sprt, ResultRun) BeginSprt(Repository repo)
     {
-        var repo = new Repository(sandbox.Root);
         var id = RunId.New();
         var store = new ResultStore();
         var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), BookHash, SprtBounds.Create(SprtMode.Gain));

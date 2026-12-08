@@ -52,7 +52,7 @@ public class TournamentRunnerTests
         await Assert.That(async () => await setup.Runner.RunAsync(Request(), _ => { }, cancel.Token)).Throws<OperationCanceledException>();
 
         await Assert.That(setup.Host.Executions).IsEqualTo(1);
-        var result = new EvidenceFiles(Directory.GetDirectories(Path.Combine(fixture.Candidate, "artifacts", "results", "sprt")).Single());
+        var result = new EvidenceFiles(Directory.GetDirectories(Path.Combine(fixture.Main, "artifacts", "results", "sprt")).Single());
         await Assert.That(File.Exists(result.RunLog)).IsFalse();
         await Assert.That(File.Exists(result.RunLog + ".partial")).IsTrue();
         await Assert.That(Directory.Exists(setup.Host.EngineDirectories.Single())).IsFalse();

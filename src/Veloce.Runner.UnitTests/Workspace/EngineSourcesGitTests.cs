@@ -37,11 +37,25 @@ public class EngineSourcesGitTests
     }
 
     [Test]
+    public async Task FindsTheMainCheckoutFromALinkedWorktreeAndFromItself()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var sources = new EngineSources(new ChildProcesses());
+
+        var fromWorktree = await sources.FindRepositoryAsync(Path.Combine(fixture.Candidate, "src"), default);
+        var fromMain = await sources.FindRepositoryAsync(Path.Combine(fixture.Main, "src"), default);
+
+        await Assert.That(fromWorktree).IsEqualTo(new Repository(fixture.Candidate, fixture.Main));
+        await Assert.That(fromMain).IsEqualTo(new Repository(fixture.Main, fixture.Main));
+    }
+
+    [Test]
     public async Task DirtyCaptureUsesOnDiskBytesAndIgnoresIgnoredOrOutOfScopeFiles()
     {
         using var sandbox = new RunnerFixture();
         var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
-        var repo = new Repository(fixture.Candidate);
+        var repo = new Repository(fixture.Candidate, fixture.Main);
         var sources = new EngineSources(new ChildProcesses());
         var before = await sources.CaptureAsync(repo, Request(SourcePolicy.Clean), Path.Combine(sandbox.Root, "before"), default);
         RunnerFixture.Write(repo.Root, "README.md", "modified outside scope");
@@ -77,7 +91,7 @@ public class EngineSourcesGitTests
     {
         using var sandbox = new RunnerFixture();
         var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
-        var repo = new Repository(fixture.Candidate);
+        var repo = new Repository(fixture.Candidate, fixture.Main);
         const string relative = "src/Veloce/delete.txt";
         var path = Path.Combine(repo.Root, relative);
         if (kind == "skip-worktree")
@@ -107,7 +121,7 @@ public class EngineSourcesGitTests
         var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root, createBaseline: false);
         var sources = new EngineSources(new ChildProcesses());
         var refs = await fixture.GitAsync("show-ref");
-        await Assert.That(async () => await sources.CaptureAsync(new Repository(fixture.Candidate), Request(SourcePolicy.Clean),
+        await Assert.That(async () => await sources.CaptureAsync(new Repository(fixture.Candidate, fixture.Main), Request(SourcePolicy.Clean),
             Path.Combine(sandbox.Root, "missing-baseline"), default)).Throws<RunnerException>();
         await Assert.That(await fixture.GitAsync("show-ref")).IsEqualTo(refs);
     }
@@ -118,7 +132,7 @@ public class EngineSourcesGitTests
         using var sandbox = new RunnerFixture();
         var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
         var scratch = Path.Combine(sandbox.Root, "job");
-        var snapshots = await new EngineSources(new ChildProcesses()).CaptureAsync(new Repository(fixture.Candidate), Request(SourcePolicy.Clean), scratch, default);
+        var snapshots = await new EngineSources(new ChildProcesses()).CaptureAsync(new Repository(fixture.Candidate, fixture.Main), Request(SourcePolicy.Clean), scratch, default);
         RunnerFixture.Write(fixture.Candidate, "src/Veloce/engine.txt", "after capture");
         var calls = new List<ProcessStartInfo>();
         var source = new EngineSources(new FakeProcesses

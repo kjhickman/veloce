@@ -106,7 +106,7 @@ internal sealed class ResultStore
     }
 
     private static string MatchDirectory(Repository repo, MatchPlan plan) =>
-        Path.Combine(repo.Root, "artifacts", "results", plan is MatchPlan.Sprt ? "sprt" : "gauntlet");
+        Path.Combine(repo.MainRoot, "artifacts", "results", plan is MatchPlan.Sprt ? "sprt" : "gauntlet");
 }
 
 internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, StreamWriter log) : IAsyncDisposable

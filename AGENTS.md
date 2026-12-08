@@ -105,7 +105,7 @@ The runner uses these settings:
 - Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` once gains get small.
 - Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
 
-A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT, a time loss also fails the run. In gauntlets, a time loss is a game result that Ordo counts, so it does not fail the run. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/`. Use `just check-pgn` on `games.pgn` for SPRT, or `just check-gauntlet-pgn` for gauntlets, and `just check-log` on the raw `fastchess.log` in that directory.
+A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT, a time loss also fails the run. In gauntlets, a time loss is a game result that Ordo counts, so it does not fail the run. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Use `just check-pgn` on `games.pgn` for SPRT, or `just check-gauntlet-pgn` for gauntlets, and `just check-log` on the raw `fastchess.log` in that directory.
 
 Interpretation rule:
 
@@ -128,7 +128,7 @@ The `v=3` reuse key hashes candidate and baseline inputs within `global.json`, r
 
 Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, opening book, or packaged engine releases change. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
 
-Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
+Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/` in the main checkout. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 
 ## Generated Files
 
