@@ -5,23 +5,71 @@ namespace Veloce.Evaluation.Nnue;
 
 internal readonly struct Vector256Kernel : IKernel
 {
-    public static void Update(
-        in HiddenLayer source,
-        ref HiddenLayer target,
-        in HiddenLayer firstRemoved,
-        in HiddenLayer secondRemoved,
-        in HiddenLayer firstAdded,
-        in HiddenLayer secondAdded)
+    public static void SubAdd(in Accumulator source, ref Accumulator target, FeatureRows removed, FeatureRows added)
     {
-        var sources = Vectors(source);
-        var removed0 = Vectors(firstRemoved);
-        var removed1 = Vectors(secondRemoved);
-        var added0 = Vectors(firstAdded);
-        var added1 = Vectors(secondAdded);
-        var targets = MemoryMarshal.Cast<short, Vector256<short>>((Span<short>)target);
-        for (var i = 0; i < targets.Length; i++)
+        var whiteSources = Vectors(source.White);
+        var blackSources = Vectors(source.Black);
+        var whiteRemoved = Vectors(removed.White);
+        var blackRemoved = Vectors(removed.Black);
+        var whiteAdded = Vectors(added.White);
+        var blackAdded = Vectors(added.Black);
+        var whiteTargets = Targets(ref target.White);
+        var blackTargets = Targets(ref target.Black);
+        for (var i = 0; i < whiteTargets.Length; i++)
         {
-            targets[i] = sources[i] - removed0[i] - removed1[i] + added0[i] + added1[i];
+            whiteTargets[i] = whiteSources[i] - whiteRemoved[i] + whiteAdded[i];
+            blackTargets[i] = blackSources[i] - blackRemoved[i] + blackAdded[i];
+        }
+    }
+
+    public static void SubSubAdd(
+        in Accumulator source,
+        ref Accumulator target,
+        FeatureRows firstRemoved,
+        FeatureRows secondRemoved,
+        FeatureRows added)
+    {
+        var whiteSources = Vectors(source.White);
+        var blackSources = Vectors(source.Black);
+        var whiteRemoved0 = Vectors(firstRemoved.White);
+        var blackRemoved0 = Vectors(firstRemoved.Black);
+        var whiteRemoved1 = Vectors(secondRemoved.White);
+        var blackRemoved1 = Vectors(secondRemoved.Black);
+        var whiteAdded = Vectors(added.White);
+        var blackAdded = Vectors(added.Black);
+        var whiteTargets = Targets(ref target.White);
+        var blackTargets = Targets(ref target.Black);
+        for (var i = 0; i < whiteTargets.Length; i++)
+        {
+            whiteTargets[i] = whiteSources[i] - whiteRemoved0[i] - whiteRemoved1[i] + whiteAdded[i];
+            blackTargets[i] = blackSources[i] - blackRemoved0[i] - blackRemoved1[i] + blackAdded[i];
+        }
+    }
+
+    public static void SubSubAddAdd(
+        in Accumulator source,
+        ref Accumulator target,
+        FeatureRows firstRemoved,
+        FeatureRows secondRemoved,
+        FeatureRows firstAdded,
+        FeatureRows secondAdded)
+    {
+        var whiteSources = Vectors(source.White);
+        var blackSources = Vectors(source.Black);
+        var whiteRemoved0 = Vectors(firstRemoved.White);
+        var blackRemoved0 = Vectors(firstRemoved.Black);
+        var whiteRemoved1 = Vectors(secondRemoved.White);
+        var blackRemoved1 = Vectors(secondRemoved.Black);
+        var whiteAdded0 = Vectors(firstAdded.White);
+        var blackAdded0 = Vectors(firstAdded.Black);
+        var whiteAdded1 = Vectors(secondAdded.White);
+        var blackAdded1 = Vectors(secondAdded.Black);
+        var whiteTargets = Targets(ref target.White);
+        var blackTargets = Targets(ref target.Black);
+        for (var i = 0; i < whiteTargets.Length; i++)
+        {
+            whiteTargets[i] = whiteSources[i] - whiteRemoved0[i] - whiteRemoved1[i] + whiteAdded0[i] + whiteAdded1[i];
+            blackTargets[i] = blackSources[i] - blackRemoved0[i] - blackRemoved1[i] + blackAdded0[i] + blackAdded1[i];
         }
     }
 
@@ -44,4 +92,7 @@ internal readonly struct Vector256Kernel : IKernel
 
     private static ReadOnlySpan<Vector256<short>> Vectors(in HiddenLayer layer) =>
         MemoryMarshal.Cast<short, Vector256<short>>((ReadOnlySpan<short>)layer);
+
+    private static Span<Vector256<short>> Targets(ref HiddenLayer layer) =>
+        MemoryMarshal.Cast<short, Vector256<short>>((Span<short>)layer);
 }
