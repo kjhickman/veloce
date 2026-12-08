@@ -128,7 +128,7 @@ The `v=3` reuse key hashes candidate and baseline inputs within `global.json`, r
 
 Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, opening book, or packaged engine releases change. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
 
-Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. Blunder 6.1.0 caps its hash at 256 MB, so gauntlet hashes above 256 are not valid for the current roster. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
+Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/`. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 
 ## Generated Files
 

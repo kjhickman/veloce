@@ -32,7 +32,7 @@ FROM --platform=$BUILDPLATFORM ubuntu:24.04 AS engines
 ARG BUILDARCH
 RUN apt-get update \
     && if [ "$BUILDARCH" = amd64 ]; then cc_pkgs="gcc g++"; else cc_pkgs="gcc-x86-64-linux-gnu g++-x86-64-linux-gnu"; fi \
-    && apt-get install -y --no-install-recommends ca-certificates cmake $cc_pkgs git golang-go jq make \
+    && apt-get install -y --no-install-recommends ca-certificates cmake $cc_pkgs git jq make \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY tools/runner/build-engines.sh tools/runner/engines.json tools/runner/
