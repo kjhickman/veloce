@@ -9,11 +9,11 @@ use bullet::{
     value::{ValueTrainerBuilder, loader::DirectSequentialDataLoader},
 };
 
-use crate::net::{HIDDEN_SIZE, INPUT_COUNT, QA, QB, SCALE};
+use crate::net::{INPUT_COUNT, QA, QB, SCALE};
 
 const CHECKPOINT_DIRECTORY: &str = "artifacts/nnue/checkpoints";
 
-pub fn run(data: &str, id: &str, superbatches: usize, lr_step: usize) {
+pub fn run(data: &str, id: &str, hidden: usize, superbatches: usize, lr_step: usize) {
     let mut trainer = ValueTrainerBuilder::default()
         .dual_perspective()
         .optimiser(AdamW)
@@ -26,8 +26,8 @@ pub fn run(data: &str, id: &str, superbatches: usize, lr_step: usize) {
         ])
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
         .build(|builder, stm_inputs, ntm_inputs| {
-            let l0 = builder.new_affine("l0", INPUT_COUNT, HIDDEN_SIZE);
-            let l1 = builder.new_affine("l1", 2 * HIDDEN_SIZE, 1);
+            let l0 = builder.new_affine("l0", INPUT_COUNT, hidden);
+            let l1 = builder.new_affine("l1", 2 * hidden, 1);
             let stm_hidden = l0.forward(stm_inputs).screlu();
             let ntm_hidden = l0.forward(ntm_inputs).screlu();
             l1.forward(stm_hidden.concat(ntm_hidden))
