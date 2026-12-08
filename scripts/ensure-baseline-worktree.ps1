@@ -1,6 +1,10 @@
+param(
+    [string]$RepoRoot = (Join-Path $PSScriptRoot '..')
+)
+
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
+$repoRoot = Resolve-Path $RepoRoot
 $worktreePath = Join-Path $repoRoot 'worktrees/baseline'
 
 function Invoke-Git {
@@ -19,7 +23,7 @@ if ($LASTEXITCODE -ne 0) {
 
 if (-not (Test-Path $worktreePath)) {
     New-Item -ItemType Directory -Path (Split-Path $worktreePath -Parent) -Force | Out-Null
-    Invoke-Git @('worktree', 'add', $worktreePath, 'baseline')
+    Invoke-Git @('worktree', 'add', '--detach', $worktreePath, 'baseline')
     exit 0
 }
 
@@ -32,7 +36,7 @@ if ($status) {
     throw "Baseline worktree has local changes: $worktreePath"
 }
 
-& git -C $worktreePath checkout baseline
+& git -C $worktreePath checkout --detach baseline
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to checkout baseline in $worktreePath"
 }
