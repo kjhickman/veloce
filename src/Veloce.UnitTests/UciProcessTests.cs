@@ -217,7 +217,7 @@ public class UciProcessTests
 
         await SendLine(process, $"setoption name EvalFile value {network.Path}");
         await SendLine(process, "position fen 7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1");
-        await SendLine(process, "go nodes 3407");
+        await SendLine(process, "go nodes 2515");
         var output = await ReadUntilBestMove(process);
 
         await SendLine(process, "quit");

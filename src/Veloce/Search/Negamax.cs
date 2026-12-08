@@ -42,6 +42,11 @@ internal sealed class Negamax
 
     private const int MaxFailedQuietsTracked = 64;
 
+    private const int InternalIterativeReductionMinDepth = 4;
+
+    private const int StaticEvalStackMargin = 8;
+    private const int NoStaticEval = int.MinValue;
+
     private static readonly int[,] LateMoveReductions = CreateLateMoveReductions();
 
     private readonly TranspositionTable _transpositions;
@@ -49,6 +54,7 @@ internal sealed class Negamax
     private readonly PawnCorrectionHistory _corrections;
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
     private readonly long _nodeLimit;
+    private readonly int[] _staticEvals = new int[MaxSearchPly + StaticEvalStackMargin];
     private long _nodes;
     private int _selectiveDepth;
 
@@ -89,6 +95,7 @@ internal sealed class Negamax
         var searchedMoves = 0;
         Span<bool> losingCaptures = stackalloc bool[moveCount];
         StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
+        StoreStaticEval(0, game.IsInCheck() ? NoStaticEval : EvaluateCorrected(game, 0));
 
         for (var i = 0; i < moveCount; i++)
         {
@@ -163,8 +170,15 @@ internal sealed class Negamax
             return Quiescence(game, alpha, beta, ply, 0, cancellationToken);
         }
 
+        var isPvNode = (long)beta - alpha > 1;
+        alpha = Math.Max(alpha, -Score.Mate + ply);
+        beta = Math.Min(beta, Score.Mate - ply - 1);
+        if (alpha >= beta)
+        {
+            return alpha;
+        }
+
         var originalAlpha = alpha;
-        var isPvNode = (long)beta - originalAlpha > 1;
         var isSingularSearch = excludedMove != Move.NullMove;
         var key = GetTranspositionKey(game);
         if (_transpositions.TryGet(key, out var entry))
@@ -192,11 +206,13 @@ internal sealed class Negamax
         var inCheck = game.IsInCheck();
         var rawEval = inCheck ? 0 : Evaluate(game, ply);
         int? staticEval = inCheck ? null : _corrections.Correct(game.Position, rawEval);
+        StoreStaticEval(ply, staticEval ?? NoStaticEval);
+        var improving = staticEval is int currentEval && IsImproving(ply, currentEval);
         var canPrune = !isPvNode && alpha > -Score.MateThreshold && beta < Score.MateThreshold;
         if (canPrune
             && staticEval is int eval
             && depth <= ReverseFutilityMaxDepth
-            && eval - ReverseFutilityMargin * depth >= beta)
+            && eval - ReverseFutilityMargin * (depth - (improving ? 1 : 0)) >= beta)
         {
             return eval;
         }
@@ -208,6 +224,11 @@ internal sealed class Negamax
             {
                 return nullScore >= Score.MateThreshold ? beta : nullScore;
             }
+        }
+
+        if (!isSingularSearch && depth >= InternalIterativeReductionMinDepth && entry.Move == default)
+        {
+            depth--;
         }
 
         Span<Move> moves = stackalloc Move[218];
@@ -246,6 +267,7 @@ internal sealed class Negamax
         var searchedMoves = 0;
         var pruneQuietMoves = canPrune && staticEval.HasValue && depth <= QuietMovePruningMaxDepth;
         var pruneLosingExchanges = canPrune && !inCheck && depth <= SeePruningMaxDepth;
+        var lateMovePruningThreshold = (LateMovePruningBaseThreshold + depth * depth) / (improving ? 1 : 2);
         Span<Move> failedQuiets = stackalloc Move[MaxFailedQuietsTracked];
         var failedQuietCount = 0;
         Span<bool> losingCaptures = stackalloc bool[moveCount];
@@ -278,7 +300,7 @@ internal sealed class Negamax
                 && move.PromotedPieceType == PromotedPieceType.None
                 && !givesCheck
                 && move != tableMove
-                && (i >= LateMovePruningBaseThreshold + depth * depth
+                && (i >= lateMovePruningThreshold
                     || staticEval.GetValueOrDefault() + FutilityMargin * depth <= alpha))
             {
                 continue;
@@ -392,6 +414,28 @@ internal sealed class Negamax
         return NullMoveBaseReduction
             + depth / NullMoveDepthDivisor
             + Math.Min(evalMargin / NullMoveEvalMarginDivisor, NullMoveMaxEvalMarginReduction);
+    }
+
+    private void StoreStaticEval(int ply, int staticEval)
+    {
+        if (ply < _staticEvals.Length)
+        {
+            _staticEvals[ply] = staticEval;
+        }
+    }
+
+    private int StaticEvalAt(int ply) => ply >= 0 && ply < _staticEvals.Length ? _staticEvals[ply] : NoStaticEval;
+
+    private bool IsImproving(int ply, int staticEval)
+    {
+        var twoPliesUp = StaticEvalAt(ply - 2);
+        if (twoPliesUp != NoStaticEval)
+        {
+            return staticEval > twoPliesUp;
+        }
+
+        var fourPliesUp = StaticEvalAt(ply - 4);
+        return fourPliesUp == NoStaticEval || staticEval > fourPliesUp;
     }
 
     private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;
