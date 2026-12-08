@@ -68,7 +68,7 @@ function Invoke-ThreadedBench([string]$EnginePath) {
     }
 }
 
-function Get-Median([int64[]]$Values) {
+function Get-Median([double[]]$Values) {
     $sorted = $Values | Sort-Object
     $mid = [int][Math]::Floor($sorted.Count / 2)
     if ($sorted.Count % 2) { return [double]$sorted[$mid] }
@@ -117,11 +117,21 @@ foreach ($name in 'candidate', 'baseline') {
 $diff = ($stats.candidate.Median / $stats.baseline.Median - 1) * 100
 Write-Host ("median difference: {0:+0.00;-0.00}%" -f $diff)
 
-if ($stats.candidate.Min -gt $stats.baseline.Max) {
-    Write-Host "speedup: candidate min nps is above baseline max nps over $Runs runs each"
-} elseif ($stats.candidate.Max -lt $stats.baseline.Min) {
-    Write-Host "slowdown: candidate max nps is below baseline min nps over $Runs runs each"
+$minMedianRatio = 1.015
+$minAgreeingShare = 0.8
+$ratios = [double[]]@(for ($i = 0; $i -lt $Runs; $i++) { $results.candidate[$i].Nps / $results.baseline[$i].Nps })
+for ($i = 0; $i -lt $Runs; $i++) { Write-Host ("pair {0} ratio: {1:0.0000}" -f ($i + 1), $ratios[$i]) }
+$medianRatio = Get-Median $ratios
+$faster = @($ratios | Where-Object { $_ -gt 1 }).Count
+$slower = @($ratios | Where-Object { $_ -lt 1 }).Count
+$required = [int][Math]::Ceiling($minAgreeingShare * $Runs)
+Write-Host ("median ratio: {0:0.0000}, candidate faster in {1}/{2} pairs, slower in {3}/{2}, {4} needed" -f $medianRatio, $faster, $Runs, $slower, $required)
+
+if ($medianRatio -ge $minMedianRatio -and $faster -ge $required) {
+    Write-Host "speedup: median ratio is at least $minMedianRatio and the candidate is faster in at least $required of $Runs pairs"
+} elseif ($medianRatio -le 1 / $minMedianRatio -and $slower -ge $required) {
+    Write-Host "slowdown: median ratio is at most 1/$minMedianRatio and the candidate is slower in at least $required of $Runs pairs"
 } else {
-    Write-Host "inconclusive: candidate min nps is not above baseline max nps over $Runs runs each"
+    Write-Host "inconclusive: needs median ratio of at least $minMedianRatio (or at most 1/$minMedianRatio) with at least $required of $Runs pairs agreeing"
 }
 exit 0
