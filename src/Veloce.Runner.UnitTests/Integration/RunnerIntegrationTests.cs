@@ -39,22 +39,22 @@ public class RunnerIntegrationTests
         await Assert.That(looseAnchors.Engines.SequenceEqual(roster.Engines)).IsTrue();
         var fixedAnchors = roster.Select(new RosterSelection(anchorMode: AnchorMode.Fixed), 1);
         await Assert.That(fixedAnchors.Engines.SequenceEqual(roster.Engines)).IsTrue();
-        var band = roster.Select(new RosterSelection(minElo: 1900, maxElo: 2700), 1);
-        await Assert.That(band.Engines.All(engine => engine.Rating is >= 1900 and <= 2700)).IsTrue();
+        var band = roster.Select(new RosterSelection(minElo: 3000, maxElo: 3300), 1);
+        await Assert.That(band.Engines.All(engine => engine.Rating is >= 3000 and <= 3300)).IsTrue();
         await Assert.That(band.Engines.Length).IsGreaterThan(0);
     }
 
     [Test]
-    public async Task PackagedRosterIsSixBlitzEnginesSpanningTheVeloceBand()
+    public async Task PackagedRosterIsFiveBlitzEnginesSpanningTheVeloceBand()
     {
         var roster = await OpponentRoster.LoadAsync(Path.Combine(RunnerFixture.FindRepositoryRoot(), "tools", "runner", "engines.json"), default);
         var enabled = roster.Select(new RosterSelection(), 1).Engines;
 
         await Assert.That(roster.CcrlList).IsEqualTo("Blitz");
-        await Assert.That(enabled.Length).IsEqualTo(6);
-        await Assert.That(enabled.All(engine => engine.SupportsHash)).IsTrue();
-        await Assert.That(enabled.Count(engine => engine.Rating < 3100)).IsGreaterThanOrEqualTo(2);
-        await Assert.That(enabled.Count(engine => engine.Rating > 3200)).IsGreaterThanOrEqualTo(2);
+        await Assert.That(enabled.Length).IsEqualTo(5);
+        await Assert.That(enabled.All(engine => engine.SupportsHash && engine.Rating >= 3000)).IsTrue();
+        await Assert.That(enabled.Count(engine => engine.Rating < 3300)).IsGreaterThanOrEqualTo(2);
+        await Assert.That(enabled.Count(engine => engine.Rating > 3300)).IsGreaterThanOrEqualTo(2);
     }
 
     [Test]

@@ -33,23 +33,29 @@ build_stash() {
     install -m 0755 "$1/src/stash-bot" "$2/$3"
 }
 
-build_weiss_010() {
-    make -C "$1/src" bench-pext COMP="$cc" CFLAGS="-std=gnu11 -Wall -Wextra -Wshadow -O3 -flto -march=x86-64-v3"
-    install -m 0755 "$1/src/weiss" "$2/$3"
-}
-
 build_weiss_20() {
     make -C "$1/src" basic CC="$cc" CFLAGS="-std=gnu11 -Wall -Wextra -Wshadow -O3 -flto -march=x86-64-v3 -DUSE_PEXT"
     install -m 0755 "$1/src/weiss" "$2/$3"
 }
 
+build_ethereal_1275() {
+    make -C "$1/src" pext CC="$cc" CFLAGS="-O3 -std=gnu11 -Wall -Wextra -Wshadow -DNDEBUG -flto -march=x86-64-v3"
+    install -m 0755 "$1/src/Ethereal" "$2/$3"
+}
+
+build_smallbrain_70() {
+    make -C "$1/src" CXX="$cxx" NATIVE="-march=x86-64-v3" -j"$(nproc)"
+    install -m 0755 "$1/src/smallbrain" "$2/$3"
+}
+
 rows=$(jq -er '.engines[] | [.id, .source.repo, .source.commit] | @tsv' "$manifest")
 while IFS=$'\t' read -r id repo commit; do
     case "$id" in
-        stash-17-0 | stash-19-0 | stash-32-0) build=build_stash ;;
-        weiss-0-10) build=build_weiss_010 ;;
+        stash-32-0) build=build_stash ;;
         weiss-2-0) build=build_weiss_20 ;;
         topple-0-7-5) build=build_topple_075 ;;
+        ethereal-12-75) build=build_ethereal_1275 ;;
+        smallbrain-7-0) build=build_smallbrain_70 ;;
         *) printf 'No build recipe for engine %s\n' "$id" >&2; exit 1 ;;
     esac
     [[ $commit =~ ^[0-9a-f]{40}$ ]] || { printf 'Invalid commit for engine %s\n' "$id" >&2; exit 1; }
