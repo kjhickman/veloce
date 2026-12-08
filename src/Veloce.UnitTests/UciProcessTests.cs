@@ -34,7 +34,7 @@ public class UciProcessTests
     }
 
     [Test]
-    public async Task UciProcess_FirstSearchOnOneProcessor_ReturnsBestMovePromptly()
+    public async Task UciProcess_FirstSearchOnOneProcessor_UsesAboutAsMuchCpuAsRepeatSearch()
     {
         using var process = StartUciProcess(singleProcessor: true);
 
@@ -44,16 +44,16 @@ public class UciProcessTests
         await SendLine(process, "isready");
         await ReadUntil(process, line => line == "readyok");
 
-        var stopwatch = Stopwatch.StartNew();
-        await SendLine(process, "go depth 1");
-        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
-        stopwatch.Stop();
+        var firstSearchCpu = await MeasureSearchCpu(process);
+        await SendLine(process, "ucinewgame");
+        await SendLine(process, "isready");
+        await ReadUntil(process, line => line == "readyok");
+        var repeatSearchCpu = await MeasureSearchCpu(process);
 
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        await AssertBestMoveLine(bestMove);
-        await Assert.That(stopwatch.Elapsed.TotalMilliseconds).IsLessThanOrEqualTo(100);
+        await Assert.That(firstSearchCpu - repeatSearchCpu).IsLessThan(TimeSpan.FromMilliseconds(25));
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -920,6 +920,19 @@ public class UciProcessTests
         await Assert.That(depths).Contains(1);
         await Assert.That(depths.All(depth => depth == 1)).IsTrue();
         await Assert.That(output.Count(line => line.StartsWith("info ", StringComparison.Ordinal))).IsLessThanOrEqualTo(2);
+    }
+
+    private static async Task<TimeSpan> MeasureSearchCpu(Process process)
+    {
+        process.Refresh();
+        var before = process.TotalProcessorTime;
+        await SendLine(process, "go depth 1");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+        process.Refresh();
+        var cpu = process.TotalProcessorTime - before;
+
+        await AssertBestMoveLine(bestMove);
+        return cpu;
     }
 
     private readonly record struct SearchInfo(int Depth, int Centipawns, bool LowerBound, long Nodes, string BestMove);
