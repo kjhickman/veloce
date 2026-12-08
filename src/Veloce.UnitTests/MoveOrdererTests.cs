@@ -55,6 +55,22 @@ public class MoveOrdererTests
         await Assert.That(FirstQuietAfter(history, replies, afterD5)).IsEqualTo("f1c4");
     }
 
+    [Test]
+    public async Task IndexOfFirstMax_ReturnsTheEarliestMaximumForEveryLength()
+    {
+        var random = new Random(7);
+        for (var length = 1; length <= 64; length++)
+        {
+            for (var trial = 0; trial < 50; trial++)
+            {
+                var scores = Enumerable.Range(0, length).Select(_ => random.Next(-3, 3) * 100_000).ToArray();
+                var expected = Array.IndexOf(scores, scores.Max());
+
+                await Assert.That(MoveOrderer.IndexOfFirstMax(scores)).IsEqualTo(expected);
+            }
+        }
+    }
+
     private static Move[] LegalMoves(string fen)
     {
         var game = new Game(Fen.Parse(fen));
