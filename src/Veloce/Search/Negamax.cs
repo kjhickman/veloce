@@ -33,6 +33,7 @@ internal sealed class Negamax
     private const int LateMoveReductionMinDepth = 3;
     private const int LateMoveReductionMinSearchedMoves = 2;
     private const int LateMoveReductionTableSize = 64;
+    private const int LateMoveReductionHistoryDivisor = 8_192;
 
     private const int SingularMinDepth = 8;
     private const int SingularTableDepthMargin = 3;
@@ -322,7 +323,7 @@ internal sealed class Negamax
                 }
                 else
                 {
-                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, givesCheck, alpha, beta, isPvNode);
+                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, givesCheck, alpha, beta, isPvNode, improving);
                     score = -Search(game, childDepth - reduction, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
                     if (reduction > 0 && score > alpha)
                     {
@@ -445,7 +446,7 @@ internal sealed class Negamax
 
     private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;
 
-    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta, bool isPvNode)
+    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta, bool isPvNode, bool improving)
     {
         if (depth >= LateMoveReductionMinDepth
             && searchedMoves >= LateMoveReductionMinSearchedMoves
@@ -457,8 +458,11 @@ internal sealed class Negamax
             && alpha > -Score.MateThreshold
             && beta < Score.MateThreshold)
         {
-            var reduction = LateMoveReductions[Math.Min(depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)];
-            return Math.Clamp(reduction - (isPvNode ? 1 : 0), 0, depth - 2);
+            var reduction = LateMoveReductions[Math.Min(depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)]
+                - (isPvNode ? 1 : 0)
+                + (improving ? 0 : 1)
+                - _ordering.QuietHistoryScore(ply, move) / LateMoveReductionHistoryDivisor;
+            return Math.Clamp(reduction, 0, depth - 2);
         }
 
         return 0;
