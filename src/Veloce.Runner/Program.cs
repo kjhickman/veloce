@@ -64,6 +64,8 @@ internal static class Program
         services.AddSingleton<TournamentRunner>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
+        services.AddSingleton(provider => new OpeningBookStore(new HttpClient { Timeout = Timeout.InfiniteTimeSpan },
+            provider.GetRequiredService<TimeProvider>(), OpeningBooks.All));
         services.AddSingleton<AwsCli>();
         services.AddSingleton<Ec2Leases>();
         services.AddSingleton<RunnerImages>();

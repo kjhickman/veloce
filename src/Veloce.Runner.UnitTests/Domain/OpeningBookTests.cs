@@ -51,7 +51,7 @@ public class OpeningBookTests
     public async Task CatalogPinsTheCommittedBookDigests()
     {
         var openings = Path.Combine(RunnerFixture.FindRepositoryRoot(), "data", "openings");
-        foreach (var pinned in OpeningBooks.All)
+        foreach (var pinned in OpeningBooks.All.Where(pinned => pinned.Download is null))
             await Assert.That(await EngineSources.Sha256Async(Path.Combine(openings, pinned.Book.File), default)).IsEqualTo(pinned.Book.Sha256);
     }
 

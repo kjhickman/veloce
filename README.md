@@ -19,11 +19,13 @@ Install fastchess and put it on `PATH`. Use `just sprt` to compare committed `HE
 
 The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Pass the raw `fastchess.log` from that directory to `just check-log`. The `v=4` reuse key hashes scoped engine inputs and includes the opening book file, PGN ply limit and SHA-256, match settings, concurrency, hash size, and execution target and runtime, so AWS and local runs do not reuse each other's decisions. Use `dotnet run --project src/Veloce.Runner -- sprt --no-reuse` to skip reuse.
 
+The runner knows only the opening books pinned by SHA-256 in `src/Veloce.Runner/Domain/OpeningBooks.cs`. Local runs read committed books from `data/openings/` and download any other pinned book once into `artifacts/runner/books/` in the main checkout.
+
 ## Run a tournament on AWS EC2
 
 1. Install AWS CLI v2, Docker with Buildx, and OpenSSH. Sign in to AWS, for example with `aws sso login`. Set `AWS_PROFILE` if you use a named profile.
 2. In `us-east-2`, use an account with a default VPC and a public default subnet in an Availability Zone that offers the instance type. The AWS identity needs EC2 launch, tag, describe, stop, image creation, and cleanup permissions. It also needs `ssm:GetParameter` for the Canonical Ubuntu base image, Scheduler list, create, read, and delete permissions, and IAM permissions to manage and pass the `veloce-runner-watchdog` role to Scheduler.
-3. Run `just aws-build-image` to bake and pin the runner AMI in this checkout. Rebuild when the worker, opening book, or packaged engine releases change. If you already have a compatible runner AMI in `us-east-2`, pass `--ami <id>` to the match instead.
+3. Run `just aws-build-image` to bake and pin the runner AMI in this checkout. Rebuild when the worker, the opening book catalog in `src/Veloce.Runner/Domain/OpeningBooks.cs`, or packaged engine releases change. The bake downloads and verifies every pinned book. If you already have a compatible runner AMI in `us-east-2`, pass `--ami <id>` to the match instead.
 4. Run `just sprt-aws` to stream an on-demand match over SSH. Check `sprt --help` for the current default instance type. Once you have HPC vCPU quota, use `just sprt-aws --instance-type hpc6a.48xlarge`. The Standard vCPU quota must fit the default match host and the `t3.medium` builder if you want to run both at once.
 
 AWS match recipes accept runner options such as `--no-reuse` and `--max-seconds`. Leases default to 14,400 seconds and accept 300 to 43,200. The runner allows SSH from your discovered public IPv4 address only. If your SSH egress differs, pass `--ssh-cidr <network>` to the match or to `just aws-build-image`.

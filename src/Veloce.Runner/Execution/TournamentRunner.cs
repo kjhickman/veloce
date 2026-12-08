@@ -23,7 +23,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 opponents = (await OpponentRoster.LoadAsync(path, ct)).Select(selection, request.Play.EngineThreads);
             }
 
-            var host = await hosts.ResolveAsync(request, repo, opponents, ct);
+            var host = await hosts.ResolveAsync(request, repo, opponents, onLine, ct);
             var profile = host.Profile;
             var play = request.Play;
             if (play.Concurrency is { } explicitConcurrency && (long)explicitConcurrency * play.EngineThreads > profile.Cores)

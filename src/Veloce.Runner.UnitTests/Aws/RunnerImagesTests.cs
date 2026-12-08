@@ -31,7 +31,8 @@ public class RunnerImagesTests
         RunnerFixture.Write(repo.Root, "src/Veloce.Runner/obj/assets.json", "restore output");
 
         await File.WriteAllTextAsync(book, "edited book");
-        await Assert.That(RunnerImages.Resolve(repo, null)).IsEqualTo(new PinnedImage(AmiId.Parse(AwsFixture.Image), false));
+        await Assert.That(RunnerImages.Resolve(repo, null).Image).IsEqualTo(AmiId.Parse(AwsFixture.Image));
+        await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsFalse();
         await File.WriteAllTextAsync(catalog, "catalog v2");
         await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsTrue();
         await File.WriteAllTextAsync(catalog, "catalog v1");
@@ -55,8 +56,8 @@ public class RunnerImagesTests
         var hosts = new AwsHosts(aws.Leases, new RemoteJobClient(aws.Processes, aws.Clock));
         var target = new Target.Aws(Ec2InstanceType.ForMatch(type), null, LeaseLifetime.Default);
 
-        await Assert.That(() => hosts.Resolve(target, repo)).Throws<UsageException>().WithMessageContaining("aws-build-image");
-        var host = hosts.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo);
+        await Assert.That(() => hosts.Resolve(target, repo, OpeningBooks.Sprt)).Throws<UsageException>().WithMessageContaining("aws-build-image");
+        var host = hosts.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo, OpeningBooks.Sprt);
         await Assert.That(host.Profile.TargetKey).IsEqualTo($"aws:us-east-2:{type}");
         await Assert.That(host.Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
         await Assert.That(host.Profile.EngineRid).IsEqualTo("linux-x64");
@@ -137,7 +138,10 @@ public class RunnerImagesTests
         if (terminated)
         {
             await Assert.That(await run()).IsEqualTo(AmiId.Parse(AwsFixture.Image));
-            await Assert.That(RunnerImages.Resolve(repo, null)).IsEqualTo(new PinnedImage(AmiId.Parse(AwsFixture.Image), false));
+            var pinned = RunnerImages.Resolve(repo, null);
+            await Assert.That(pinned.Image).IsEqualTo(AmiId.Parse(AwsFixture.Image));
+            await Assert.That(pinned.IsStale).IsFalse();
+            await Assert.That(pinned.Books!.SetEquals(OpeningBooks.All.Select(book => book.Book))).IsTrue();
         }
         else
         {
@@ -158,9 +162,40 @@ public class RunnerImagesTests
         await Assert.That(readByName).IsEqualTo(ambiguousCapture ? $"Name=name,Values={AwsFixture.Arg(capture, "--name")}" : null);
     }
 
+    [Test]
+    public async Task PinnedImageMustHoldTheBookBeforeAnyAwsCallUnlessTheImageIsExplicit()
+    {
+        using var sandbox = new RunnerFixture();
+        using var aws = new AwsFixture();
+        var repo = new Repository(sandbox.Root, sandbox.Root);
+        var hosts = new AwsHosts(aws.Leases, new RemoteJobClient(aws.Processes, aws.Clock));
+        var target = new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default);
+        var eightMoves = OpeningBooks.EightMoves.Book;
+        var uho = OpeningBooks.UhoLichess.Book;
+
+        PinBooks(repo, eightMoves.Token);
+        await Assert.That(hosts.Resolve(target, repo, eightMoves).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
+        await Assert.That(() => hosts.Resolve(target, repo, uho)).Throws<UsageException>()
+            .WithMessageContaining($"The pinned runner AMI {AwsFixture.Image} does not contain opening book UHO_Lichess_4852_v1.epd. Run 'just aws-build-image'.");
+        await Assert.That(hosts.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo, uho).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
+
+        Pin(repo, AwsFixture.Image, "receipt from before book pins");
+        await Assert.That(() => hosts.Resolve(target, repo, eightMoves)).Throws<UsageException>()
+            .WithMessageContaining("does not contain opening book 8moves_v3.pgn");
+        PinBooks(repo, "../" + eightMoves.Token);
+        await Assert.That(() => hosts.Resolve(target, repo, eightMoves)).Throws<UsageException>().WithMessageContaining("No pinned runner AMI");
+        await Assert.That(aws.Calls.Count).IsEqualTo(0);
+    }
+
     private static void Pin(Repository repo, string image, string hash) =>
         RunnerFixture.Write(repo.Root, "artifacts/runner/images/aws/us-east-2.json", JsonSerializer.Serialize(new
         {
             image, sourceHash = hash
+        }));
+
+    private static void PinBooks(Repository repo, params string[] books) =>
+        RunnerFixture.Write(repo.Root, "artifacts/runner/images/aws/us-east-2.json", JsonSerializer.Serialize(new
+        {
+            image = AwsFixture.Image, sourceHash = "any", books
         }));
 }

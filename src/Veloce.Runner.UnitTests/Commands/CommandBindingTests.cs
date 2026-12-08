@@ -165,6 +165,8 @@ public class CommandBindingTests
         var worker = await BindAsync<ImageWorkerCommand>("__execute", runId);
         await Assert.That(worker.RunId).IsEqualTo(runId);
         await Assert.That(Cli.Parse<RootCommand>(["__execute", runId]).ParseResult.CommandResult.Command.Hidden).IsTrue();
+        await BindAsync<ImageBooksCommand>("__install-books");
+        await Assert.That(Cli.Parse<RootCommand>(["__install-books"]).ParseResult.CommandResult.Command.Hidden).IsTrue();
     }
 
     [Test]

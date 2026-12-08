@@ -14,6 +14,7 @@ install -d -o ubuntu -g ubuntu -m 0755 /work
 fastchess --version
 ordo --version
 /opt/veloce/worker/Veloce.Runner --help > /dev/null
+/opt/veloce/worker/Veloce.Runner __install-books
 while IFS= read -r id; do test -x "/opt/veloce/engines/$id/$id"; done < /opt/veloce/engine-ids
 sudo -n -u ubuntu sudo -n /usr/bin/systemctl --version > /dev/null
 sudo -n -u ubuntu sudo -n /usr/bin/systemd-run --version > /dev/null

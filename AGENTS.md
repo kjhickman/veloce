@@ -98,7 +98,7 @@ Use the `just sprt*` recipes for local matches. Use `just sprt-aws` or `just spr
 
 The runner uses these settings:
 
-- The opening book is `data/openings/8moves_v3.pgn` at 16 plies.
+- The opening book is `data/openings/8moves_v3.pgn` at 16 plies. `src/Veloce.Runner/Domain/OpeningBooks.cs` pins every known book by SHA-256. Local runs download pinned books that are not in `data/openings/` once into `artifacts/runner/books/` in the main checkout.
 - The time control is `5+0.05`. Use `--tc` to override it. The `just sprt-tc` and `just sprt-nonreg-tc` recipes default to `10+0.1`.
 - Adjudication uses `-resign movecount=3 score=1000 twosided=true` and `-maxmoves 200`. It does not use `-draw`.
 - Default concurrency is the host core count minus one, divided by engine threads and rounded down to at least one. The runner counts performance cores on macOS, physical cores on Windows and EC2, and logical CPUs on local Linux. Use `--concurrency` to override the default. Fastchess must report that it started with the planned concurrency for the runner to accept the evidence.
@@ -126,7 +126,7 @@ The `v=4` reuse key hashes candidate and baseline inputs within `global.json`, r
 
 ## AWS images and Elo gauntlets
 
-Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, opening book, or packaged engine releases change. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
+Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, the opening book catalog in `src/Veloce.Runner/Domain/OpeningBooks.cs`, or packaged engine releases change. The bake downloads and verifies every pinned book, and a run fails before leasing if the pinned AMI lacks its book. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
 
 Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/` in the main checkout. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 

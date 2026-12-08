@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -11,7 +12,14 @@ using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Aws;
 
-internal sealed record PinnedImage(AmiId Image, bool IsStale);
+internal sealed record PinnedImage(AmiId Image, bool IsStale, ImmutableHashSet<OpeningBook>? Books)
+{
+    public void RequireBook(OpeningBook book)
+    {
+        if (Books is not null && !Books.Contains(book))
+            throw new UsageException($"The pinned runner AMI {Image.Value} does not contain opening book {book.File}. Run 'just aws-build-image'.");
+    }
+}
 
 internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses processes, TimeProvider timeProvider)
 {
@@ -61,7 +69,8 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
             var partial = path + ".partial";
             try
             {
-                await File.WriteAllTextAsync(partial, JsonSerializer.Serialize(new ImageReceipt(ami.Value, sourceHash), ReceiptJson), ct);
+                await File.WriteAllTextAsync(partial, JsonSerializer.Serialize(new ImageReceipt(ami.Value, sourceHash,
+                    [.. OpeningBooks.All.Select(pinned => pinned.Book.Token)]), ReceiptJson), ct);
                 ct.ThrowIfCancellationRequested();
                 File.Move(partial, path, overwrite: true);
             }
@@ -81,7 +90,7 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
     public static PinnedImage Resolve(Repository repo, AmiId? requested)
     {
         if (requested is not null)
-            return new PinnedImage(requested, false);
+            return new PinnedImage(requested, false, null);
 
         var path = ReceiptPath(repo);
         if (File.Exists(path))
@@ -90,9 +99,10 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
             {
                 var receipt = JsonSerializer.Deserialize<ImageReceipt>(File.ReadAllText(path), ReceiptJson);
                 if (receipt is not null && DomainSyntax.IsEc2Id(receipt.Image, "ami-"))
-                    return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != ComputeSourceHash(repo));
+                    return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != ComputeSourceHash(repo),
+                        [.. (receipt.Books ?? []).Select(OpeningBook.ParseToken)]);
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
             {
             }
         }
@@ -226,5 +236,5 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
 
     private static string ReceiptPath(Repository repo) => Path.Combine(repo.Root, "artifacts", "runner", "images", "aws", $"{AwsCli.Region}.json");
 
-    private sealed record ImageReceipt(string Image, string SourceHash);
+    private sealed record ImageReceipt(string Image, string SourceHash, string[]? Books = null);
 }
