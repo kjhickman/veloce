@@ -105,7 +105,7 @@ The runner uses these settings:
 - Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` once gains get small.
 - Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
 
-A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT, a time loss also fails the run. In gauntlets, a time loss is a game result that Ordo counts, so it does not fail the run. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Use `just check-pgn` on `games.pgn` for SPRT, or `just check-gauntlet-pgn` for gauntlets, and `just check-log` on the raw `fastchess.log` in that directory.
+A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT and fixed-length matches, a time loss also fails the run. In gauntlets, a time loss is a game result that Ordo counts, so it does not fail the run. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Use `just check-pgn` on `games.pgn` for SPRT, or `just check-gauntlet-pgn` for gauntlets, and `just check-log` on the raw `fastchess.log` in that directory.
 
 Interpretation rule:
 
@@ -113,6 +113,14 @@ Interpretation rule:
 - `baseline` is engine 2.
 - `H1 accepted` means the candidate is stronger (gain) or not weaker (non-regression).
 - `H0 accepted` means the candidate is not accepted.
+
+## Fixed-length matches
+
+`just match --rounds <pairs>` plays exactly `2 x pairs` games of `HEAD` against `baseline` with the SPRT settings and no SPRT stop. `just match-dirty`, `just match-aws` and `just match-dirty-aws` take the same runner options, including `--book`, `--tc` and `--instance-type`. Use a match to measure something other than strength, such as how fast an opening book separates two engines.
+
+A match ends `run.log` with one line, for example `Match result: nElo 39.52 +/- 34.05, Elo 22.62 +/- 19.56, games 400 (W 104, L 78, D 218), draws 54.5%, ptnml [3, 37, 99, 53, 8]`. The runner takes it from fastchess's final summary after checking that the summary names the plan's book, has `2 x pairs` games and `pairs` pentanomial pairs, and agrees with the PGN game count. It fails the run if fastchess reports `nan` or `inf`.
+
+A match writes evidence to `artifacts/results/match/<runId>/` in the main checkout. It never writes a reuse key and is never reused, and it is not a strength verdict: only SPRT decides strength. Use `just check-pgn` and `just check-log` on its files.
 
 ## Baseline Rules
 

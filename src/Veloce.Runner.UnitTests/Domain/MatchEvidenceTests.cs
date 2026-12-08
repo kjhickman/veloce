@@ -170,6 +170,84 @@ public class MatchEvidenceTests
     }
 
     [Test]
+    public async Task StatsComeFromTheLastSummaryBlockOfAFastchessSprtLog()
+    {
+        using var log = new StringReader("""
+            --------------------------------------------------
+            Results of candidate vs baseline (5+0.05, 1t, 16MB, 8moves_v3.pgn):
+            Elo: 12.44 +/- 8.82, nElo: 22.07 +/- 15.62
+            LOS: 99.72 %, DrawRatio: 52.42 %, PairsRatio: 1.27
+            Games: 1900, Wins: 354, Losses: 286, Draws: 1260, Points: 984.0 (51.79 %)
+            Ptnml(0-2): [19, 180, 498, 220, 33], WL/DD Ratio: 0.16
+            LLR: 2.68 (91.0%) (-2.94, 2.94) [0.00, 10.00]
+            --------------------------------------------------
+            Finished game 1917 (candidate vs baseline): 1-0 {White wins by adjudication}
+            --------------------------------------------------
+            Results of candidate vs baseline (5+0.05, 1t, 16MB, 8moves_v3.pgn):
+            Elo: 13.30 +/- 8.71, nElo: 23.66 +/- 15.48
+            LOS: 99.86 %, DrawRatio: 52.74 %, PairsRatio: 1.30
+            Games: 1934, Wins: 362, Losses: 288, Draws: 1284, Points: 1004.0 (51.91 %)
+            Ptnml(0-2): [19, 180, 510, 224, 34], WL/DD Ratio: 0.16
+            LLR: 2.98 (101.3%) (-2.94, 2.94) [0.00, 10.00]
+            --------------------------------------------------
+            SPRT ([0.00, 10.00]) completed - H1 was accepted
+            """);
+
+        var stats = MatchEvidence.ParseStats(log, FixedMatch(OpeningBooks.EightMoves.Book, 967));
+
+        await Assert.That(stats).IsEqualTo(new MatchStats(new EloInterval(13.30m, 8.71m), new EloInterval(23.66m, 15.48m),
+            1934, 362, 288, 1284, new Pentanomial(19, 180, 510, 224, 34)));
+    }
+
+    [Test]
+    public async Task ResultLineLeadsWithNEloAndReportsTheGameDrawRate()
+    {
+        var stats = MatchEvidence.ParseStats(new StringReader(UhoSummary), FixedMatch(OpeningBooks.UhoLichess.Book, 200));
+
+        await Assert.That(stats.ResultLine()).IsEqualTo(
+            "Match result: nElo 39.52 +/- 34.05, Elo 22.62 +/- 19.56, games 400 (W 104, L 78, D 218), draws 54.5%, ptnml [3, 37, 99, 53, 8]");
+    }
+
+    [Test]
+    [Arguments("Games: 400", "Games: 400", 201, "but the plan played 201 opening pairs")]
+    [Arguments("UHO_Lichess_4852_v1.epd):", "8moves_v3.pgn):", 200, "does not name opening book UHO_Lichess_4852_v1.epd")]
+    [Arguments("Draws: 218", "Draws: 217", 200, "(W 104, L 78, D 217)")]
+    [Arguments("[3, 37,", "[4, 37,", 200, "in 201 pairs")]
+    [Arguments("nElo: 39.52", "nElo: nan", 200, "nElo 'nan', which is not a finite number")]
+    [Arguments("Elo: 22.62 +/- 19.56", "Elo: inf +/- -inf", 200, "Elo 'inf', which is not a finite number")]
+    [Arguments("Ptnml(0-2):", "Pentanomial:", 200, "no complete 'Results of candidate vs baseline' summary")]
+    public async Task StatsRejectSummariesThatDisagreeWithThePlanOrAreNotFinite(string original, string replacement, int rounds, string diagnostic)
+    {
+        var book = OpeningBooks.UhoLichess.Book;
+        using var log = new StringReader(UhoSummary.Replace(original, replacement, StringComparison.Ordinal));
+
+        await Assert.That(() => MatchEvidence.ParseStats(log, FixedMatch(book, rounds))).Throws<RunnerException>().WithMessageContaining(diagnostic);
+    }
+
+    [Test]
+    public async Task StatsRequireASummaryBlock()
+    {
+        using var log = new StringReader("Finished match\n");
+
+        await Assert.That(() => MatchEvidence.ParseStats(log, FixedMatch(OpeningBooks.UhoLichess.Book, 200))).Throws<RunnerException>();
+    }
+
+    private const string UhoSummary = """
+        Finished game 400 (baseline vs candidate): 1/2-1/2 {Draw by fifty moves rule}
+        --------------------------------------------------
+        Results of candidate vs baseline (5+0.05, 1t, 16MB, UHO_Lichess_4852_v1.epd):
+        Elo: 22.62 +/- 19.56, nElo: 39.52 +/- 34.05
+        LOS: 98.85 %, DrawRatio: 49.50 %, PairsRatio: 1.52
+        Games: 400, Wins: 104, Losses: 78, Draws: 218, Points: 213.0 (53.25 %)
+        Ptnml(0-2): [3, 37, 99, 53, 8], WL/DD Ratio: 0.55
+        --------------------------------------------------
+        Finished match
+        """;
+
+    private static MatchPlan.HeadToHead FixedMatch(OpeningBook book, int rounds) =>
+        new(new MatchSchedule(TimeControl.Parse("5+0.05"), rounds, 1, 2, 16), book, null);
+
+    [Test]
     [Arguments("")]
     [Arguments("{\"event\":\"tournament_started\"}\n")]
     [Arguments("{\"event\":\"tournament_started\",\"concurrency\":0}\n")]

@@ -176,6 +176,64 @@ public class ResultStoreTests
         await Assert.That(File.Exists(run.Files.RunLog + ".partial")).IsFalse();
     }
 
+    [Test]
+    public async Task FixedMatchIsMeasuredInItsOwnDirectoryWithoutAReuseKey()
+    {
+        using var sandbox = new RunnerFixture();
+        var (repo, store, id, plan, snapshots, run) = BeginMatch(sandbox);
+        await using var disposable = run;
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, "completed");
+
+        var outcome = (RunOutcome.Measured)await run.FinalizeAsync(evidence, default);
+
+        await Assert.That(run.Files.Root).IsEqualTo(Path.Combine(repo.Root, "artifacts", "results", "match", id.Value));
+        await Assert.That(outcome.Stats.Games).IsEqualTo(200);
+        await Assert.That(outcome.Stats.Pairs.Pairs).IsEqualTo(100);
+        var log = await File.ReadAllLinesAsync(run.Files.RunLog);
+        await Assert.That(log[0]).IsEqualTo("Fixed match: 100 opening pairs, no SPRT stop");
+        await Assert.That(log[1]).IsEqualTo($"Opening book: {Book.Describe()}");
+        await Assert.That(log.Contains($"Candidate tree: {snapshots.Candidate.TreeHash}")).IsTrue();
+        await Assert.That(log.Contains($"Baseline tree: {snapshots.Baseline!.TreeHash}")).IsTrue();
+        await Assert.That(log.Any(line => line.StartsWith(ReuseKey.Prefix, StringComparison.Ordinal))).IsFalse();
+        await Assert.That(log.Last()).IsEqualTo(outcome.Stats.ResultLine());
+        var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline.TreeHash, SprtBounds.Create(SprtMode.Gain), plan.Schedule, Book,
+            "local", "osx-arm64:tool");
+        await Assert.That(await store.FindReusableAsync(repo, key, default)).IsNull();
+    }
+
+    [Test]
+    [Arguments("sprt_h1", "The fixed match did not complete (fastchess reason SprtH1).")]
+    [Arguments("short pgn", "Tournament PGN has 1 games, but fastchess reports 200.")]
+    public async Task FixedMatchFailsOnAnSprtFinishOrAPgnThatDisagreesWithTheSummary(string tamper, string diagnostic)
+    {
+        using var sandbox = new RunnerFixture();
+        var (_, _, id, plan, _, run) = BeginMatch(sandbox);
+        await using var disposable = run;
+        var evidence = await WriteEvidenceAsync(run.Files, id, plan, tamper == "sprt_h1" ? "sprt_h1" : "completed");
+        if (tamper == "short pgn")
+        {
+            File.WriteAllText(run.Files.Pgn, "[Event \"Tournament\"]\n[Termination \"normal\"]\n\n1. e4 1-0\n");
+            evidence = evidence with { Receipt = evidence.Receipt with { Artifacts = await ReceiptFile.HashArtifactsAsync(run.Files, default) } };
+        }
+
+        var result = (RunOutcome.Failed)await run.FinalizeAsync(evidence, default);
+
+        await Assert.That(result.Diagnostic).IsEqualTo(diagnostic);
+        var log = await File.ReadAllTextAsync(run.Files.RunLog);
+        await Assert.That(log).Contains($"[runner] Match failed: {diagnostic}");
+        await Assert.That(log.Contains("Match result:", StringComparison.Ordinal)).IsFalse();
+    }
+
+    private static (Repository, ResultStore, RunId, MatchPlan.HeadToHead, SourceSnapshots, ResultRun) BeginMatch(RunnerFixture sandbox)
+    {
+        var repo = new Repository(sandbox.Root, sandbox.Root);
+        var id = RunId.New();
+        var store = new ResultStore();
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, Sprt: null);
+        var snapshots = Snapshots(repo);
+        return (repo, store, id, plan, snapshots, store.Begin(repo, id, plan, null, snapshots, isDirty: false));
+    }
+
     private static readonly OpeningBook Book = RunnerFixture.Book();
 
     private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.HeadToHead, ResultRun) BeginSprt(RunnerFixture sandbox) =>
@@ -185,9 +243,10 @@ public class ResultStoreTests
     {
         var id = RunId.New();
         var store = new ResultStore();
-        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, SprtBounds.Create(SprtMode.Gain));
+        var bounds = SprtBounds.Create(SprtMode.Gain);
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, bounds);
         var snapshots = Snapshots(repo);
-        var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, plan.Sprt, plan.Schedule, plan.Book, "local", "osx-arm64:tool");
+        var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, bounds, plan.Schedule, plan.Book, "local", "osx-arm64:tool");
         return (repo, store, id, key, plan, store.Begin(repo, id, plan, key, snapshots, isDirty: false));
     }
 
@@ -197,8 +256,15 @@ public class ResultStoreTests
     private static async Task<ExecutionEvidence> WriteEvidenceAsync(EvidenceFiles files, RunId id, MatchPlan plan,
         string reason, string rawLog = "Games: 20\n", string termination = "normal", int? concurrency = null)
     {
-        RunnerFixture.WriteMatch(files, reason, termination, concurrency ?? plan.Schedule.Concurrency);
-        File.WriteAllText(files.FastchessLog, rawLog);
+        if (plan is MatchPlan.HeadToHead { Sprt: null } match)
+        {
+            RunnerFixture.WriteFixedMatch(files, match.Book, match.Schedule.Rounds, reason, concurrency ?? plan.Schedule.Concurrency);
+        }
+        else
+        {
+            RunnerFixture.WriteMatch(files, reason, termination, concurrency ?? plan.Schedule.Concurrency);
+            File.WriteAllText(files.FastchessLog, rawLog);
+        }
         var exit = RunnerFixture.Success;
         StageExit[] stages = [new(WorkerStage.Compliance, "candidate", exit), new(WorkerStage.Compliance, "baseline", exit), new(WorkerStage.Fastchess, null, exit)];
         if (plan is MatchPlan.Gauntlet gauntlet)

@@ -123,9 +123,10 @@ internal sealed class TournamentWorker(IChildProcesses processes)
 
         if (plan is MatchPlan.HeadToHead headToHead)
         {
-            var bounds = headToHead.Sprt;
-            args.AddRange(["-tournament", "roundrobin", "-sprt", $"elo0={Number(bounds.Elo0)}", $"elo1={Number(bounds.Elo1)}",
-                $"alpha={Number(bounds.Alpha)}", $"beta={Number(bounds.Beta)}", $"model={bounds.Model}"]);
+            args.AddRange(["-tournament", "roundrobin"]);
+            if (headToHead.Sprt is { } bounds)
+                args.AddRange(["-sprt", $"elo0={Number(bounds.Elo0)}", $"elo1={Number(bounds.Elo1)}",
+                    $"alpha={Number(bounds.Alpha)}", $"beta={Number(bounds.Beta)}", $"model={bounds.Model}"]);
         }
         else
         {

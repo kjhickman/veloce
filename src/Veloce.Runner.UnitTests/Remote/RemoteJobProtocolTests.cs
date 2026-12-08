@@ -146,6 +146,37 @@ public class RemoteJobProtocolTests
     }
 
     [Test]
+    public async Task FixedMatchCrossesTheWireWithoutAnSprtAndPlaysTheBaseline()
+    {
+        using var sandbox = new RunnerFixture();
+        var (sprtJob, work, image) = await PrepareAsync(sandbox, false);
+        var job = sprtJob with { Match = new MatchPlan.HeadToHead(sprtJob.Match.Schedule, sprtJob.Match.Book, Sprt: null) };
+        var files = await StageAsync(job, work);
+        using (var document = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(files.Root, "job.json"))))
+        {
+            await Assert.That(document.RootElement.GetProperty("kind").GetString()).IsEqualTo("headToHead");
+            await Assert.That(document.RootElement.TryGetProperty("sprt", out _)).IsFalse();
+        }
+
+        var calls = new List<ProcessStartInfo>();
+        var protocol = new RemoteJobProtocol(new TournamentWorker(new FakeProcesses
+        {
+            Stream = (start, _, _) =>
+            {
+                calls.Add(start);
+                if (start.ArgumentList[0] != "--compliance")
+                    RunnerFixture.WriteMatch(files, "completed");
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        }), work, image, "image-fastchess", "image-ordo");
+
+        await Assert.That(await protocol.ExecuteAsync(job.Id, _ => { }, default)).IsEqualTo(0);
+        await Assert.That(calls.Count).IsEqualTo(3);
+        await Assert.That(calls[1].ArgumentList[1]).IsEqualTo(Path.Combine(files.Root, "engines", "baseline", "Veloce.Uci"));
+        await Assert.That(calls[2].ArgumentList.TakeLast(2).SequenceEqual(["-tournament", "roundrobin"])).IsTrue();
+    }
+
+    [Test]
     [Arguments("protocolVersion", "Rebuild")]
     [Arguments("rulesVersion", "Rebuild")]
     [Arguments("futureSchema", "Rebuild")]

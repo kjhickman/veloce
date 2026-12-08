@@ -20,10 +20,10 @@ internal abstract class TournamentOptions
     [CliOption(Name = "--concurrency", Description = "Parallel games (0 selects automatically)")]
     public int Concurrency { get; set; }
 
-    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for SPRT, 120+1 for gauntlet)")]
+    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for sprt and match, 120+1 for gauntlet)")]
     public string? TimeControl { get; set; }
 
-    [CliOption(Name = "--hash", Required = false, Description = "Hash table size in MB (default: 16 for SPRT, 256 for gauntlet)")]
+    [CliOption(Name = "--hash", Required = false, Description = "Hash table size in MB (default: 16 for sprt and match, 256 for gauntlet)")]
     public int? Hash { get; set; }
 
     [CliOption(Name = "--aws", Description = "Run on an on-demand EC2 instance in " + AwsCli.Region)]
@@ -74,6 +74,9 @@ internal static class CommandOutput
                 break;
             case RunOutcome.Inconclusive:
                 context.Output.WriteLine("SPRT reached the round limit without a decision.");
+                break;
+            case RunOutcome.Measured measured:
+                context.Output.WriteLine(measured.Stats.ResultLine());
                 break;
             case RunOutcome.Rated rated:
                 var rating = rated.Veloce;

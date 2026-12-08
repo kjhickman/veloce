@@ -210,6 +210,19 @@ public class TournamentWorkerTests
     }
 
     [Test]
+    public async Task FixedMatchPlaysRoundRobinWithoutAnSprtStop()
+    {
+        using var sandbox = new RunnerFixture();
+        var (files, host, _, digest) = await SetupAsync(sandbox);
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(digest), Sprt: null);
+
+        var args = TournamentWorker.BuildFastchessStartInfo(plan, [], host, files).ArgumentList;
+
+        await Assert.That(args.TakeLast(2).SequenceEqual(["-tournament", "roundrobin"])).IsTrue();
+        await Assert.That(args.Contains("-sprt")).IsFalse();
+    }
+
+    [Test]
     [Arguments(false, "does not match the pinned SHA-256 of 8moves_v3.pgn")]
     [Arguments(true, "8moves_v3.pgn is not on this host")]
     public async Task WrongOrMissingBookStopsBeforeStartingAnyChild(bool missing, string diagnostic)

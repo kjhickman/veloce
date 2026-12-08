@@ -182,7 +182,7 @@ internal abstract record RunRequest
     public Target Target { get; }
     public abstract OpeningBook Book { get; }
 
-    public sealed record HeadToHead(SourcePolicy Source, PlayOptions Play, Target Target, OpeningBook Book, SprtRequest Sprt)
+    public sealed record HeadToHead(SourcePolicy Source, PlayOptions Play, Target Target, OpeningBook Book, SprtRequest? Sprt)
         : RunRequest(Source, Play, Target)
     {
         public override OpeningBook Book { get; } = Book;
@@ -240,7 +240,7 @@ internal abstract record MatchPlan
     public MatchSchedule Schedule { get; }
     public OpeningBook Book { get; }
 
-    public sealed record HeadToHead(MatchSchedule Schedule, OpeningBook Book, SprtBounds Sprt)
+    public sealed record HeadToHead(MatchSchedule Schedule, OpeningBook Book, SprtBounds? Sprt)
         : MatchPlan(Schedule, Book);
 
     public sealed record Gauntlet : MatchPlan
@@ -296,6 +296,7 @@ internal abstract record RunOutcome(string ResultDirectory)
     public sealed record Decided(string ResultDirectory, SprtDecision Decision, bool Reused) : RunOutcome(ResultDirectory);
     public sealed record Inconclusive(string ResultDirectory) : RunOutcome(ResultDirectory);
     public sealed record Rated(string ResultDirectory, EngineRating Veloce) : RunOutcome(ResultDirectory);
+    public sealed record Measured(string ResultDirectory, MatchStats Stats) : RunOutcome(ResultDirectory);
     public sealed record Failed(string ResultDirectory, string Diagnostic) : RunOutcome(ResultDirectory);
 }
 

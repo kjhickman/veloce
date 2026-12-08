@@ -116,8 +116,8 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             var book = OpeningBook.ParseToken(job.Book);
             plan = job switch
             {
-                { Kind: "headToHead", Sprt: { } sprt, Gauntlet: null } => new MatchPlan.HeadToHead(schedule, book,
-                    SprtBounds.Create(sprt.Mode, sprt.Elo0, sprt.Elo1)),
+                { Kind: "headToHead", Gauntlet: null } => new MatchPlan.HeadToHead(schedule, book,
+                    job.Sprt is { } sprt ? SprtBounds.Create(sprt.Mode, sprt.Elo0, sprt.Elo1) : null),
                 { Kind: "gauntlet", Sprt: null, Gauntlet: { } gauntlet } => new MatchPlan.Gauntlet(schedule, book,
                     await ResolveOpponentsAsync(gauntlet.Opponents, opponentsDirectory, ct), gauntlet.AnchorMode, gauntlet.Simulations),
                 _ => throw new RunnerException("Remote job must contain exactly one matching head-to-head or gauntlet plan.")
@@ -194,7 +194,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             return match switch
             {
                 MatchPlan.HeadToHead { Sprt: var bounds } => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
-                    "headToHead", wireSchedule, match.Book.Token, Sprt: new WireSprt(bounds.Mode, bounds.Elo0, bounds.Elo1)),
+                    "headToHead", wireSchedule, match.Book.Token, Sprt: bounds is null ? null : new WireSprt(bounds.Mode, bounds.Elo0, bounds.Elo1)),
                 MatchPlan.Gauntlet gauntlet => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
                     "gauntlet", wireSchedule, match.Book.Token, Gauntlet: new WireGauntlet(gauntlet.AnchorMode, gauntlet.Simulations,
                         [.. gauntlet.Roster.Engines.Select(opponent => new WireOpponent(opponent.Id, opponent.PgnName, opponent.ReleaseIdentity,

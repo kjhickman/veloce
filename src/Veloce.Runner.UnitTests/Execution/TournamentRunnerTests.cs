@@ -62,6 +62,24 @@ public class TournamentRunnerTests
     }
 
     [Test]
+    public async Task AFixedMatchPublishesBothEnginesAndRunsEveryTimeWithoutReuse()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var setup = CreateRunner(fixture);
+        var match = Request() with { Sprt = null };
+
+        var first = (RunOutcome.Measured)await setup.Runner.RunAsync(match, _ => { }, default);
+        var second = (RunOutcome.Measured)await setup.Runner.RunAsync(match, _ => { }, default);
+
+        await Assert.That(setup.Publishes.Count).IsEqualTo(4);
+        await Assert.That(setup.Host.Executions).IsEqualTo(2);
+        await Assert.That(second.ResultDirectory).IsNotEqualTo(first.ResultDirectory);
+        await Assert.That(Path.GetDirectoryName(first.ResultDirectory)).IsEqualTo(Path.Combine(fixture.Main, "artifacts", "results", "match"));
+        await Assert.That(File.ReadLines(new EvidenceFiles(first.ResultDirectory).RunLog).Last()).IsEqualTo(first.Stats.ResultLine());
+    }
+
+    [Test]
     public async Task AnAwsRunFailsBeforePublishingWhenThePinnedImageLacksTheBook()
     {
         using var sandbox = new RunnerFixture();
@@ -134,8 +152,15 @@ public class TournamentRunnerTests
                 !File.Exists(Path.Combine(job.EngineDirectory, "baseline", "Veloce.Uci")))
                 throw new InvalidOperationException("Both engines must be published before execution.");
 
-            RunnerFixture.WriteMatch(files, "sprt_h1", concurrency: job.Match.Schedule.Concurrency);
-            await File.WriteAllTextAsync(files.FastchessLog, "Games: 2\n", ct);
+            if (job.Match is MatchPlan.HeadToHead { Sprt: null } match)
+            {
+                RunnerFixture.WriteFixedMatch(files, match.Book, match.Schedule.Rounds, concurrency: match.Schedule.Concurrency);
+            }
+            else
+            {
+                RunnerFixture.WriteMatch(files, "sprt_h1", concurrency: job.Match.Schedule.Concurrency);
+                await File.WriteAllTextAsync(files.FastchessLog, "Games: 2\n", ct);
+            }
             onLine(new RunLine("Games: 2", false));
             var exit = RunnerFixture.Success;
             var receipt = new WorkerReceipt(1, job.Id.Value, WorkerStop.Finished,

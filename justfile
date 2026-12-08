@@ -94,6 +94,18 @@ sprt-nonreg-aws *args:
 sprt-dirty-nonreg-aws *args:
     {{runner}} sprt --aws --dirty --mode nonreg {{args}}
 
+match *args:
+    {{runner}} match {{args}}
+
+match-dirty *args:
+    {{runner}} match --dirty {{args}}
+
+match-aws *args:
+    {{runner}} match --aws {{args}}
+
+match-dirty-aws *args:
+    {{runner}} match --aws --dirty {{args}}
+
 gauntlet *args:
     {{runner}} gauntlet {{args}}
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -50,6 +51,11 @@ internal static partial class MatchEvidence
 
     public static Task<EventSummary> ParseEventsFileAsync(string path, CancellationToken ct) =>
         ReadFileAsync(path, new EventScan(), ct);
+
+    public static MatchStats ParseStats(TextReader reader, MatchPlan.HeadToHead plan) => Read(reader, new StatsScan(plan));
+
+    public static Task<MatchStats> ParseStatsFileAsync(string path, MatchPlan.HeadToHead plan, CancellationToken ct) =>
+        ReadFileAsync(path, new StatsScan(plan), ct);
 
     private interface IScan<TResult>
     {
@@ -199,6 +205,62 @@ internal static partial class MatchEvidence
             concurrency ?? throw new RunnerException("Fastchess events contain no tournament_started event."),
             reason ?? throw new RunnerException("Fastchess events contain no tournament_finished event."));
     }
+
+    private sealed class StatsScan(MatchPlan.HeadToHead plan) : IScan<MatchStats>
+    {
+        private string? header;
+        private string? elo;
+        private string? games;
+        private string? pentanomial;
+
+        public void ReadLine(string line)
+        {
+            if (line.StartsWith("Results of candidate vs baseline (", StringComparison.Ordinal))
+                (header, elo, games, pentanomial) = (line, null, null, null);
+            else if (line.StartsWith("Elo: ", StringComparison.Ordinal))
+                elo ??= line;
+            else if (line.StartsWith("Games: ", StringComparison.Ordinal))
+                games ??= line;
+            else if (line.StartsWith("Ptnml(0-2): ", StringComparison.Ordinal))
+                pentanomial ??= line;
+        }
+
+        public MatchStats Finish()
+        {
+            if (header is null || EloSummary().Match(elo ?? "") is not { Success: true } ratings
+                || GamesSummary().Match(games ?? "") is not { Success: true } counts
+                || PentanomialSummary().Match(pentanomial ?? "") is not { Success: true } pairs)
+                throw new RunnerException("Fastchess log has no complete 'Results of candidate vs baseline' summary.");
+            if (!header.EndsWith($", {plan.Book.File}):", StringComparison.Ordinal))
+                throw new RunnerException($"Fastchess summary '{header}' does not name opening book {plan.Book.File}.");
+
+            var stats = new MatchStats(
+                new EloInterval(Finite("Elo", ratings.Groups[1].Value), Finite("Elo error", ratings.Groups[2].Value)),
+                new EloInterval(Finite("nElo", ratings.Groups[3].Value), Finite("nElo error", ratings.Groups[4].Value)),
+                Count(counts, 1), Count(counts, 2), Count(counts, 3), Count(counts, 4),
+                new Pentanomial(Count(pairs, 1), Count(pairs, 2), Count(pairs, 3), Count(pairs, 4), Count(pairs, 5)));
+            var rounds = plan.Schedule.Rounds;
+            if (stats.Games != 2 * rounds || stats.Wins + stats.Losses + stats.Draws != stats.Games || stats.Pairs.Pairs != rounds)
+                throw new RunnerException($"Fastchess summary reports {stats.Games} games (W {stats.Wins}, L {stats.Losses}, D {stats.Draws}) in {stats.Pairs.Pairs} pairs, but the plan played {rounds} opening pairs.");
+
+            return stats;
+        }
+
+        private static decimal Finite(string name, string value) =>
+            decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+                ? number : throw new RunnerException($"Fastchess reported {name} '{value}', which is not a finite number.");
+
+        private static int Count(Match match, int group) => int.Parse(match.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+    }
+
+    [GeneratedRegex(@"\AElo: ([^\s,]+) \+/- ([^\s,]+), nElo: ([^\s,]+) \+/- ([^\s,]+)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex EloSummary();
+
+    [GeneratedRegex(@"\AGames: ([0-9]{1,9}), Wins: ([0-9]{1,9}), Losses: ([0-9]{1,9}), Draws: ([0-9]{1,9}), ", RegexOptions.CultureInvariant)]
+    private static partial Regex GamesSummary();
+
+    [GeneratedRegex(@"\APtnml\(0-2\): \[([0-9]{1,9}), ([0-9]{1,9}), ([0-9]{1,9}), ([0-9]{1,9}), ([0-9]{1,9})\]", RegexOptions.CultureInvariant)]
+    private static partial Regex PentanomialSummary();
 
     [GeneratedRegex("""\A\[(Round|White|Black|Termination) "(.*)"\]\z""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PgnTag();

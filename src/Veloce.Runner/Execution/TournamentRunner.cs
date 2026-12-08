@@ -33,20 +33,23 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads), play.HashMegabytes);
             MatchPlan plan;
             ReuseKey? key = null;
-            if (request is RunRequest.HeadToHead { Sprt: var sprt })
+            if (request is RunRequest.HeadToHead headToHead)
             {
-                key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
-                    request.Book, profile.TargetKey, profile.RuntimeKey);
-                plan = key.Plan;
-                if (sprt.Reuse && await results.FindReusableAsync(repo, key, ct) is { } hit)
+                plan = new MatchPlan.HeadToHead(schedule, request.Book, headToHead.Sprt?.Bounds);
+                if (headToHead.Sprt is { } sprt)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    onLine(new RunLine($"Reusing SPRT result in '{hit.Outcome.ResultDirectory}'.", false));
-                    onLine(new RunLine(hit.Key.Format(), false));
-                    foreach (var line in hit.SummaryLines)
-                        onLine(new RunLine(line, false));
-                    onLine(new RunLine(hit.DecisionLine, false));
-                    return hit.Outcome;
+                    key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
+                        request.Book, profile.TargetKey, profile.RuntimeKey);
+                    if (sprt.Reuse && await results.FindReusableAsync(repo, key, ct) is { } hit)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        onLine(new RunLine($"Reusing SPRT result in '{hit.Outcome.ResultDirectory}'.", false));
+                        onLine(new RunLine(hit.Key.Format(), false));
+                        foreach (var line in hit.SummaryLines)
+                            onLine(new RunLine(line, false));
+                        onLine(new RunLine(hit.DecisionLine, false));
+                        return hit.Outcome;
+                    }
                 }
             }
             else

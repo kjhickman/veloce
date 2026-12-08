@@ -72,6 +72,23 @@ internal sealed class RunnerFixture : IDisposable
             """);
     }
 
+    public static void WriteFixedMatch(EvidenceFiles files, OpeningBook book, int rounds, string reason = "completed", int concurrency = 2)
+    {
+        var games = 2 * rounds;
+        File.WriteAllText(files.Pgn, string.Concat(Enumerable.Repeat("[Event \"Tournament\"]\n[Termination \"normal\"]\n\n1. e4 1/2-1/2\n\n", games)));
+        File.WriteAllText(files.Events, $$"""
+            {"event":"tournament_started","concurrency":{{concurrency}}}
+            {"event":"tournament_finished","reason":"{{reason}}"}
+            """);
+        File.WriteAllText(files.FastchessLog, $"""
+            Results of candidate vs baseline (5+0.05, 1t, 16MB, {book.File}):
+            Elo: 0.00 +/- 0.00, nElo: 0.00 +/- 0.00
+            Games: {games}, Wins: 0, Losses: 0, Draws: {games}, Points: {rounds}.0 (50.00 %)
+            Ptnml(0-2): [0, 0, {rounds}, 0, 0], WL/DD Ratio: nan
+
+            """);
+    }
+
     public static void WriteRatings(EvidenceFiles files)
     {
         File.WriteAllText(files.RatingsCsv, "PLAYER,RATING,ERROR,PLAYED\nVeloce,1934.5,12.5,200\n");

@@ -33,9 +33,9 @@ public class CommandBindingTests
 
         await Assert.That(request.Source).IsEqualTo(dirty ? SourcePolicy.Dirty : SourcePolicy.Clean);
         await Assert.That(request.Target is Target.Local).IsTrue();
-        await Assert.That(request.Sprt.Reuse).IsTrue();
         await Assert.That(request.Play).IsEqualTo(PlayOptions.Create(timeControl, rounds, threads));
-        await Assert.That(request.Sprt.Bounds).IsEqualTo(mode == "gain" ? SprtBounds.Create(SprtMode.Gain, 0, 10) : SprtBounds.Create(SprtMode.Nonreg, -10, 0));
+        await Assert.That(request.Sprt).IsEqualTo(new SprtRequest(
+            mode == "gain" ? SprtBounds.Create(SprtMode.Gain, 0, 10) : SprtBounds.Create(SprtMode.Nonreg, -10, 0), Reuse: true));
     }
 
     [Test]
@@ -62,8 +62,7 @@ public class CommandBindingTests
         var request = command.BuildRequest();
         await Assert.That(request.Play.EngineThreads).IsEqualTo(10);
         await Assert.That(request.Play.Concurrency).IsEqualTo(3);
-        await Assert.That(request.Sprt.Bounds).IsEqualTo(SprtBounds.Create(SprtMode.Nonreg, -12.5m, 0));
-        await Assert.That(request.Sprt.Reuse).IsFalse();
+        await Assert.That(request.Sprt).IsEqualTo(new SprtRequest(SprtBounds.Create(SprtMode.Nonreg, -12.5m, 0), Reuse: false));
     }
 
     [Test]
@@ -92,7 +91,7 @@ public class CommandBindingTests
             "--max-seconds", "301", "--ssh-cidr", cidr, "--elo1", "5")).BuildRequest();
         await Assert.That(custom.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch("hpc6a.48xlarge"), AmiId.Parse(image),
             LeaseLifetime.FromSeconds(301), SshCidr.Parse(cidr)));
-        await Assert.That(custom.Sprt.Bounds).IsEqualTo(SprtBounds.Create(SprtMode.Gain, 0, 5));
+        await Assert.That(custom.Sprt).IsEqualTo(new SprtRequest(SprtBounds.Create(SprtMode.Gain, 0, 5), Reuse: true));
     }
 
     [Test]
@@ -183,6 +182,32 @@ public class CommandBindingTests
             .WithMessageContaining("Unknown opening book 'missing.epd'. Known books: 8moves (8moves_v3.pgn), uho (UHO_Lichess_4852_v1.epd).");
         await Assert.That(Cli.Parse<RootCommand>(["gauntlet", "--book", "uho"]).ParseResult.Errors.Count).IsGreaterThan(0);
     }
+
+    [Test]
+    public async Task MatchRequiresRoundsAndSharesEverySprtDefault()
+    {
+        await Assert.That(Cli.Parse<RootCommand>(["match"]).ParseResult.Errors.Count).IsGreaterThan(0);
+        var match = (await BindAsync<MatchCommand>("match", "--rounds", "500")).BuildRequest();
+        var sprt = (await BindAsync<SprtCommand>("sprt", "--rounds", "500")).BuildRequest();
+        await Assert.That(match.Sprt).IsNull();
+        await Assert.That(match with { Sprt = sprt.Sprt }).IsEqualTo(sprt);
+
+        var custom = (await BindAsync<MatchCommand>("match", "--rounds", "5000", "--book", "uho", "--aws", "--dirty",
+            "--instance-type", "c7a.16xlarge")).BuildRequest();
+        await Assert.That(custom.Play.Rounds).IsEqualTo(5000);
+        await Assert.That(custom.Book).IsEqualTo(OpeningBooks.UhoLichess.Book);
+        await Assert.That(custom.Source).IsEqualTo(SourcePolicy.Dirty);
+        await Assert.That(custom.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch("c7a.16xlarge"), null, LeaseLifetime.Default));
+    }
+
+    [Test]
+    [Arguments("--mode", "nonreg")]
+    [Arguments("--elo0", "-5")]
+    [Arguments("--elo1", "5")]
+    [Arguments("--no-reuse", null)]
+    public async Task MatchRejectsSprtOnlyOptions(string option, string? value) =>
+        await Assert.That(Cli.Parse<RootCommand>(value is null ? ["match", "--rounds", "10", option] : ["match", "--rounds", "10", option, value])
+            .ParseResult.Errors.Count).IsGreaterThan(0);
 
     [Test]
     public async Task LeaseLifetimeHelpMatchesTheBoundDefault()
