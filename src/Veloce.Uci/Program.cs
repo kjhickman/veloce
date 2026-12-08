@@ -8,7 +8,7 @@ public static class Program
 {
     private static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "uci", "debug", "setoption", "isready", "ucinewgame", "position", "go", "ponderhit", "bench", "eval", "stop", "quit",
+        "uci", "debug", "setoption", "isready", "ucinewgame", "position", "go", "ponderhit", "bench", "eval", "d", "stop", "quit",
     };
 
     private const string WarmUpPosition = "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
@@ -103,6 +103,15 @@ public static class Program
 
                     case "eval":
                         output.WriteLine($"nnue {engine.Evaluate()}");
+                        break;
+
+                    case "d":
+                        {
+                            var (board, fen) = engine.Display();
+                            output.WriteLine(board.TrimEnd());
+                            output.WriteLine($"Fen: {fen}");
+                        }
+
                         break;
 
                     case "stop":
