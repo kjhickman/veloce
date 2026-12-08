@@ -7,7 +7,7 @@ use std::{collections::HashMap, process::ExitCode};
 use net::{DEFAULT_HIDDEN_SIZE, Network, SCALE};
 
 const USAGE: &str = "usage:
-  nnue train --data <file> --id <name> [--hidden 128] [--superbatches 40] [--lr-step 18]
+  nnue train --data <file> --id <name> [--hidden 256] [--superbatches 40] [--lr-step 18]
   nnue eval --net <file> --fens <file> [--scale 400]
   nnue sample --data <file> --count N";
 

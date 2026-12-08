@@ -2,7 +2,7 @@ use std::str::FromStr;
 
 use bullet::game::{formats::bulletformat::ChessBoard, inputs::Chess768, inputs::SparseInputType};
 
-pub const DEFAULT_HIDDEN_SIZE: usize = 128;
+pub const DEFAULT_HIDDEN_SIZE: usize = 256;
 pub const INPUT_COUNT: usize = 768;
 pub const QA: i16 = 255;
 pub const QB: i16 = 64;
