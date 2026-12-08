@@ -62,6 +62,11 @@ public class VeloceEngine
         return accumulators.Evaluate(0, position.WhiteToMove);
     }
 
+    public (string Board, string Fen) Display()
+    {
+        return (_game.Position.ToString(), Fen.Format(_game));
+    }
+
     public bool WhiteToMove => _game.Position.WhiteToMove;
 
     public bool TryParseUciMove(ReadOnlySpan<char> uciMove, out Move move)

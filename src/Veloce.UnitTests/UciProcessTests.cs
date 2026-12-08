@@ -803,6 +803,23 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_D_PrintsBoardAndFen()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "position startpos moves e2e4");
+        await SendLine(process, "d");
+        var output = await ReadUntilOutput(process, line => line.StartsWith("Fen: ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(output).Contains("4| . . . . P . . . |");
+        await Assert.That(output[^1]).IsEqualTo("Fen: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_BenchArgument_PrintsBenchLineAndExits()
     {
         using var process = StartUciProcess("bench", "3");
