@@ -14,7 +14,10 @@ internal sealed class Negamax
     private const int DeepestEvaluatedPly = MaxSearchPly + MaxQuiescencePly;
 
     private const int NullMoveMinDepth = 3;
-    private const int NullMoveReduction = 2;
+    private const int NullMoveBaseReduction = 3;
+    private const int NullMoveDepthDivisor = 4;
+    private const int NullMoveEvalMarginDivisor = 200;
+    private const int NullMoveMaxEvalMarginReduction = 2;
 
     private const int ReverseFutilityMaxDepth = 7;
     private const int ReverseFutilityMargin = 80;
@@ -153,7 +156,7 @@ internal sealed class Negamax
             return 0;
         }
 
-        if (depth == 0 || ply >= MaxSearchPly)
+        if (depth <= 0 || ply >= MaxSearchPly)
         {
             return Quiescence(game, alpha, beta, ply, 0, cancellationToken);
         }
@@ -195,10 +198,13 @@ internal sealed class Negamax
             return eval;
         }
 
-        if (ShouldTryNullMove(game, depth, alpha, beta, allowNullMove, inCheck)
-            && SearchAfterNullMove(game, depth - 1 - NullMoveReduction, beta, ply, cancellationToken) >= beta)
+        if (staticEval is int nullMoveEval && ShouldTryNullMove(game, depth, nullMoveEval, alpha, beta, allowNullMove, isPvNode))
         {
-            return beta;
+            var nullScore = SearchAfterNullMove(game, depth - 1 - GetNullMoveReduction(depth, nullMoveEval - beta), beta, ply, cancellationToken);
+            if (nullScore >= beta)
+            {
+                return nullScore >= Score.MateThreshold ? beta : nullScore;
+            }
         }
 
         Span<Move> moves = stackalloc Move[218];
@@ -363,14 +369,22 @@ internal sealed class Negamax
         }
     }
 
-    private static bool ShouldTryNullMove(Game game, int depth, int alpha, int beta, bool allowNullMove, bool inCheck)
+    private static bool ShouldTryNullMove(Game game, int depth, int staticEval, int alpha, int beta, bool allowNullMove, bool isPvNode)
     {
         return allowNullMove
+            && !isPvNode
             && depth >= NullMoveMinDepth
-            && !inCheck
+            && staticEval >= beta
             && alpha > -Score.MateThreshold
             && beta < Score.MateThreshold
             && HasNonPawnMaterial(game);
+    }
+
+    private static int GetNullMoveReduction(int depth, int evalMargin)
+    {
+        return NullMoveBaseReduction
+            + depth / NullMoveDepthDivisor
+            + Math.Min(evalMargin / NullMoveEvalMarginDivisor, NullMoveMaxEvalMarginReduction);
     }
 
     private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;

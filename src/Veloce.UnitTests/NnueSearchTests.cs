@@ -70,6 +70,19 @@ public class NnueSearchTests
     }
 
     [Test]
+    public async Task SearchAfterNullMove_WhenDepthIsNegative_SearchesQuiescenceLikeDepthZero()
+    {
+        var game = new Game(Fen.Parse("6kn/5ppp/8/8/8/8/PPP5/NK6 w - - 0 1"));
+        var passed = Fen.Parse("6kn/5ppp/8/8/8/8/PPP5/NK6 b - - 0 1");
+        var betaFarBelowPassedScore = -FreshEvaluationForRootSide(passed) - 1_000;
+
+        var atDepthZero = NewNegamax(game).SearchAfterNullMove(game, 0, betaFarBelowPassedScore, 0, CancellationToken.None);
+        var belowDepthZero = NewNegamax(game).SearchAfterNullMove(game, -2, betaFarBelowPassedScore, 0, CancellationToken.None);
+
+        await Assert.That(belowDepthZero).IsEqualTo(atDepthZero);
+    }
+
+    [Test]
     [Arguments(127)]
     [Arguments(-127)]
     public async Task FindBestMove_WhenNetworkOutputIsSaturated_ReportsCentipawnsNotMate(short outputWeight)
@@ -81,6 +94,9 @@ public class NnueSearchTests
         await Assert.That(Math.Abs(engine.Evaluate())).IsGreaterThan(0).And.IsLessThan(Score.MateThreshold);
         await Assert.That(result.Score.MateIn).IsNull();
     }
+
+    private static Negamax NewNegamax(Game game) =>
+        new(new TranspositionTable(), new QuietHistory(), TestNetworks.Random(RandomSeed), game, long.MaxValue);
 
     private static int FreshEvaluationForRootSide(Position root, params string[] line)
     {
