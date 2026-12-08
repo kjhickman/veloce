@@ -14,7 +14,7 @@ public class RunnerImagesTests
     public async Task PinnedImageStaysFreshAcrossInstanceDefaultChanges()
     {
         using var sandbox = new RunnerFixture();
-        var repo = new Repository(sandbox.Root);
+        var repo = new Repository(sandbox.Root, sandbox.Root);
         RunnerFixture.Write(repo.Root, "global.json", "sdk");
         RunnerFixture.Write(repo.Root, "data/openings/8moves_v3.pgn", "book");
         var worker = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Remote/RemoteJobProtocol.cs", "worker v1");
@@ -46,7 +46,7 @@ public class RunnerImagesTests
     {
         using var sandbox = new RunnerFixture();
         using var aws = new AwsFixture();
-        var repo = new Repository(sandbox.Root);
+        var repo = new Repository(sandbox.Root, sandbox.Root);
         var hosts = new AwsHosts(aws.Leases, new RemoteJobClient(aws.Processes, aws.Clock));
         var target = new Target.Aws(Ec2InstanceType.ForMatch(type), null, LeaseLifetime.Default);
 
@@ -68,7 +68,7 @@ public class RunnerImagesTests
     {
         using var sandbox = new RunnerFixture();
         using var aws = new AwsFixture();
-        var repo = new Repository(sandbox.Root);
+        var repo = new Repository(sandbox.Root, sandbox.Root);
         RunnerFixture.Write(repo.Root, "global.json", "sdk");
         var payloadContents = "synthetic Docker payload";
         const string baseId = "ami-0123456789abcdef1";

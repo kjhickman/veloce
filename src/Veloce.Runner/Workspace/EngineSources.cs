@@ -7,7 +7,7 @@ using Veloce.Runner.Processes;
 
 namespace Veloce.Runner.Workspace;
 
-internal sealed record Repository(string Root);
+internal sealed record Repository(string Root, string MainRoot);
 internal sealed record EngineSnapshot(string Root, string ProvenanceCommit, string TreeHash);
 internal sealed record OpeningSnapshot(string Path, string Sha256);
 internal sealed record SourceSnapshots(EngineSnapshot Candidate, EngineSnapshot? Baseline, OpeningSnapshot Book);
@@ -29,7 +29,8 @@ internal sealed class EngineSources(IChildProcesses processes)
         if (!File.Exists(Path.Combine(root, "Veloce.slnx")))
             throw new RunnerException($"No Veloce.slnx found in Git worktree '{root}'.");
 
-        return new Repository(root);
+        var commonDir = (await ReadGitAsync(root, ct, "rev-parse", "--path-format=absolute", "--git-common-dir")).TrimEnd('\r', '\n');
+        return new Repository(root, Path.GetDirectoryName(commonDir)!);
     }
 
     public async Task<SourceSnapshots> CaptureAsync(Repository repo, RunRequest request, string scratchRoot, CancellationToken ct)
