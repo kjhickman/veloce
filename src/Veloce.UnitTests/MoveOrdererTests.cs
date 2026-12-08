@@ -15,24 +15,60 @@ public class MoveOrdererTests
         var moveCount = game.WriteLegalMoves(moves);
         Span<bool> losingCaptures = stackalloc bool[moveCount];
         StaticExchange.MarkLosingCaptures(game.Position, moves[..moveCount], losingCaptures);
+        var quietMoves = moves[..moveCount].ToArray().Where(move => !move.IsCapture).ToArray();
+        var previous = PieceTo.Of(quietMoves[0]);
+        var beforePrevious = PieceTo.Of(quietMoves[1]);
         var history = new QuietHistory();
-        foreach (var move in moves[..moveCount])
+        foreach (var move in quietMoves)
         {
-            if (!move.IsCapture)
-            {
-                history.Update(move, -QuietHistory.MaxScore);
-            }
+            history.Update(move, -QuietHistory.MaxScore, previous, beforePrevious);
         }
 
         var ordering = new MoveOrderer(history);
+        ordering.SetMoveLeadingTo(1, beforePrevious);
+        ordering.SetMoveLeadingTo(2, previous);
 
         var order = new string[moveCount];
         for (var i = 0; i < moveCount; i++)
         {
-            order[i] = ordering.PickNextMove(moves, losingCaptures, moveCount, i, Move.NullMove, ply: 0, QuietOrdering.KillersAndHistory).ToString();
+            order[i] = ordering.PickNextMove(moves, losingCaptures, moveCount, i, Move.NullMove, ply: 2, QuietOrdering.KillersAndHistory).ToString();
         }
 
         await Assert.That(order[0]).IsEqualTo("e4d5");
         await Assert.That(order[^1]).IsEqualTo("d1d5");
+    }
+
+    [Test]
+    public async Task PickNextMove_PrefersTheQuietThatRefutedTheOpponentsPreviousMove()
+    {
+        var replies = LegalMoves("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
+        var knightReply = replies.Single(move => move.ToString() == "g1f3");
+        var bishopReply = replies.Single(move => move.ToString() == "f1c4");
+        var openings = LegalMoves("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1");
+        var afterE5 = PieceTo.Of(openings.Single(move => move.ToString() == "e7e5"));
+        var afterD5 = PieceTo.Of(openings.Single(move => move.ToString() == "d7d5"));
+        var history = new QuietHistory();
+        history.RecordCutoff(knightReply, [], depth: 6, afterE5, PieceTo.None);
+        history.RecordCutoff(bishopReply, [], depth: 6, afterD5, PieceTo.None);
+
+        await Assert.That(FirstQuietAfter(history, replies, afterE5)).IsEqualTo("g1f3");
+        await Assert.That(FirstQuietAfter(history, replies, afterD5)).IsEqualTo("f1c4");
+    }
+
+    private static Move[] LegalMoves(string fen)
+    {
+        var game = new Game(Fen.Parse(fen));
+        Span<Move> moves = stackalloc Move[218];
+        var moveCount = game.WriteLegalMoves(moves);
+        return moves[..moveCount].ToArray();
+    }
+
+    private static string FirstQuietAfter(QuietHistory history, Move[] replies, PieceTo previous)
+    {
+        var moves = replies.ToArray();
+        var losingCaptures = new bool[moves.Length];
+        var ordering = new MoveOrderer(history);
+        ordering.SetMoveLeadingTo(1, previous);
+        return ordering.PickNextMove(moves, losingCaptures, moves.Length, 0, Move.NullMove, ply: 1, QuietOrdering.History).ToString();
     }
 }

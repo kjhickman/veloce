@@ -103,6 +103,7 @@ internal sealed class Negamax
 
             var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
             game.MakeMoveUnchecked(move, out var delta);
+            _ordering.SetMoveLeadingTo(1, PieceTo.Of(move));
             var searchedPvWindow = searchedMoves == 0;
             int score;
             try
@@ -272,10 +273,12 @@ internal sealed class Negamax
         var failedQuietCount = 0;
         Span<bool> losingCaptures = stackalloc bool[moveCount];
         StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
+        Span<int> orderingScores = stackalloc int[moveCount];
+        _ordering.ScoreMoves(moves, losingCaptures, orderingScores, tableMove, ply, QuietOrdering.KillersAndHistory);
 
         for (var i = 0; i < moveCount; i++)
         {
-            var move = _ordering.PickNextMove(moves, losingCaptures, moveCount, i, tableMove, ply, QuietOrdering.KillersAndHistory);
+            var move = MoveOrderer.PickNextScoredMove(moves, losingCaptures, orderingScores, i);
             if (move == excludedMove)
             {
                 continue;
@@ -307,6 +310,7 @@ internal sealed class Negamax
             }
 
             game.MakeMoveUnchecked(move, out var delta);
+            _ordering.SetMoveLeadingTo(ply + 1, PieceTo.Of(move));
             int score;
             try
             {
@@ -387,6 +391,7 @@ internal sealed class Negamax
     internal int SearchAfterNullMove(Game game, int depth, int beta, int ply, CancellationToken cancellationToken)
     {
         game.MakeNullMoveUnchecked(out var delta);
+        _ordering.SetMoveLeadingTo(ply + 1, PieceTo.None);
         try
         {
             _accumulators.Apply(ply, delta);
@@ -539,10 +544,12 @@ internal sealed class Negamax
 
         Span<bool> losingCaptures = stackalloc bool[moveCount];
         StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
+        Span<int> orderingScores = stackalloc int[moveCount];
+        _ordering.ScoreMoves(moves, losingCaptures, orderingScores, Move.NullMove, ply, QuietOrdering.None);
 
         for (var i = 0; i < moveCount; i++)
         {
-            var move = _ordering.PickNextMove(moves, losingCaptures, moveCount, i, Move.NullMove, ply, QuietOrdering.None);
+            var move = MoveOrderer.PickNextScoredMove(moves, losingCaptures, orderingScores, i);
             if (!inCheck && losingCaptures[i])
             {
                 continue;
