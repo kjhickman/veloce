@@ -10,6 +10,7 @@ namespace Veloce.UnitTests;
 public class VeloceEngineTests
 {
     private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
+    private const int PawnCentipawns = 100;
 
     [Test]
     public async Task FindBestMove_FromStartPosition_ReturnsLegalMove()
@@ -424,30 +425,32 @@ public class VeloceEngineTests
     [Test]
     public async Task FindBestMove_WhenNodeLimitInterruptsDepthAfterNewBestMove_ReturnsNewBestMove()
     {
+        const string fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
+        var (lastCompleted, newBestMove) = FirstIterationWhere(fen, (previous, next) => next.BestMove != previous.BestMove);
         var engine = TestNetworks.MaterialEngine();
-        engine.SetPosition(Fen.Parse("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10"));
-        var completed = new List<SearchResult>();
+        engine.SetPosition(Fen.Parse(fen));
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_650), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: newBestMove.Nodes));
 
-        await Assert.That(result.Depth).IsEqualTo(2);
-        await Assert.That(completed[^1].BestMove?.ToString()).IsEqualTo("g2g3");
-        await Assert.That(result.BestMove?.ToString()).IsEqualTo("c3d5");
+        await Assert.That(result.Depth).IsEqualTo(lastCompleted.Depth);
+        await Assert.That(result.BestMove).IsEqualTo(newBestMove.BestMove);
     }
 
     [Test]
     public async Task FindBestMove_WhenNodeLimitInterruptsAspirationFailHigh_ReturnsLowerBound()
     {
+        const string fen = "7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1";
+        var (lastCompleted, failHigh) = FirstIterationWhere(fen, (previous, next) => next.Score.Value - previous.Score.Value >= PawnCentipawns);
         var engine = TestNetworks.MaterialEngine();
-        engine.SetPosition(Fen.Parse("7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1"));
+        engine.SetPosition(Fen.Parse(fen));
         var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 4_428), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: failHigh.Nodes), onDepthCompleted: completed.Add);
 
-        await Assert.That(result.Depth).IsEqualTo(3);
-        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
+        await Assert.That(result.Depth).IsEqualTo(lastCompleted.Depth);
+        await Assert.That(result.BestMove).IsEqualTo(failHigh.BestMove);
         await Assert.That(result.Score.Bound).IsEqualTo(ScoreBound.Lower);
-        await Assert.That(result.Score.Value).IsGreaterThan(completed[^1].Score.Value);
+        await Assert.That(result.Score.Value).IsGreaterThan(lastCompleted.Score.Value).And.IsLessThanOrEqualTo(failHigh.Score.Value);
         foreach (var depthResult in completed)
         {
             await Assert.That(depthResult.Score.Bound).IsEqualTo(ScoreBound.Exact);
@@ -707,6 +710,25 @@ public class VeloceEngineTests
 
         await Assert.That(first.Nodes).IsGreaterThan(0);
         await Assert.That(second.Nodes).IsEqualTo(first.Nodes);
+    }
+
+    private static (SearchResult Previous, SearchResult Iteration) FirstIterationWhere(string fen, Func<SearchResult, SearchResult, bool> matches)
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse(fen));
+        var completed = new List<SearchResult>();
+        using var found = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        engine.FindBestMove(new SearchLimits(), onDepthCompleted: result =>
+        {
+            completed.Add(result);
+            if (completed.Count > 1 && matches(completed[^2], result))
+            {
+                found.Cancel();
+            }
+        }, cancellationToken: found.Token);
+
+        return completed.Zip(completed.Skip(1)).First(pair => matches(pair.First, pair.Second));
     }
 
     private static bool IsLegal(VeloceEngine engine, Move move)

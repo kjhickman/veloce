@@ -13,6 +13,7 @@ public class UciProcessTests
     private const string BestMovePattern = "^bestmove ([a-h][1-8][a-h][1-8][qrbn]?|0000)( ponder [a-h][1-8][a-h][1-8][qrbn]?)?$";
     private const string OnlyMove = "R6k/8/5K2/8/8/8/8/8 b - - 0 1";
     private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
+    private const int PawnCentipawns = 100;
 
     [Test]
     public async Task UciProcess_FirstSearch_MatchesFreshEngine()
@@ -212,24 +213,49 @@ public class UciProcessTests
     [Test]
     public async Task UciProcess_GoNodesInterruptsAspirationFailHigh_ReportsLowerBound()
     {
+        const string position = "position fen 7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1";
         using var network = new TempFile(TestNetworks.MaterialFile());
         using var process = StartUciProcess();
 
         await SendLine(process, $"setoption name EvalFile value {network.Path}");
-        await SendLine(process, "position fen 7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1");
-        await SendLine(process, "go nodes 4428");
+        await SendLine(process, position);
+        await SendLine(process, "go infinite");
+        SearchInfo? lastCompleted = null;
+        SearchInfo? failHigh = null;
+        await ReadUntil(process, line =>
+        {
+            if (ParseSearchInfo(line) is not { } info) return false;
+            if (lastCompleted is { } previous && info.Centipawns - previous.Centipawns >= PawnCentipawns)
+            {
+                failHigh = info;
+                return true;
+            }
+
+            lastCompleted = info;
+            return false;
+        });
+        await SendLine(process, "stop");
+        await ReadUntilBestMove(process);
+
+        await SendLine(process, "ucinewgame");
+        await SendLine(process, position);
+        await SendLine(process, $"go nodes {failHigh!.Value.Nodes}");
         var output = await ReadUntilBestMove(process);
 
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        var completed = Regex.Match(output[^3], @"^info depth 3 .* score cp (-?\d+) nodes ");
-        var interrupted = Regex.Match(output[^2], @"^info depth 3 .* score cp (-?\d+) lowerbound .* pv a1a8");
-        await Assert.That(completed.Success).IsTrue();
-        await Assert.That(interrupted.Success).IsTrue();
-        await Assert.That(int.Parse(interrupted.Groups[1].Value, CultureInfo.InvariantCulture))
-            .IsGreaterThan(int.Parse(completed.Groups[1].Value, CultureInfo.InvariantCulture));
-        await Assert.That(output[^1]).StartsWith("bestmove a1a8");
+        var completedDepths = output[..^2].Select(ParseSearchInfo).ToArray();
+        var interrupted = ParseSearchInfo(output[^2]);
+        await Assert.That(completedDepths.All(info => info is { LowerBound: false })).IsTrue();
+        await Assert.That(interrupted).IsNotNull();
+        await Assert.That(interrupted!.Value.Depth).IsEqualTo(lastCompleted!.Value.Depth);
+        await Assert.That(interrupted.Value.LowerBound).IsTrue();
+        await Assert.That(interrupted.Value.Centipawns)
+            .IsGreaterThan(lastCompleted.Value.Centipawns)
+            .And.IsLessThanOrEqualTo(failHigh.Value.Centipawns);
+        await Assert.That(interrupted.Value.BestMove).IsEqualTo(failHigh.Value.BestMove);
+        await Assert.That(output[^1]).StartsWith($"bestmove {failHigh.Value.BestMove}");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -894,6 +920,21 @@ public class UciProcessTests
         await Assert.That(depths).Contains(1);
         await Assert.That(depths.All(depth => depth == 1)).IsTrue();
         await Assert.That(output.Count(line => line.StartsWith("info ", StringComparison.Ordinal))).IsLessThanOrEqualTo(2);
+    }
+
+    private readonly record struct SearchInfo(int Depth, int Centipawns, bool LowerBound, long Nodes, string BestMove);
+
+    private static SearchInfo? ParseSearchInfo(string line)
+    {
+        var match = Regex.Match(line, @"^info depth (?<depth>\d+) .* score cp (?<cp>-?\d+)(?<lowerbound> lowerbound)? nodes (?<nodes>\d+) .* pv (?<move>\S+)");
+        return match.Success
+            ? new SearchInfo(
+                int.Parse(match.Groups["depth"].Value, CultureInfo.InvariantCulture),
+                int.Parse(match.Groups["cp"].Value, CultureInfo.InvariantCulture),
+                match.Groups["lowerbound"].Success,
+                long.Parse(match.Groups["nodes"].Value, CultureInfo.InvariantCulture),
+                match.Groups["move"].Value)
+            : null;
     }
 
     private static IEnumerable<int> SearchDepths(IEnumerable<string> output)
