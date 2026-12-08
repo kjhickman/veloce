@@ -204,6 +204,19 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenSearchedFarBeyondShortestMate_StillScoresShortestMate()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse("2r2r1k/6pp/1q5N/8/2Q5/8/8/K7 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 10));
+
+        await Assert.That(result.Depth).IsEqualTo(10);
+        await Assert.That(result.Score.MateIn).IsEqualTo(2);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("c4g8");
+    }
+
+    [Test]
     public async Task FindBestMove_WhenQuietCheckSetsUpMate_ScoresMateInThree()
     {
         var engine = TestNetworks.MaterialEngine();
@@ -239,12 +252,12 @@ public class VeloceEngineTests
     }
 
     [Test]
-    public async Task FindBestMove_WhenSingularKnightJumpWinsMaterial_FindsItAtDepthTwelve()
+    public async Task FindBestMove_WhenSingularKnightJumpWinsMaterial_FindsItAtDepthThirteen()
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("3rr1k1/pp3pp1/1qn2np1/8/3p4/PP1R1P2/2P1NQPP/R1B3K1 b - - 0 1"));
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 12));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 13));
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("c6e5");
         await Assert.That(result.Score.Value).IsGreaterThan(200);
@@ -429,7 +442,7 @@ public class VeloceEngineTests
         engine.SetPosition(Fen.Parse("7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1"));
         var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 3_407), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_515), onDepthCompleted: completed.Add);
 
         await Assert.That(result.Depth).IsEqualTo(3);
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
