@@ -86,11 +86,11 @@ public class VeloceEngineTests
     {
         const string middlegame = "r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15";
         var limits = new SearchLimits(Depth: 7);
-        var fresh = TestNetworks.MaterialEngine();
+        var fresh = TestNetworks.Engine(TestNetworks.RandomFile(1));
         fresh.SetPosition(Fen.Parse(middlegame));
         var freshResult = fresh.FindBestMove(limits);
 
-        var reused = TestNetworks.MaterialEngine();
+        var reused = TestNetworks.Engine(TestNetworks.RandomFile(1));
         reused.FindBestMove(limits);
         reused.SetPosition(Fen.Parse(middlegame));
         reused.FindBestMove(limits);
@@ -429,7 +429,7 @@ public class VeloceEngineTests
         engine.SetPosition(Fen.Parse("7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1"));
         var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 2_665), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 3_407), onDepthCompleted: completed.Add);
 
         await Assert.That(result.Depth).IsEqualTo(3);
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");

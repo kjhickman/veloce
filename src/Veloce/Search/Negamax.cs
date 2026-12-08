@@ -46,15 +46,17 @@ internal sealed class Negamax
 
     private readonly TranspositionTable _transpositions;
     private readonly MoveOrderer _ordering;
+    private readonly PawnCorrectionHistory _corrections;
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
     private readonly long _nodeLimit;
     private long _nodes;
     private int _selectiveDepth;
 
-    public Negamax(TranspositionTable transpositions, QuietHistory history, Network network, Game root, long nodeLimit)
+    public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, Game root, long nodeLimit)
     {
         _transpositions = transpositions;
         _ordering = new MoveOrderer(history);
+        _corrections = corrections;
         _accumulators = new AccumulatorStack<PlatformKernel>(network, DeepestEvaluatedPly + 1);
         _accumulators.Refresh(root.Position);
         RootEvaluation = Evaluate(root, 0);
@@ -188,7 +190,8 @@ internal sealed class Negamax
         }
 
         var inCheck = game.IsInCheck();
-        int? staticEval = inCheck ? null : Evaluate(game, ply);
+        var rawEval = inCheck ? 0 : Evaluate(game, ply);
+        int? staticEval = inCheck ? null : _corrections.Correct(game.Position, rawEval);
         var canPrune = !isPvNode && alpha > -Score.MateThreshold && beta < Score.MateThreshold;
         if (canPrune
             && staticEval is int eval
@@ -351,6 +354,10 @@ internal sealed class Negamax
                 ? TranspositionBound.Lower
                 : TranspositionBound.Exact;
         _transpositions.Store(key, ScoreToTable(bestScore, ply), new CompactMove(bestMove), depth, bound);
+        if (!inCheck && !bestMove.IsCapture)
+        {
+            _corrections.Update(game.Position, depth, rawEval, bestScore, bound);
+        }
 
         return bestScore;
     }
@@ -456,7 +463,7 @@ internal sealed class Negamax
 
         if (qPly >= MaxQuiescencePly)
         {
-            return Evaluate(game, ply);
+            return EvaluateCorrected(game, ply);
         }
 
         var inCheck = game.IsInCheck();
@@ -467,7 +474,7 @@ internal sealed class Negamax
                 return 0;
             }
 
-            var standPat = Evaluate(game, ply);
+            var standPat = EvaluateCorrected(game, ply);
             if (standPat >= beta)
             {
                 return beta;
@@ -529,6 +536,8 @@ internal sealed class Negamax
     }
 
     private int Evaluate(Game game, int ply) => _accumulators.Evaluate(ply, game.Position.WhiteToMove);
+
+    private int EvaluateCorrected(Game game, int ply) => _corrections.Correct(game.Position, Evaluate(game, ply));
 
     private void RecordNode()
     {

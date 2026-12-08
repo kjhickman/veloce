@@ -14,24 +14,26 @@ internal sealed class IterativeDeepening
 
     private readonly TranspositionTable _transpositions;
     private readonly QuietHistory _history;
+    private readonly PawnCorrectionHistory _corrections;
     private readonly Network _network;
     private readonly int _helperNumber;
     private readonly bool _stopsAtSoftLimit;
 
-    private IterativeDeepening(TranspositionTable transpositions, QuietHistory history, Network network, int helperNumber, bool stopsAtSoftLimit)
+    private IterativeDeepening(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber, bool stopsAtSoftLimit)
     {
         _transpositions = transpositions;
         _history = history;
+        _corrections = corrections;
         _network = network;
         _helperNumber = helperNumber;
         _stopsAtSoftLimit = stopsAtSoftLimit;
     }
 
-    public static IterativeDeepening Main(TranspositionTable transpositions, QuietHistory history, Network network) =>
-        new(transpositions, history, network, 0, stopsAtSoftLimit: true);
+    public static IterativeDeepening Main(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network) =>
+        new(transpositions, history, corrections, network, 0, stopsAtSoftLimit: true);
 
-    public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, Network network, int helperNumber) =>
-        new(transpositions, history, network, helperNumber, stopsAtSoftLimit: false);
+    public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber) =>
+        new(transpositions, history, corrections, network, helperNumber, stopsAtSoftLimit: false);
 
     public SearchResult FindBestMove(
         Game game,
@@ -40,7 +42,7 @@ internal sealed class IterativeDeepening
         SearchDeadline deadline)
     {
         var now = Stopwatch.GetTimestamp();
-        var negamax = new Negamax(_transpositions, _history, _network, game, limits.Nodes ?? long.MaxValue);
+        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, limits.Nodes ?? long.MaxValue);
         var token = deadline.Token;
 
         Span<Move> moves = stackalloc Move[218];

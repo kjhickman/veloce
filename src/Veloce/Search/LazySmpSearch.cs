@@ -11,6 +11,7 @@ internal sealed class LazySmpSearch
     private const int MaxThreadCount = 128;
     private readonly TranspositionTable _transpositions = new();
     private readonly QuietHistory?[] _histories = new QuietHistory?[MaxThreadCount];
+    private readonly PawnCorrectionHistory?[] _corrections = new PawnCorrectionHistory?[MaxThreadCount];
     private int _threadCount = MinThreadCount;
 
     public int ThreadCount => Volatile.Read(ref _threadCount);
@@ -29,6 +30,11 @@ internal sealed class LazySmpSearch
         foreach (var history in _histories)
         {
             history?.Clear();
+        }
+
+        foreach (var corrections in _corrections)
+        {
+            corrections?.Clear();
         }
     }
 
@@ -63,15 +69,16 @@ internal sealed class LazySmpSearch
             var helperGame = game.Clone();
             var helperNumber = i + 1;
             var helperHistory = GetHistory(helperNumber);
+            var helperCorrections = GetCorrections(helperNumber);
             helpers[i] = Task.Run(
-                () => IterativeDeepening.Helper(_transpositions, helperHistory, network, helperNumber).FindBestMove(helperGame, limits, null, deadline),
+                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, null, deadline),
                 CancellationToken.None);
         }
 
         SearchResult mainResult;
         try
         {
-            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), network).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
+            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
         }
         finally
         {
@@ -100,4 +107,6 @@ internal sealed class LazySmpSearch
     }
 
     private QuietHistory GetHistory(int threadNumber) => _histories[threadNumber] ??= new QuietHistory();
+
+    private PawnCorrectionHistory GetCorrections(int threadNumber) => _corrections[threadNumber] ??= new PawnCorrectionHistory();
 }
