@@ -11,29 +11,85 @@ internal enum QuietOrdering
     KillersAndHistory,
 }
 
+internal readonly struct PieceTo
+{
+    public const int Count = 12 * 64;
+
+    private PieceTo(int index)
+    {
+        Index = index;
+    }
+
+    public static PieceTo None => new(-1);
+
+    public int Index { get; }
+
+    public bool IsNone => Index < 0;
+
+    public static PieceTo Of(Move move) => new(((int)move.PieceType - (int)PieceType.WhitePawn) * 64 + (int)move.To);
+}
+
 internal sealed class QuietHistory
 {
     public const int MaxScore = 16_384;
     private const int MaxBonus = 1_200;
 
-    private readonly int[] _scores = new int[2 * 64 * 64];
+    private readonly int[] _butterfly = new int[2 * 64 * 64];
+    private readonly int[] _continuation = new int[PieceTo.Count * PieceTo.Count];
 
-    public int this[Move move] => _scores[GetIndex(move)];
-
-    public static int CutoffBonus(int depth) => Math.Min(16 * depth * depth + 32 * depth + 16, MaxBonus);
-
-    public void Update(Move move, int bonus)
+    public int Score(Move move, PieceTo previous, PieceTo beforePrevious)
     {
-        ref var score = ref _scores[GetIndex(move)];
-        score += bonus - score * Math.Abs(bonus) / MaxScore;
+        var pieceTo = PieceTo.Of(move);
+        return _butterfly[GetButterflyIndex(move)]
+            + GetContinuation(previous, pieceTo)
+            + GetContinuation(beforePrevious, pieceTo);
+    }
+
+    public void RecordCutoff(Move move, ReadOnlySpan<Move> failedQuiets, int depth, PieceTo previous, PieceTo beforePrevious)
+    {
+        var bonus = CutoffBonus(depth);
+        Update(move, bonus, previous, beforePrevious);
+        foreach (var failedQuiet in failedQuiets)
+        {
+            Update(failedQuiet, -bonus, previous, beforePrevious);
+        }
+    }
+
+    public void Update(Move move, int bonus, PieceTo previous, PieceTo beforePrevious)
+    {
+        var pieceTo = PieceTo.Of(move);
+        ApplyGravity(ref _butterfly[GetButterflyIndex(move)], bonus);
+        UpdateContinuation(previous, pieceTo, bonus);
+        UpdateContinuation(beforePrevious, pieceTo, bonus);
     }
 
     public void Clear()
     {
-        Array.Clear(_scores);
+        Array.Clear(_butterfly);
+        Array.Clear(_continuation);
     }
 
-    private static int GetIndex(Move move) => (GetSideIndex(move.PieceType) * 64 + (int)move.From) * 64 + (int)move.To;
+    private static int CutoffBonus(int depth) => Math.Min(16 * depth * depth + 32 * depth + 16, MaxBonus);
+
+    private int GetContinuation(PieceTo previous, PieceTo pieceTo) =>
+        previous.IsNone ? 0 : _continuation[GetContinuationIndex(previous, pieceTo)];
+
+    private void UpdateContinuation(PieceTo previous, PieceTo pieceTo, int bonus)
+    {
+        if (!previous.IsNone)
+        {
+            ApplyGravity(ref _continuation[GetContinuationIndex(previous, pieceTo)], bonus);
+        }
+    }
+
+    private static int GetContinuationIndex(PieceTo previous, PieceTo pieceTo) => previous.Index * PieceTo.Count + pieceTo.Index;
+
+    private static void ApplyGravity(ref int score, int bonus)
+    {
+        score += bonus - score * Math.Abs(bonus) / MaxScore;
+    }
+
+    private static int GetButterflyIndex(Move move) => (GetSideIndex(move.PieceType) * 64 + (int)move.From) * 64 + (int)move.To;
 
     private static int GetSideIndex(PieceType pieceType)
     {
@@ -62,6 +118,15 @@ internal sealed class MoveOrderer(QuietHistory history)
 
     private readonly CompactMove[] _primaryKillers = new CompactMove[Negamax.MaxSearchPly];
     private readonly CompactMove[] _secondaryKillers = new CompactMove[Negamax.MaxSearchPly];
+    private readonly PieceTo[] _movesLeadingTo = CreateMoveStack();
+
+    public void SetMoveLeadingTo(int ply, PieceTo move)
+    {
+        if (ply < Negamax.MaxSearchPly)
+        {
+            _movesLeadingTo[ply] = move;
+        }
+    }
 
     public Move PickNextRootMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, Move diversifiedRootMove)
     {
@@ -139,7 +204,8 @@ internal sealed class MoveOrderer(QuietHistory history)
             }
         }
 
-        return history[move];
+        var (previous, beforePrevious) = GetPreviousMoves(ply);
+        return history.Score(move, previous, beforePrevious);
     }
 
     public bool IsKillerMove(int ply, Move move)
@@ -157,12 +223,20 @@ internal sealed class MoveOrderer(QuietHistory history)
     {
         StoreKiller(ply, move);
 
-        var bonus = QuietHistory.CutoffBonus(depth);
-        history.Update(move, bonus);
-        foreach (var failedQuiet in failedQuiets)
-        {
-            history.Update(failedQuiet, -bonus);
-        }
+        var (previous, beforePrevious) = GetPreviousMoves(ply);
+        history.RecordCutoff(move, failedQuiets, depth, previous, beforePrevious);
+    }
+
+    private (PieceTo Previous, PieceTo BeforePrevious) GetPreviousMoves(int ply) =>
+        ply is > 0 and < Negamax.MaxSearchPly
+            ? (_movesLeadingTo[ply], _movesLeadingTo[ply - 1])
+            : (PieceTo.None, PieceTo.None);
+
+    private static PieceTo[] CreateMoveStack()
+    {
+        var moves = new PieceTo[Negamax.MaxSearchPly];
+        Array.Fill(moves, PieceTo.None);
+        return moves;
     }
 
     private void StoreKiller(int ply, Move move)

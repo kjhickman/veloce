@@ -103,6 +103,7 @@ internal sealed class Negamax
 
             var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
             game.MakeMoveUnchecked(move, out var delta);
+            _ordering.SetMoveLeadingTo(1, PieceTo.Of(move));
             var searchedPvWindow = searchedMoves == 0;
             int score;
             try
@@ -307,6 +308,7 @@ internal sealed class Negamax
             }
 
             game.MakeMoveUnchecked(move, out var delta);
+            _ordering.SetMoveLeadingTo(ply + 1, PieceTo.Of(move));
             int score;
             try
             {
@@ -387,6 +389,7 @@ internal sealed class Negamax
     internal int SearchAfterNullMove(Game game, int depth, int beta, int ply, CancellationToken cancellationToken)
     {
         game.MakeNullMoveUnchecked(out var delta);
+        _ordering.SetMoveLeadingTo(ply + 1, PieceTo.None);
         try
         {
             _accumulators.Apply(ply, delta);
