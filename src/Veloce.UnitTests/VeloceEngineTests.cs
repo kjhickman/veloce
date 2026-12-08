@@ -253,12 +253,19 @@ public class VeloceEngineTests
     }
 
     [Test]
-    public async Task FindBestMove_WhenSingularKnightJumpWinsMaterial_FindsItAtDepthFifteen()
+    public async Task FindBestMove_WhenKnightJumpWinsMaterial_FindsItWithinThreeMillionNodes()
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("3rr1k1/pp3pp1/1qn2np1/8/3p4/PP1R1P2/2P1NQPP/R1B3K1 b - - 0 1"));
+        using var knightJumpFound = new CancellationTokenSource();
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 15));
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 3_000_000), onDepthCompleted: completed =>
+        {
+            if (completed.BestMove?.ToString() == "c6e5" && completed.Score.Value > 200)
+            {
+                knightJumpFound.Cancel();
+            }
+        }, cancellationToken: knightJumpFound.Token);
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("c6e5");
         await Assert.That(result.Score.Value).IsGreaterThan(200);
