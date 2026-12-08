@@ -2,58 +2,10 @@
   "schemaVersion": 1,
   "ccrl": {
     "list": "Blitz",
-    "snapshot": "2026-12-08",
+    "snapshot": "2026-12-05",
     "url": "https://computerchess.org.uk/ccrl/404/rating_list_all.html"
   },
   "engines": [
-    {
-      "id": "stash-17-0",
-      "pgnName": "Stash 17.0 64-bit",
-      "elo": 2296,
-      "uncertainty": 19,
-      "supportsThreads": false,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/mhouppin/stash-bot",
-        "tag": "v17.0",
-        "commit": "f85863d68b2f20812f8e1b330cd2613212a1b12a",
-        "license": "GPL-3.0"
-      }
-    },
-    {
-      "id": "stash-19-0",
-      "pgnName": "Stash 19.0 64-bit",
-      "elo": 2473,
-      "uncertainty": 18,
-      "supportsThreads": false,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/mhouppin/stash-bot",
-        "tag": "v19.0",
-        "commit": "de408a3e8d8ffbd41f4b1608b19f18c69eac2512",
-        "license": "GPL-3.0"
-      }
-    },
-    {
-      "id": "weiss-0-10",
-      "pgnName": "Weiss 0.10 64-bit",
-      "elo": 2847,
-      "uncertainty": 17,
-      "supportsThreads": false,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/TerjeKir/Weiss",
-        "tag": "v0.10",
-        "commit": "5a22d0b7547ccba85748b5ed848063297850eb5a",
-        "license": "GPL-3.0"
-      }
-    },
     {
       "id": "topple-0-7-5",
       "pgnName": "Topple 0.7.5 64-bit",
@@ -99,6 +51,38 @@
         "repo": "https://github.com/TerjeKir/Weiss",
         "tag": "v2.0",
         "commit": "0db49c7270f5c6286a983390a5ea2780e1e0c9f4",
+        "license": "GPL-3.0"
+      }
+    },
+    {
+      "id": "ethereal-12-75",
+      "pgnName": "Ethereal 12.75 64-bit",
+      "elo": 3424,
+      "uncertainty": 11,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/AndyGrant/Ethereal",
+        "tag": "v12.75",
+        "commit": "b55ed96881f163940569145fbcc4e222d7272338",
+        "license": "GPL-3.0"
+      }
+    },
+    {
+      "id": "smallbrain-7-0",
+      "pgnName": "Smallbrain 7.0 64-bit",
+      "elo": 3455,
+      "uncertainty": 8,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/Disservin/Smallbrain",
+        "tag": "7.0.0",
+        "commit": "f1192fbafd94cf16035548effb3fc9cab6570f17",
         "license": "GPL-3.0"
       }
     }
