@@ -64,9 +64,20 @@ public class VeloceEngine
 
     public bool WhiteToMove => _game.Position.WhiteToMove;
 
-    public void MakeUciMove(string uciMove)
+    public bool TryParseUciMove(ReadOnlySpan<char> uciMove, out Move move)
     {
-        _game.MakeUciMove(uciMove);
+        return _game.TryParseUciMove(uciMove, out move);
+    }
+
+    public bool TryMakeUciMove(ReadOnlySpan<char> uciMove)
+    {
+        if (!_game.TryParseUciMove(uciMove, out var move))
+        {
+            return false;
+        }
+
+        _game.MakeMoveUnchecked(move);
+        return true;
     }
 
     public void NewGame()

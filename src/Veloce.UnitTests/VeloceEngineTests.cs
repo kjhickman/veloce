@@ -323,7 +323,7 @@ public class VeloceEngineTests
         {
             foreach (var move in moves)
             {
-                engine.MakeUciMove(move);
+                await Assert.That(engine.TryMakeUciMove(move)).IsTrue();
             }
         }
 
