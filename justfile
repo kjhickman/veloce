@@ -112,7 +112,7 @@ aws-cleanup *args:
 promote-baseline:
     pwsh scripts/promote-baseline.ps1
 
-nnue-train data id superbatches="40" lr-step="18" hidden="128":
+nnue-train data id superbatches="40" lr-step="18" hidden="256":
     {{nnue}} train --data '{{data}}' --id '{{id}}' --hidden {{hidden}} --superbatches {{superbatches}} --lr-step {{lr-step}}
 
 nnue-eval net fens scale="400":
