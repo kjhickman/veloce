@@ -141,7 +141,7 @@ internal sealed class Negamax
             if (score > alpha)
             {
                 alpha = score;
-                if (searchedPvWindow)
+                if (searchedPvWindow && (provenBest is not { } proven || score > proven.LowerBound))
                 {
                     provenBest = new ProvenRootMove(move, score);
                 }
