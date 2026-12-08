@@ -52,7 +52,8 @@ internal sealed class TranspositionTable
             var used = 0;
             for (var i = 0; i < sampleCount; i++)
             {
-                if (!ReadEntry(i).IsEmpty)
+                var entry = ReadEntry(i);
+                if (!entry.IsEmpty && entry.Generation == _generation)
                 {
                     used++;
                 }

@@ -83,6 +83,20 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task HashFull_AfterSearchInNewPosition_CountsOnlyThatSearch()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetHashSize(1);
+        var firstSearch = engine.FindBestMove(new SearchLimits(Depth: 18));
+        engine.SetPosition(Fen.Parse("8/8/4k3/8/8/4K3/4P3/8 w - - 0 1"));
+
+        var secondSearch = engine.FindBestMove(new SearchLimits(Depth: 1));
+
+        await Assert.That(firstSearch.HashFull).IsGreaterThan(20);
+        await Assert.That(secondSearch.HashFull).IsLessThanOrEqualTo(1);
+    }
+
+    [Test]
     public async Task NewGame_AfterSearches_RepeatsFreshEngineSearch()
     {
         const string middlegame = "r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15";
