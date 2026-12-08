@@ -465,6 +465,35 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenNodeLimitInterruptsAspirationReSearch_KeepsFailHighMove()
+    {
+        const string fen = "7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1";
+        const int samples = 64;
+        var (lastCompleted, failHigh) = FirstIterationWhere(fen, (previous, next) => next.Score.Value - previous.Score.Value >= PawnCentipawns);
+        var lowerBounds = Enumerable.Range(1, samples)
+            .Select(i => lastCompleted.Nodes + (failHigh.Nodes - lastCompleted.Nodes) * i / (samples + 1))
+            .Select(nodes =>
+            {
+                var engine = TestNetworks.MaterialEngine();
+                engine.SetPosition(Fen.Parse(fen));
+                return engine.FindBestMove(new SearchLimits(Nodes: nodes));
+            })
+            .Where(result => result.Score.Bound == ScoreBound.Lower)
+            .ToList();
+
+        foreach (var (smaller, larger) in lowerBounds.Zip(lowerBounds.Skip(1)))
+        {
+            await Assert.That(larger.Score.Value).IsGreaterThanOrEqualTo(smaller.Score.Value);
+        }
+
+        await Assert.That(lowerBounds[^1].BestMove).IsEqualTo(failHigh.BestMove);
+        foreach (var result in lowerBounds.SkipWhile(result => result.BestMove != failHigh.BestMove))
+        {
+            await Assert.That(result.BestMove).IsEqualTo(failHigh.BestMove);
+        }
+    }
+
+    [Test]
     public async Task FindBestMove_WhenDepthCompletionCallbackCancels_KeepsExactScore()
     {
         var engine = TestNetworks.MaterialEngine();
