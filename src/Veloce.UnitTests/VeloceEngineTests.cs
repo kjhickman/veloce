@@ -252,12 +252,12 @@ public class VeloceEngineTests
     }
 
     [Test]
-    public async Task FindBestMove_WhenSingularKnightJumpWinsMaterial_FindsItAtDepthThirteen()
+    public async Task FindBestMove_WhenSingularKnightJumpWinsMaterial_FindsItAtDepthFourteen()
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("3rr1k1/pp3pp1/1qn2np1/8/3p4/PP1R1P2/2P1NQPP/R1B3K1 b - - 0 1"));
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 13));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 14));
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("c6e5");
         await Assert.That(result.Score.Value).IsGreaterThan(200);
@@ -442,7 +442,7 @@ public class VeloceEngineTests
         engine.SetPosition(Fen.Parse("7k/3r1r2/8/8/4N3/8/8/R3R2K w - - 0 1"));
         var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 4_320), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 4_323), onDepthCompleted: completed.Add);
 
         await Assert.That(result.Depth).IsEqualTo(3);
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");

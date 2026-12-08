@@ -164,6 +164,30 @@ internal sealed class MoveOrderer(QuietHistory history)
         return moves[startIndex];
     }
 
+    public void ScoreMoves(ReadOnlySpan<Move> moves, ReadOnlySpan<bool> losingCaptures, Span<int> scores, Move tableMove, int ply, QuietOrdering quietOrdering)
+    {
+        for (var i = 0; i < scores.Length; i++)
+        {
+            scores[i] = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, quietOrdering);
+        }
+    }
+
+    public static Move PickNextScoredMove(Span<Move> moves, Span<bool> losingCaptures, Span<int> scores, int startIndex)
+    {
+        var bestIndex = startIndex;
+        for (var i = startIndex + 1; i < scores.Length; i++)
+        {
+            if (scores[i] > scores[bestIndex])
+            {
+                bestIndex = i;
+            }
+        }
+
+        Swap(moves, losingCaptures, startIndex, bestIndex);
+        (scores[startIndex], scores[bestIndex]) = (scores[bestIndex], scores[startIndex]);
+        return moves[startIndex];
+    }
+
     private static void Swap(Span<Move> moves, Span<bool> losingCaptures, int first, int second)
     {
         (moves[first], moves[second]) = (moves[second], moves[first]);
