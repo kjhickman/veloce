@@ -8,7 +8,6 @@
     <IsAotCompatible>true</IsAotCompatible>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <NoWarn>MA0015;MA0026;MA0051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
