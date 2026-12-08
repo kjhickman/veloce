@@ -39,6 +39,8 @@ internal sealed class Network
 
     public short OutputBias { get; }
 
+    public static Network Embedded { get; } = LoadEmbedded();
+
     public static Network Load(Stream stream)
     {
         using var buffer = new MemoryStream();
@@ -52,5 +54,11 @@ internal sealed class Network
         return new Network(
             MemoryMarshal.Cast<byte, HiddenLayer>(bytes[..OutputBiasOffset]),
             MemoryMarshal.Read<short>(bytes[OutputBiasOffset..]));
+    }
+
+    private static Network LoadEmbedded()
+    {
+        using var stream = typeof(Network).Assembly.GetManifestResourceStream("Veloce.default.nnue")!;
+        return Load(stream);
     }
 }

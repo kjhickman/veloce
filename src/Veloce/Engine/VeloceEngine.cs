@@ -2,6 +2,8 @@ using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using ChessLite.State;
+using Veloce.Evaluation;
+using Veloce.Evaluation.Nnue;
 using Veloce.Search;
 
 namespace Veloce.Engine;
@@ -12,6 +14,7 @@ public class VeloceEngine
 
     private readonly LazySmpSearch _search = new();
     private Game _game = new();
+    private Network _network = Network.Embedded;
 
     public SearchResult FindBestMove(
         SearchLimits limits,
@@ -39,6 +42,26 @@ public class VeloceEngine
     }
 
     public static int MaximumThreadCount => LazySmpSearch.MaximumThreadCount;
+
+    public void LoadNetwork(string? path)
+    {
+        if (path is null)
+        {
+            _network = Network.Embedded;
+            return;
+        }
+
+        using var file = File.OpenRead(path);
+        _network = Network.Load(file);
+    }
+
+    public (int Nnue, int Pesto) Evaluate()
+    {
+        var position = _game.Position;
+        var accumulators = new AccumulatorStack<PlatformKernel>(_network, capacity: 1);
+        accumulators.Refresh(position);
+        return (accumulators.Evaluate(0, position.WhiteToMove), position.Evaluate());
+    }
 
     public bool WhiteToMove => _game.Position.WhiteToMove;
 

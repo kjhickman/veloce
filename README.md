@@ -38,3 +38,4 @@ See [`AGENTS.md`](AGENTS.md) for the search iteration workflow, checks, and base
 
 - For the inspiration to start this project, [this video](https://youtu.be/w4FFX_otR-4?si=gOWyYTxIoEBOXrBn) by [Bartek Spitza](https://github.com/bartekspitza)
 - The chess programming community at the [Chess Programming Wiki](https://www.chessprogramming.org)
+- Veloce uses a neural network trained with [bullet](https://github.com/jw1912/bullet) on [data provided by the Leela Chess Zero project](https://storage.lczero.org/files/training_data), which is made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/odbl-10.txt) (ODbL) 1.0. Veloce reads it in the [bullet format conversion](https://huggingface.co/datasets/linrock/bullet-training-data) by linrock.
