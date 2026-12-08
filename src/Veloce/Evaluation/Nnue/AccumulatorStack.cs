@@ -8,7 +8,7 @@ namespace Veloce.Evaluation.Nnue;
 internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
     where TKernel : IKernel
 {
-    private static readonly HiddenLayer NoRow;
+    private static readonly HiddenLayer NoRow = default;
 
     private readonly Accumulator[] _entries = new Accumulator[capacity];
 
