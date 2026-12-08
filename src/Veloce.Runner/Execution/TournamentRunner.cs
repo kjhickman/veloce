@@ -33,9 +33,9 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads), play.HashMegabytes);
             MatchPlan plan;
             ReuseKey? key = null;
-            if (request is RunRequest.Sprt sprt)
+            if (request is RunRequest.HeadToHead { Sprt: var sprt })
             {
-                var sprtPlan = new MatchPlan.Sprt(schedule, snapshots.Book.Sha256, sprt.Bounds);
+                var sprtPlan = new MatchPlan.HeadToHead(schedule, snapshots.Book.Sha256, sprt.Bounds);
                 plan = sprtPlan;
                 key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
                     snapshots.Book.Sha256, profile.TargetKey, profile.RuntimeKey);

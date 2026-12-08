@@ -37,7 +37,7 @@ internal sealed class EngineSources(IChildProcesses processes)
     {
         var head = (await ReadGitAsync(repo.Root, ct, "rev-parse", "--verify", "HEAD^{commit}")).Trim();
         string? baselineCommit = null;
-        if (request is RunRequest.Sprt)
+        if (request is RunRequest.HeadToHead)
         {
             var baseline = await processes.CaptureAsync(Git(repo.Root, "rev-parse", "--verify", "refs/heads/baseline^{commit}"), ct);
             ct.ThrowIfCancellationRequested();
@@ -87,8 +87,8 @@ internal sealed class EngineSources(IChildProcesses processes)
     {
         var engines = Path.Combine(scratchRoot, "engines");
         await PublishEngineAsync(source.Candidate, "candidate");
-        if (plan is MatchPlan.Sprt)
-            await PublishEngineAsync(source.Baseline ?? throw new RunnerException("The SPRT baseline snapshot is missing."), "baseline");
+        if (plan is MatchPlan.HeadToHead)
+            await PublishEngineAsync(source.Baseline ?? throw new RunnerException("The baseline snapshot is missing."), "baseline");
 
         return new PreparedJob(id, plan, engines);
 

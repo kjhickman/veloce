@@ -118,9 +118,9 @@ internal sealed class TournamentWorker(IChildProcesses processes)
             "notation=san", "append=false", "min=false", "-autosaveinterval", "0", "-config", $"outname={files.Config}",
             "-events", $"file={files.Events}", "info=false"]);
 
-        if (plan is MatchPlan.Sprt sprt)
+        if (plan is MatchPlan.HeadToHead headToHead)
         {
-            var bounds = sprt.Bounds;
+            var bounds = headToHead.Sprt;
             args.AddRange(["-tournament", "roundrobin", "-sprt", $"elo0={Number(bounds.Elo0)}", $"elo1={Number(bounds.Elo1)}",
                 $"alpha={Number(bounds.Alpha)}", $"beta={Number(bounds.Beta)}", $"model={bounds.Model}"]);
         }
@@ -141,7 +141,7 @@ internal sealed class TournamentWorker(IChildProcesses processes)
         var hash = Number(job.Match.Schedule.HashMegabytes);
         var options = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal)
             .Add("Hash", hash).Add("Threads", Number(threads));
-        if (job.Match is MatchPlan.Sprt)
+        if (job.Match is MatchPlan.HeadToHead)
             return [VeloceEngine("candidate", "candidate"), VeloceEngine("baseline", "baseline")];
 
         var gauntlet = (MatchPlan.Gauntlet)job.Match;

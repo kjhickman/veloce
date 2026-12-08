@@ -36,7 +36,7 @@ public class ResultStoreTests
             new ReuseKey(key.CandidateTree, key.BaselineTree, SprtBounds.Create(SprtMode.Gain, 0, 5), key.Schedule, key.BookSha256, key.Target, key.Runtime)
         };
         foreach (var other in changed)
-            await Assert.That(await store.FindReusableAsync(repo, other, new MatchPlan.Sprt(other.Schedule, other.BookSha256, other.Bounds), default)).IsNull();
+            await Assert.That(await store.FindReusableAsync(repo, other, new MatchPlan.HeadToHead(other.Schedule, other.BookSha256, other.Bounds), default)).IsNull();
     }
 
     [Test]
@@ -175,16 +175,16 @@ public class ResultStoreTests
 
     private static readonly string BookHash = new('a', 64);
 
-    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.Sprt, ResultRun) BeginSprt(RunnerFixture sandbox) =>
+    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.HeadToHead, ResultRun) BeginSprt(RunnerFixture sandbox) =>
         BeginSprt(new Repository(sandbox.Root, sandbox.Root));
 
-    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.Sprt, ResultRun) BeginSprt(Repository repo)
+    private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.HeadToHead, ResultRun) BeginSprt(Repository repo)
     {
         var id = RunId.New();
         var store = new ResultStore();
-        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), BookHash, SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), BookHash, SprtBounds.Create(SprtMode.Gain));
         var snapshots = Snapshots(repo);
-        var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, plan.Bounds, plan.Schedule, plan.BookSha256, "local", "osx-arm64:tool");
+        var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, plan.Sprt, plan.Schedule, plan.BookSha256, "local", "osx-arm64:tool");
         return (repo, store, id, key, plan, store.Begin(repo, id, plan, key, snapshots, isDirty: false));
     }
 

@@ -51,7 +51,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         using var json = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(wire, JsonOptions));
         await tar.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, "job.json") { DataStream = json, Mode = FileModeBits }, ct);
         await AddEngineAsync("candidate");
-        if (job.Match is MatchPlan.Sprt)
+        if (job.Match is MatchPlan.HeadToHead)
             await AddEngineAsync("baseline");
 
         return path;
@@ -115,7 +115,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
                 job.Schedule.EngineThreads, job.Schedule.Concurrency, job.Schedule.HashMegabytes);
             plan = job switch
             {
-                { Kind: "sprt", Sprt: { } sprt, Gauntlet: null } => new MatchPlan.Sprt(schedule, job.BookSha256,
+                { Kind: "sprt", Sprt: { } sprt, Gauntlet: null } => new MatchPlan.HeadToHead(schedule, job.BookSha256,
                     SprtBounds.Create(sprt.Mode, sprt.Elo0, sprt.Elo1)),
                 { Kind: "gauntlet", Sprt: null, Gauntlet: { } gauntlet } => new MatchPlan.Gauntlet(schedule, job.BookSha256,
                     await ResolveOpponentsAsync(gauntlet.Opponents, opponentsDirectory, ct), gauntlet.AnchorMode, gauntlet.Simulations),
@@ -192,8 +192,8 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
                 schedule.HashMegabytes);
             return match switch
             {
-                MatchPlan.Sprt sprt => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
-                    "sprt", wireSchedule, match.BookSha256, Sprt: new WireSprt(sprt.Bounds.Mode, sprt.Bounds.Elo0, sprt.Bounds.Elo1)),
+                MatchPlan.HeadToHead { Sprt: var bounds } => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
+                    "sprt", wireSchedule, match.BookSha256, Sprt: new WireSprt(bounds.Mode, bounds.Elo0, bounds.Elo1)),
                 MatchPlan.Gauntlet gauntlet => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
                     "gauntlet", wireSchedule, match.BookSha256, Gauntlet: new WireGauntlet(gauntlet.AnchorMode, gauntlet.Simulations,
                         [.. gauntlet.Roster.Engines.Select(opponent => new WireOpponent(opponent.Id, opponent.PgnName, opponent.ReleaseIdentity,

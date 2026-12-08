@@ -11,7 +11,7 @@ internal sealed class ResultStore
 {
     private static readonly string[] SummaryPrefixes = ["Elo:", "Games:", "Ptnml(0-2):", "LLR:"];
 
-    public async Task<ReusableResult?> FindReusableAsync(Repository repo, ReuseKey expectedKey, MatchPlan.Sprt plan, CancellationToken ct)
+    public async Task<ReusableResult?> FindReusableAsync(Repository repo, ReuseKey expectedKey, MatchPlan.HeadToHead plan, CancellationToken ct)
     {
         var root = MatchDirectory(repo, plan);
         if (!Directory.Exists(root))
@@ -77,9 +77,9 @@ internal sealed class ResultStore
         var log = new StreamWriter(new FileStream(partial, FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
         try
         {
-            if (plan is MatchPlan.Sprt sprt)
+            if (plan is MatchPlan.HeadToHead headToHead)
             {
-                var bounds = sprt.Bounds;
+                var bounds = headToHead.Sprt;
                 log.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"SPRT {bounds.Mode.ToString().ToLowerInvariant()} (elo0={bounds.Elo0}, elo1={bounds.Elo1})"));
                 if (key is not null)
@@ -106,7 +106,7 @@ internal sealed class ResultStore
     }
 
     private static string MatchDirectory(Repository repo, MatchPlan plan) =>
-        Path.Combine(repo.MainRoot, "artifacts", "results", plan is MatchPlan.Sprt ? "sprt" : "gauntlet");
+        Path.Combine(repo.MainRoot, "artifacts", "results", plan is MatchPlan.HeadToHead ? "sprt" : "gauntlet");
 }
 
 internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, StreamWriter log) : IAsyncDisposable
@@ -128,7 +128,7 @@ internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, S
                 throw new RunnerException("Worker returned evidence for a different run directory.");
 
             var reason = await MatchValidation.RequireFinishedAsync(id, plan, evidence, ct);
-            if (plan is MatchPlan.Sprt)
+            if (plan is MatchPlan.HeadToHead)
             {
                 decision = DecisionFor(reason);
                 outcome = decision is { } accepted
@@ -161,7 +161,7 @@ internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, S
     public async Task<RunOutcome.Failed> FailAsync(string diagnostic, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        AppendDiagnostic($"{(plan is MatchPlan.Sprt ? "SPRT" : "Gauntlet")} failed: {diagnostic}");
+        AppendDiagnostic($"{(plan is MatchPlan.HeadToHead ? "SPRT" : "Gauntlet")} failed: {diagnostic}");
         await CloseAndPublishAsync(ct);
         return new RunOutcome.Failed(Files.Root, diagnostic);
     }

@@ -58,8 +58,8 @@ public class TournamentRunnerTests
         await Assert.That(Directory.Exists(setup.Host.EngineDirectories.Single())).IsFalse();
     }
 
-    private static RunRequest.Sprt Request() => new(SourcePolicy.Clean, PlayOptions.Create("5+0.05", 100),
-        new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default), SprtBounds.Create(SprtMode.Gain), Reuse: true);
+    private static RunRequest.HeadToHead Request() => new(SourcePolicy.Clean, PlayOptions.Create("5+0.05", 100),
+        new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default), new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
 
     private static (TournamentRunner Runner, TestHost Host, List<ProcessStartInfo> Publishes) CreateRunner(LinkedGitFixture fixture)
     {

@@ -33,9 +33,9 @@ public class CommandBindingTests
 
         await Assert.That(request.Source).IsEqualTo(dirty ? SourcePolicy.Dirty : SourcePolicy.Clean);
         await Assert.That(request.Target is Target.Local).IsTrue();
-        await Assert.That(request.Reuse).IsTrue();
+        await Assert.That(request.Sprt.Reuse).IsTrue();
         await Assert.That(request.Play).IsEqualTo(PlayOptions.Create(timeControl, rounds, threads));
-        await Assert.That(request.Bounds).IsEqualTo(mode == "gain" ? SprtBounds.Create(SprtMode.Gain, 0, 10) : SprtBounds.Create(SprtMode.Nonreg, -10, 0));
+        await Assert.That(request.Sprt.Bounds).IsEqualTo(mode == "gain" ? SprtBounds.Create(SprtMode.Gain, 0, 10) : SprtBounds.Create(SprtMode.Nonreg, -10, 0));
     }
 
     [Test]
@@ -62,8 +62,8 @@ public class CommandBindingTests
         var request = command.BuildRequest();
         await Assert.That(request.Play.EngineThreads).IsEqualTo(10);
         await Assert.That(request.Play.Concurrency).IsEqualTo(3);
-        await Assert.That(request.Bounds).IsEqualTo(SprtBounds.Create(SprtMode.Nonreg, -12.5m, 0));
-        await Assert.That(request.Reuse).IsFalse();
+        await Assert.That(request.Sprt.Bounds).IsEqualTo(SprtBounds.Create(SprtMode.Nonreg, -12.5m, 0));
+        await Assert.That(request.Sprt.Reuse).IsFalse();
     }
 
     [Test]
@@ -92,7 +92,7 @@ public class CommandBindingTests
             "--max-seconds", "301", "--ssh-cidr", cidr, "--elo1", "5")).BuildRequest();
         await Assert.That(custom.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch("hpc6a.48xlarge"), AmiId.Parse(image),
             LeaseLifetime.FromSeconds(301), SshCidr.Parse(cidr)));
-        await Assert.That(custom.Bounds).IsEqualTo(SprtBounds.Create(SprtMode.Gain, 0, 5));
+        await Assert.That(custom.Sprt.Bounds).IsEqualTo(SprtBounds.Create(SprtMode.Gain, 0, 5));
     }
 
     [Test]

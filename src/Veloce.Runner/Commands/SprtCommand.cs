@@ -25,7 +25,7 @@ internal sealed class SprtCommand(TournamentRunner runner) : TournamentOptions
     public async Task<int> RunAsync(CliContext context) => CommandOutput.Report(context,
         await runner.RunAsync(BuildRequest(), CommandOutput.Stream(context), context.CancellationToken));
 
-    internal RunRequest.Sprt BuildRequest()
+    internal RunRequest.HeadToHead BuildRequest()
     {
         var mode = Mode switch
         {
@@ -34,6 +34,7 @@ internal sealed class SprtCommand(TournamentRunner runner) : TournamentOptions
             _ => throw new UsageException($"Unknown SPRT mode '{Mode}'. Use gain or nonreg.")
         };
 
-        return new RunRequest.Sprt(Source, GetPlayOptions(Rounds, "5+0.05", 16), GetTarget(), SprtBounds.Create(mode, Elo0, Elo1), !NoReuse);
+        return new RunRequest.HeadToHead(Source, GetPlayOptions(Rounds, "5+0.05", 16), GetTarget(),
+            new SprtRequest(SprtBounds.Create(mode, Elo0, Elo1), !NoReuse));
     }
 }

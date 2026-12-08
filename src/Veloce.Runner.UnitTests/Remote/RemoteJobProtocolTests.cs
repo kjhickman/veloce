@@ -209,7 +209,7 @@ public class RemoteJobProtocolTests
         RunnerFixture.Write(engines, "candidate/Veloce.Uci", "candidate");
         RunnerFixture.Write(engines, "baseline/Veloce.Uci", "baseline");
         var hash = await EngineSources.Sha256Async(book, default);
-        MatchPlan plan = gauntlet ? RunnerFixture.Gauntlet(hash) : new MatchPlan.Sprt(RunnerFixture.Schedule(), hash, SprtBounds.Create(SprtMode.Nonreg));
+        MatchPlan plan = gauntlet ? RunnerFixture.Gauntlet(hash) : new MatchPlan.HeadToHead(RunnerFixture.Schedule(), hash, SprtBounds.Create(SprtMode.Nonreg));
         return (new PreparedJob(RunId.New(), plan, engines), Path.Combine(fixture.Root, "work"), image);
     }
 

@@ -13,7 +13,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.Sprt(new MatchSchedule(TimeControl.Parse("5+0.05"), 271, 4, 3, 16), digest,
+        var plan = new MatchPlan.HeadToHead(new MatchSchedule(TimeControl.Parse("5+0.05"), 271, 4, 3, 16), digest,
             SprtBounds.Create(SprtMode.Nonreg, -8, 1));
         var calls = new List<ProcessStartInfo>();
         var output = new[] { new RunLine("Games: 12", false), new RunLine("Warning; Illegal PV move baseline: e2e5", true) };
@@ -73,7 +73,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), digest, SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), digest, SprtBounds.Create(SprtMode.Gain));
         var calls = new List<string>();
         var worker = new TournamentWorker(new FakeProcesses
         {
@@ -157,7 +157,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), digest, SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), digest, SprtBounds.Create(SprtMode.Gain));
         var worker = new TournamentWorker(new FakeProcesses
         {
             Stream = (start, _, _) =>
@@ -199,7 +199,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, _) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), new string('b', 64), SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), new string('b', 64), SprtBounds.Create(SprtMode.Gain));
         var worker = new TournamentWorker(new FakeProcesses());
 
         var evidence = await worker.ExecuteAsync(new PreparedJob(RunId.New(), plan, engines), host, files, _ => { }, default);

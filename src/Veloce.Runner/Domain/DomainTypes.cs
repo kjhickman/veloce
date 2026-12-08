@@ -163,6 +163,8 @@ internal abstract record Target
     public sealed record Aws(Ec2InstanceType Instance, AmiId? Image, LeaseLifetime Lifetime, SshCidr? SshCidr = null) : Target;
 }
 
+internal sealed record SprtRequest(SprtBounds Bounds, bool Reuse);
+
 internal abstract record RunRequest
 {
     private RunRequest(SourcePolicy source, PlayOptions play, Target target)
@@ -179,7 +181,7 @@ internal abstract record RunRequest
     public PlayOptions Play { get; }
     public Target Target { get; }
 
-    public sealed record Sprt(SourcePolicy Source, PlayOptions Play, Target Target, SprtBounds Bounds, bool Reuse)
+    public sealed record HeadToHead(SourcePolicy Source, PlayOptions Play, Target Target, SprtRequest Sprt)
         : RunRequest(Source, Play, Target);
 
     public sealed record Gauntlet(SourcePolicy Source, PlayOptions Play, Target Target, RosterSelection Roster)
@@ -234,7 +236,7 @@ internal abstract record MatchPlan
     public MatchSchedule Schedule { get; }
     public string BookSha256 { get; }
 
-    public sealed record Sprt(MatchSchedule Schedule, string BookSha256, SprtBounds Bounds)
+    public sealed record HeadToHead(MatchSchedule Schedule, string BookSha256, SprtBounds Sprt)
         : MatchPlan(Schedule, BookSha256);
 
     public sealed record Gauntlet : MatchPlan

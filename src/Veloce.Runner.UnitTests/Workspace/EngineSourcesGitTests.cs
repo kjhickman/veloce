@@ -145,7 +145,7 @@ public class EngineSourcesGitTests
             }
         });
         var id = RunId.New();
-        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), snapshots.Book.Sha256, SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), snapshots.Book.Sha256, SprtBounds.Create(SprtMode.Gain));
         var job = await source.PublishAsync(snapshots, id, plan, "win-x64", scratch, _ => { }, default);
 
         await Assert.That(job).IsEqualTo(new PreparedJob(id, plan, Path.Combine(scratch, "engines")));
@@ -164,8 +164,8 @@ public class EngineSourcesGitTests
         await Assert.That(File.ReadAllText(Path.Combine(calls[0].WorkingDirectory, "src/Veloce/engine.txt"))).IsEqualTo("candidate");
     }
 
-    private static RunRequest.Sprt Request(SourcePolicy policy) => new(policy, PlayOptions.Create("5+0.05", 100),
-        new Target.Local(), SprtBounds.Create(SprtMode.Gain), Reuse: true);
+    private static RunRequest.HeadToHead Request(SourcePolicy policy) => new(policy, PlayOptions.Create("5+0.05", 100),
+        new Target.Local(), new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
 
     private static string[] ObjectFiles(LinkedGitFixture fixture) =>
         [.. Directory.EnumerateFiles(Path.Combine(fixture.Main, ".git", "objects"), "*", SearchOption.AllDirectories)];
