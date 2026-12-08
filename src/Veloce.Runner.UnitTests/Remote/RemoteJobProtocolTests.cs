@@ -43,13 +43,13 @@ public class RemoteJobProtocolTests
         await Assert.That(json.Contains("/bin/sh", StringComparison.Ordinal)).IsFalse();
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        await Assert.That(root.GetProperty("protocolVersion").GetInt32()).IsEqualTo(2);
+        await Assert.That(root.GetProperty("protocolVersion").GetInt32()).IsEqualTo(3);
         await Assert.That(root.GetProperty("rulesVersion").GetInt32()).IsEqualTo(MatchPlan.RulesVersion);
         await Assert.That(root.GetProperty("runId").GetString()).IsEqualTo(job.Id.Value);
-        await Assert.That(root.GetProperty("bookSha256").GetString()).IsEqualTo(job.Match.BookSha256);
+        await Assert.That(root.GetProperty("book").GetString()).IsEqualTo("8moves_v3.pgn:16:" + job.Match.Book.Sha256);
         await Assert.That(root.GetProperty("schedule").GetProperty("timeControl").GetString()).IsEqualTo("5+0.05");
         await Assert.That(root.GetProperty("schedule").GetProperty("hashMegabytes").GetInt32()).IsEqualTo(16);
-        await Assert.That(root.GetProperty("kind").GetString()).IsEqualTo(gauntlet ? "gauntlet" : "sprt");
+        await Assert.That(root.GetProperty("kind").GetString()).IsEqualTo(gauntlet ? "gauntlet" : "headToHead");
         await Assert.That(root.TryGetProperty(gauntlet ? "sprt" : "gauntlet", out _)).IsFalse();
     }
 
@@ -146,6 +146,37 @@ public class RemoteJobProtocolTests
     }
 
     [Test]
+    public async Task FixedMatchCrossesTheWireWithoutAnSprtAndPlaysTheBaseline()
+    {
+        using var sandbox = new RunnerFixture();
+        var (sprtJob, work, image) = await PrepareAsync(sandbox, false);
+        var job = sprtJob with { Match = new MatchPlan.HeadToHead(sprtJob.Match.Schedule, sprtJob.Match.Book, Sprt: null) };
+        var files = await StageAsync(job, work);
+        using (var document = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(files.Root, "job.json"))))
+        {
+            await Assert.That(document.RootElement.GetProperty("kind").GetString()).IsEqualTo("headToHead");
+            await Assert.That(document.RootElement.TryGetProperty("sprt", out _)).IsFalse();
+        }
+
+        var calls = new List<ProcessStartInfo>();
+        var protocol = new RemoteJobProtocol(new TournamentWorker(new FakeProcesses
+        {
+            Stream = (start, _, _) =>
+            {
+                calls.Add(start);
+                if (start.ArgumentList[0] != "--compliance")
+                    RunnerFixture.WriteMatch(files, "completed");
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        }), work, image, "image-fastchess", "image-ordo");
+
+        await Assert.That(await protocol.ExecuteAsync(job.Id, _ => { }, default)).IsEqualTo(0);
+        await Assert.That(calls.Count).IsEqualTo(3);
+        await Assert.That(calls[1].ArgumentList[1]).IsEqualTo(Path.Combine(files.Root, "engines", "baseline", "Veloce.Uci"));
+        await Assert.That(calls[2].ArgumentList.TakeLast(2).SequenceEqual(["-tournament", "roundrobin"])).IsTrue();
+    }
+
+    [Test]
     [Arguments("protocolVersion", "Rebuild")]
     [Arguments("rulesVersion", "Rebuild")]
     [Arguments("futureSchema", "Rebuild")]
@@ -159,6 +190,8 @@ public class RemoteJobProtocolTests
     [Arguments("missingRoundCount", "Invalid remote job")]
     [Arguments("missingHash", "Invalid remote job")]
     [Arguments("nullSchedule", "Invalid remote job")]
+    [Arguments("bookTraversal", "Invalid remote job")]
+    [Arguments("epdBookWithPlies", "Invalid remote job")]
     public async Task RejectsInvalidWireJobBeforeStartingChildren(string mutation, string diagnostic)
     {
         using var sandbox = new RunnerFixture();
@@ -187,7 +220,9 @@ public class RemoteJobProtocolTests
                     case "missingRoundCount": node["schedule"]!.AsObject().Remove("rounds"); break;
                     case "missingHash": node["schedule"]!.AsObject().Remove("hashMegabytes"); break;
                     case "nullSchedule": node["schedule"] = null; break;
-                    case "futureSchema": node["protocolVersion"] = 3; node["newJobSchema"] = true; break;
+                    case "futureSchema": node["protocolVersion"] = 4; node["newJobSchema"] = true; break;
+                    case "bookTraversal": node["book"] = "../8moves_v3.pgn:16:" + job.Match.Book.Sha256; break;
+                    case "epdBookWithPlies": node["book"] = "8moves_v3.epd:16:" + job.Match.Book.Sha256; break;
                     default: node[mutation] = 999; break;
                 }
             });
@@ -201,7 +236,7 @@ public class RemoteJobProtocolTests
     private static async Task<(PreparedJob Job, string Work, string Image)> PrepareAsync(RunnerFixture fixture, bool gauntlet)
     {
         var image = Path.Combine(fixture.Root, "image");
-        var book = RunnerFixture.Write(image, "8moves_v3.pgn", "book");
+        var book = RunnerFixture.Write(image, "books/8moves_v3.pgn", "book");
         RunnerFixture.Write(image, "engines.json", RunnerFixture.RosterJson);
         RunnerFixture.Write(image, "engines/first/first", "opponent");
         RunnerFixture.Write(image, "engines/second/second", "opponent");
@@ -209,7 +244,8 @@ public class RemoteJobProtocolTests
         RunnerFixture.Write(engines, "candidate/Veloce.Uci", "candidate");
         RunnerFixture.Write(engines, "baseline/Veloce.Uci", "baseline");
         var hash = await EngineSources.Sha256Async(book, default);
-        MatchPlan plan = gauntlet ? RunnerFixture.Gauntlet(hash) : new MatchPlan.Sprt(RunnerFixture.Schedule(), hash, SprtBounds.Create(SprtMode.Nonreg));
+        MatchPlan plan = gauntlet ? RunnerFixture.Gauntlet(RunnerFixture.Book(hash))
+            : new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(hash), SprtBounds.Create(SprtMode.Nonreg));
         return (new PreparedJob(RunId.New(), plan, engines), Path.Combine(fixture.Root, "work"), image);
     }
 

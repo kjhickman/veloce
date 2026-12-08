@@ -23,7 +23,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 opponents = (await OpponentRoster.LoadAsync(path, ct)).Select(selection, request.Play.EngineThreads);
             }
 
-            var host = await hosts.ResolveAsync(request, repo, opponents, snapshots.Book, ct);
+            var host = await hosts.ResolveAsync(request, repo, opponents, onLine, ct);
             var profile = host.Profile;
             var play = request.Play;
             if (play.Concurrency is { } explicitConcurrency && (long)explicitConcurrency * play.EngineThreads > profile.Cores)
@@ -33,27 +33,29 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads), play.HashMegabytes);
             MatchPlan plan;
             ReuseKey? key = null;
-            if (request is RunRequest.Sprt sprt)
+            if (request is RunRequest.HeadToHead headToHead)
             {
-                var sprtPlan = new MatchPlan.Sprt(schedule, snapshots.Book.Sha256, sprt.Bounds);
-                plan = sprtPlan;
-                key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
-                    snapshots.Book.Sha256, profile.TargetKey, profile.RuntimeKey);
-                if (sprt.Reuse && await results.FindReusableAsync(repo, key, sprtPlan, ct) is { } hit)
+                plan = new MatchPlan.HeadToHead(schedule, request.Book, headToHead.Sprt?.Bounds);
+                if (headToHead.Sprt is { } sprt)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    onLine(new RunLine($"Reusing SPRT result in '{hit.Outcome.ResultDirectory}'.", false));
-                    onLine(new RunLine(hit.Key.Format(), false));
-                    foreach (var line in hit.SummaryLines)
-                        onLine(new RunLine(line, false));
-                    onLine(new RunLine(hit.DecisionLine, false));
-                    return hit.Outcome;
+                    key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
+                        request.Book, profile.TargetKey, profile.RuntimeKey);
+                    if (sprt.Reuse && await results.FindReusableAsync(repo, key, ct) is { } hit)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        onLine(new RunLine($"Reusing SPRT result in '{hit.Outcome.ResultDirectory}'.", false));
+                        onLine(new RunLine(hit.Key.Format(), false));
+                        foreach (var line in hit.SummaryLines)
+                            onLine(new RunLine(line, false));
+                        onLine(new RunLine(hit.DecisionLine, false));
+                        return hit.Outcome;
+                    }
                 }
             }
             else
             {
                 var selection = ((RunRequest.Gauntlet)request).Roster;
-                plan = new MatchPlan.Gauntlet(schedule, snapshots.Book.Sha256, opponents!, selection.AnchorMode, selection.Simulations);
+                plan = new MatchPlan.Gauntlet(schedule, request.Book, opponents!, selection.AnchorMode, selection.Simulations);
             }
 
             var id = RunId.New();

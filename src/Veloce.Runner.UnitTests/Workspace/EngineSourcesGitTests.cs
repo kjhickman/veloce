@@ -28,7 +28,6 @@ public class EngineSourcesGitTests
         await Assert.That(clean.Candidate.TreeHash).IsNotEqualTo(clean.Baseline.TreeHash);
         await Assert.That(clean.Baseline.TreeHash).IsEqualTo(dirty.Baseline!.TreeHash);
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(clean.Baseline.Root, "src/Veloce/engine.txt"))).IsEqualTo("baseline");
-        await Assert.That(clean.Book.Sha256).IsEqualTo("92719fe0cf8cd51592af31ee8a5736d79f7273777fa3f7b70bfe993a4cd32180");
         await Assert.That(await fixture.GitAsync("show-ref")).IsEqualTo(refsBefore);
         await Assert.That(await File.ReadAllBytesAsync(await fixture.GitAsync("rev-parse", "--path-format=absolute", "--git-path", "index"))).IsEquivalentTo(indexBefore);
         await Assert.That(ObjectFiles(fixture)).IsEquivalentTo(objectsBefore);
@@ -145,7 +144,7 @@ public class EngineSourcesGitTests
             }
         });
         var id = RunId.New();
-        var plan = new MatchPlan.Sprt(RunnerFixture.Schedule(), snapshots.Book.Sha256, SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(), SprtBounds.Create(SprtMode.Gain));
         var job = await source.PublishAsync(snapshots, id, plan, "win-x64", scratch, _ => { }, default);
 
         await Assert.That(job).IsEqualTo(new PreparedJob(id, plan, Path.Combine(scratch, "engines")));
@@ -164,8 +163,8 @@ public class EngineSourcesGitTests
         await Assert.That(File.ReadAllText(Path.Combine(calls[0].WorkingDirectory, "src/Veloce/engine.txt"))).IsEqualTo("candidate");
     }
 
-    private static RunRequest.Sprt Request(SourcePolicy policy) => new(policy, PlayOptions.Create("5+0.05", 100),
-        new Target.Local(), SprtBounds.Create(SprtMode.Gain), Reuse: true);
+    private static RunRequest.HeadToHead Request(SourcePolicy policy) => new(policy, PlayOptions.Create("5+0.05", 100),
+        new Target.Local(), OpeningBooks.Sprt, new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
 
     private static string[] ObjectFiles(LinkedGitFixture fixture) =>
         [.. Directory.EnumerateFiles(Path.Combine(fixture.Main, ".git", "objects"), "*", SearchOption.AllDirectories)];
@@ -189,7 +188,6 @@ internal sealed record LinkedGitFixture(string Main, string Candidate, string Ba
         var executable = RunnerFixture.Write(main, "src/Veloce.Uci/tool", "executable");
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        RunnerFixture.Write(main, "data/openings/8moves_v3.pgn", "book");
         var baselineCommit = await CommitAsync(main, "baseline");
         if (createBaseline)
             await GitAsync(main, "worktree", "add", "--quiet", "-b", "baseline", Path.Combine(root, "baseline worktree"), baselineCommit);

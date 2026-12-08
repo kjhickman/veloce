@@ -9,12 +9,10 @@ internal sealed record ReuseKey
     private const NumberStyles EloStyle = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
     public ReuseKey(string candidateTree, string baselineTree, SprtBounds bounds, MatchSchedule schedule,
-        string bookSha256, string target, string runtime)
+        OpeningBook book, string target, string runtime)
     {
         if (!IsTree(candidateTree) || !IsTree(baselineTree))
             throw new ArgumentException("Expected lowercase Git tree hashes for candidate and baseline.");
-        if (!DomainSyntax.IsLowerHex(bookSha256, 64))
-            throw new ArgumentException("Expected a lowercase SHA-256 opening book digest.", nameof(bookSha256));
         if (!IsToken(target) || !IsToken(runtime))
             throw new ArgumentException("Reuse target and runtime must be nonempty tokens.");
 
@@ -22,7 +20,7 @@ internal sealed record ReuseKey
         BaselineTree = baselineTree;
         Bounds = bounds;
         Schedule = schedule;
-        BookSha256 = bookSha256;
+        Book = book;
         Target = target;
         Runtime = runtime;
     }
@@ -31,12 +29,14 @@ internal sealed record ReuseKey
     public string BaselineTree { get; }
     public SprtBounds Bounds { get; }
     public MatchSchedule Schedule { get; }
-    public string BookSha256 { get; }
+    public OpeningBook Book { get; }
     public string Target { get; }
     public string Runtime { get; }
 
+    public MatchPlan.HeadToHead Plan => new(Schedule, Book, Bounds);
+
     public string Format() => string.Create(CultureInfo.InvariantCulture,
-        $"{Prefix}v={MatchPlan.RulesVersion} candidate={CandidateTree} baseline={BaselineTree} mode={ModeToken(Bounds.Mode)} tc={Schedule.TimeControl} rounds={Schedule.Rounds} threads={Schedule.EngineThreads} concurrency={Schedule.Concurrency} hash={Schedule.HashMegabytes} elo0={Bounds.Elo0:0.############################} elo1={Bounds.Elo1:0.############################} book={BookSha256} target={Target} runtime={Runtime}");
+        $"{Prefix}v={MatchPlan.RulesVersion} candidate={CandidateTree} baseline={BaselineTree} mode={ModeToken(Bounds.Mode)} tc={Schedule.TimeControl} rounds={Schedule.Rounds} threads={Schedule.EngineThreads} concurrency={Schedule.Concurrency} hash={Schedule.HashMegabytes} elo0={Bounds.Elo0:0.############################} elo1={Bounds.Elo1:0.############################} book={Book.Token} target={Target} runtime={Runtime}");
 
     public static bool TryParse(string line, [NotNullWhen(true)] out ReuseKey? key)
     {
@@ -73,7 +73,8 @@ internal sealed record ReuseKey
         {
             var bounds = SprtBounds.Create(fields["mode"] == "gain" ? SprtMode.Gain : SprtMode.Nonreg, elo0, elo1);
             key = new ReuseKey(candidate, baseline, bounds,
-                new MatchSchedule(TimeControl.Parse(timeControl), rounds, threads, concurrency, hashMegabytes), book, target, runtime);
+                new MatchSchedule(TimeControl.Parse(timeControl), rounds, threads, concurrency, hashMegabytes), OpeningBook.ParseToken(book),
+                target, runtime);
             return true;
         }
         catch (Exception ex) when (ex is UsageException or ArgumentException)

@@ -9,8 +9,7 @@ namespace Veloce.Runner.Workspace;
 
 internal sealed record Repository(string Root, string MainRoot);
 internal sealed record EngineSnapshot(string Root, string ProvenanceCommit, string TreeHash);
-internal sealed record OpeningSnapshot(string Path, string Sha256);
-internal sealed record SourceSnapshots(EngineSnapshot Candidate, EngineSnapshot? Baseline, OpeningSnapshot Book);
+internal sealed record SourceSnapshots(EngineSnapshot Candidate, EngineSnapshot? Baseline);
 
 internal sealed class EngineSources(IChildProcesses processes)
 {
@@ -37,7 +36,7 @@ internal sealed class EngineSources(IChildProcesses processes)
     {
         var head = (await ReadGitAsync(repo.Root, ct, "rev-parse", "--verify", "HEAD^{commit}")).Trim();
         string? baselineCommit = null;
-        if (request is RunRequest.Sprt)
+        if (request is RunRequest.HeadToHead)
         {
             var baseline = await processes.CaptureAsync(Git(repo.Root, "rev-parse", "--verify", "refs/heads/baseline^{commit}"), ct);
             ct.ThrowIfCancellationRequested();
@@ -76,10 +75,7 @@ internal sealed class EngineSources(IChildProcesses processes)
             baselineSnapshot = new EngineSnapshot(baselineRoot, baselineCommit, await HashTreeAsync(repo, baselineRoot, gitdb, baselineExecutablePaths, ct));
         }
 
-        var bookRoot = Directory.CreateDirectory(Path.Combine(scratchRoot, "book")).FullName;
-        var book = Path.Combine(bookRoot, "8moves_v3.pgn");
-        File.Copy(Path.Combine(repo.Root, "data", "openings", "8moves_v3.pgn"), book);
-        return new SourceSnapshots(candidate, baselineSnapshot, new OpeningSnapshot(book, await Sha256Async(book, ct)));
+        return new SourceSnapshots(candidate, baselineSnapshot);
     }
 
     public async Task<PreparedJob> PublishAsync(SourceSnapshots source, RunId id, MatchPlan plan, string engineRid,
@@ -87,8 +83,8 @@ internal sealed class EngineSources(IChildProcesses processes)
     {
         var engines = Path.Combine(scratchRoot, "engines");
         await PublishEngineAsync(source.Candidate, "candidate");
-        if (plan is MatchPlan.Sprt)
-            await PublishEngineAsync(source.Baseline ?? throw new RunnerException("The SPRT baseline snapshot is missing."), "baseline");
+        if (plan is MatchPlan.HeadToHead)
+            await PublishEngineAsync(source.Baseline ?? throw new RunnerException("The baseline snapshot is missing."), "baseline");
 
         return new PreparedJob(id, plan, engines);
 

@@ -7,9 +7,10 @@ namespace Veloce.Runner.Aws;
 
 internal sealed class AwsHosts(Ec2Leases leases, RemoteJobClient jobs) : IAwsHostProvider
 {
-    public IExecutionHost Resolve(Target.Aws target, Repository repo)
+    public IExecutionHost Resolve(Target.Aws target, Repository repo, OpeningBook book)
     {
         var pinned = RunnerImages.Resolve(repo, target.Image);
+        pinned.RequireBook(book);
         var profile = new ExecutionProfile(RemoteLayout.EngineRid, target.Instance.PhysicalCores, $"aws:{AwsCli.Region}:{target.Instance.Name}",
             pinned.Image.Value);
         return new AwsHost(profile, target, pinned, leases, jobs);

@@ -11,8 +11,9 @@ internal sealed class ResultStore
 {
     private static readonly string[] SummaryPrefixes = ["Elo:", "Games:", "Ptnml(0-2):", "LLR:"];
 
-    public async Task<ReusableResult?> FindReusableAsync(Repository repo, ReuseKey expectedKey, MatchPlan.Sprt plan, CancellationToken ct)
+    public async Task<ReusableResult?> FindReusableAsync(Repository repo, ReuseKey expectedKey, CancellationToken ct)
     {
+        var plan = expectedKey.Plan;
         var root = MatchDirectory(repo, plan);
         if (!Directory.Exists(root))
             return null;
@@ -77,22 +78,30 @@ internal sealed class ResultStore
         var log = new StreamWriter(new FileStream(partial, FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
         try
         {
-            if (plan is MatchPlan.Sprt sprt)
+            switch (plan)
             {
-                var bounds = sprt.Bounds;
-                log.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"SPRT {bounds.Mode.ToString().ToLowerInvariant()} (elo0={bounds.Elo0}, elo1={bounds.Elo1})"));
-                if (key is not null)
-                    log.WriteLine(key.Format());
-            }
-            else
-            {
-                log.WriteLine("CCRL Elo gauntlet");
+                case MatchPlan.HeadToHead { Sprt: { } bounds }:
+                    log.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"SPRT {bounds.Mode.ToString().ToLowerInvariant()} (elo0={bounds.Elo0}, elo1={bounds.Elo1})"));
+                    if (key is not null)
+                        log.WriteLine(key.Format());
+                    break;
+                case MatchPlan.HeadToHead:
+                    log.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Fixed match: {plan.Schedule.Rounds} opening pairs, no SPRT stop"));
+                    break;
+                default:
+                    log.WriteLine("CCRL Elo gauntlet");
+                    break;
             }
 
+            log.WriteLine($"Opening book: {plan.Book.Describe()}");
             log.WriteLine($"Candidate commit: {snapshots.Candidate.ProvenanceCommit}");
             if (snapshots.Baseline is not null)
+            {
+                log.WriteLine($"Candidate tree: {snapshots.Candidate.TreeHash}");
                 log.WriteLine($"Baseline commit: {snapshots.Baseline.ProvenanceCommit}");
+                log.WriteLine($"Baseline tree: {snapshots.Baseline.TreeHash}");
+            }
             if (isDirty)
                 log.WriteLine("Dirty candidate: using the captured worktree files.");
 
@@ -106,7 +115,7 @@ internal sealed class ResultStore
     }
 
     private static string MatchDirectory(Repository repo, MatchPlan plan) =>
-        Path.Combine(repo.MainRoot, "artifacts", "results", plan is MatchPlan.Sprt ? "sprt" : "gauntlet");
+        Path.Combine(repo.MainRoot, "artifacts", "results", ResultRun.Kind(plan).Directory);
 }
 
 internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, StreamWriter log) : IAsyncDisposable
@@ -121,29 +130,23 @@ internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, S
     {
         var directory = Files.Root;
         RunOutcome outcome;
-        SprtDecision? decision = null;
         try
         {
             if (evidence.Files != Files)
                 throw new RunnerException("Worker returned evidence for a different run directory.");
 
             var reason = await MatchValidation.RequireFinishedAsync(id, plan, evidence, ct);
-            if (plan is MatchPlan.Sprt)
+            outcome = plan switch
             {
-                decision = DecisionFor(reason);
-                outcome = decision is { } accepted
+                MatchPlan.HeadToHead { Sprt: not null } => DecisionFor(reason) is { } accepted
                     ? new RunOutcome.Decided(directory, accepted, Reused: false)
                     : reason == FinishReason.Completed ? new RunOutcome.Inconclusive(directory)
-                    : throw new RunnerException($"Fastchess stopped with reason {reason}.");
-            }
-            else if (reason == FinishReason.Completed)
-            {
-                outcome = new RunOutcome.Rated(directory, await Ordo.ReadVeloceRatingAsync(Files, ct));
-            }
-            else
-            {
-                throw new RunnerException($"The gauntlet did not complete (fastchess reason {reason}).");
-            }
+                    : throw new RunnerException($"Fastchess stopped with reason {reason}."),
+                MatchPlan.HeadToHead match when reason == FinishReason.Completed => new RunOutcome.Measured(directory, await MeasureAsync(match, ct)),
+                MatchPlan.HeadToHead => throw new RunnerException($"The fixed match did not complete (fastchess reason {reason})."),
+                _ when reason == FinishReason.Completed => new RunOutcome.Rated(directory, await Ordo.ReadVeloceRatingAsync(Files, ct)),
+                _ => throw new RunnerException($"The gauntlet did not complete (fastchess reason {reason}).")
+            };
         }
         catch (Exception ex) when (ex is RunnerException or IOException or UnauthorizedAccessException)
         {
@@ -151,8 +154,14 @@ internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, S
         }
 
         ct.ThrowIfCancellationRequested();
-        if (decision is { } decided)
-            log.WriteLine(DecisionLine(decided));
+        var resultLine = outcome switch
+        {
+            RunOutcome.Decided decided => DecisionLine(decided.Decision),
+            RunOutcome.Measured measured => measured.Stats.ResultLine(),
+            _ => null
+        };
+        if (resultLine is not null)
+            log.WriteLine(resultLine);
 
         await CloseAndPublishAsync(ct);
         return outcome;
@@ -161,12 +170,19 @@ internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, S
     public async Task<RunOutcome.Failed> FailAsync(string diagnostic, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        AppendDiagnostic($"{(plan is MatchPlan.Sprt ? "SPRT" : "Gauntlet")} failed: {diagnostic}");
+        AppendDiagnostic($"{Kind(plan).Label} failed: {diagnostic}");
         await CloseAndPublishAsync(ct);
         return new RunOutcome.Failed(Files.Root, diagnostic);
     }
 
     public ValueTask DisposeAsync() => log.DisposeAsync();
+
+    internal static (string Directory, string Label) Kind(MatchPlan plan) => plan switch
+    {
+        MatchPlan.HeadToHead { Sprt: not null } => ("sprt", "SPRT"),
+        MatchPlan.HeadToHead => ("match", "Match"),
+        _ => ("gauntlet", "Gauntlet")
+    };
 
     internal static SprtDecision? DecisionFor(FinishReason reason) => reason switch
     {
@@ -176,6 +192,16 @@ internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, S
     };
 
     internal static string DecisionLine(SprtDecision decision) => $"SPRT result: {decision} accepted";
+
+    private async Task<MatchStats> MeasureAsync(MatchPlan.HeadToHead match, CancellationToken ct)
+    {
+        var stats = await MatchEvidence.ParseStatsFileAsync(Files.FastchessLog, match, ct);
+        var pgn = await MatchEvidence.ValidatePgnFileAsync(Files.Pgn, ct);
+        if (pgn.GameCount != stats.Games)
+            throw new RunnerException($"Tournament PGN has {pgn.GameCount} games, but fastchess reports {stats.Games}.");
+
+        return stats;
+    }
 
     private void WritePrefixed(string prefix, string text)
     {

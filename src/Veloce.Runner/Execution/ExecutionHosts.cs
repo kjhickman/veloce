@@ -17,18 +17,20 @@ internal interface IExecutionHost
 
 internal interface IAwsHostProvider
 {
-    IExecutionHost Resolve(Target.Aws target, Repository repo);
+    IExecutionHost Resolve(Target.Aws target, Repository repo, OpeningBook book);
 }
 
-internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IAwsHostProvider aws)
+internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IAwsHostProvider aws, OpeningBookStore books)
 {
-    public Task<IExecutionHost> ResolveAsync(RunRequest request, Repository repo, OpponentRoster? opponents, OpeningSnapshot book, CancellationToken ct) =>
-        request.Target is Target.Aws target ? Task.FromResult(aws.Resolve(target, repo))
-            : ResolveLocalAsync(repo, (request as RunRequest.Gauntlet)?.Roster, opponents, book, ct);
+    public Task<IExecutionHost> ResolveAsync(RunRequest request, Repository repo, OpponentRoster? opponents, Action<RunLine> onLine,
+        CancellationToken ct) =>
+        request.Target is Target.Aws target ? Task.FromResult(aws.Resolve(target, repo, request.Book))
+            : ResolveLocalAsync(repo, request, opponents, onLine, ct);
 
-    private async Task<IExecutionHost> ResolveLocalAsync(Repository repo, RosterSelection? selection, OpponentRoster? opponents,
-        OpeningSnapshot book, CancellationToken ct)
+    private async Task<IExecutionHost> ResolveLocalAsync(Repository repo, RunRequest request, OpponentRoster? opponents,
+        Action<RunLine> onLine, CancellationToken ct)
     {
+        var selection = (request as RunRequest.Gauntlet)?.Roster;
         var rid = DetectRid();
         var fastchess = FindOnPath("fastchess") ?? FindOnPath("fast-chess")
             ?? throw new RunnerException("fastchess was not found on PATH.");
@@ -49,8 +51,9 @@ internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker
             }
         }
 
+        var book = await books.LocalPathAsync(repo, request.Book, onLine, ct);
         return new LocalHost(new ExecutionProfile(rid, cores, "local", $"{rid}:{fastchessHash[..16]}"),
-            new WorkerEnvironment(fastchess, ordo, book.Path, opponentsDirectory, rid, cores), worker);
+            new WorkerEnvironment(fastchess, ordo, book, opponentsDirectory, rid, cores), worker);
     }
 
     private static string DetectRid()

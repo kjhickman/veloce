@@ -163,6 +163,8 @@ internal abstract record Target
     public sealed record Aws(Ec2InstanceType Instance, AmiId? Image, LeaseLifetime Lifetime, SshCidr? SshCidr = null) : Target;
 }
 
+internal sealed record SprtRequest(SprtBounds Bounds, bool Reuse);
+
 internal abstract record RunRequest
 {
     private RunRequest(SourcePolicy source, PlayOptions play, Target target)
@@ -178,12 +180,19 @@ internal abstract record RunRequest
     public SourcePolicy Source { get; }
     public PlayOptions Play { get; }
     public Target Target { get; }
+    public abstract OpeningBook Book { get; }
 
-    public sealed record Sprt(SourcePolicy Source, PlayOptions Play, Target Target, SprtBounds Bounds, bool Reuse)
-        : RunRequest(Source, Play, Target);
+    public sealed record HeadToHead(SourcePolicy Source, PlayOptions Play, Target Target, OpeningBook Book, SprtRequest? Sprt)
+        : RunRequest(Source, Play, Target)
+    {
+        public override OpeningBook Book { get; } = Book;
+    }
 
     public sealed record Gauntlet(SourcePolicy Source, PlayOptions Play, Target Target, RosterSelection Roster)
-        : RunRequest(Source, Play, Target);
+        : RunRequest(Source, Play, Target)
+    {
+        public override OpeningBook Book => OpeningBooks.Gauntlet;
+    }
 }
 
 internal sealed record MatchSchedule
@@ -220,27 +229,24 @@ internal static class ConcurrencyPolicy
 
 internal abstract record MatchPlan
 {
-    internal const int RulesVersion = 3;
+    internal const int RulesVersion = 4;
 
-    private MatchPlan(MatchSchedule schedule, string bookSha256)
+    private MatchPlan(MatchSchedule schedule, OpeningBook book)
     {
-        if (!DomainSyntax.IsLowerHex(bookSha256, 64))
-            throw new ArgumentException("Expected a lowercase SHA-256 opening book digest.", nameof(bookSha256));
-
         Schedule = schedule;
-        BookSha256 = bookSha256;
+        Book = book;
     }
 
     public MatchSchedule Schedule { get; }
-    public string BookSha256 { get; }
+    public OpeningBook Book { get; }
 
-    public sealed record Sprt(MatchSchedule Schedule, string BookSha256, SprtBounds Bounds)
-        : MatchPlan(Schedule, BookSha256);
+    public sealed record HeadToHead(MatchSchedule Schedule, OpeningBook Book, SprtBounds? Sprt)
+        : MatchPlan(Schedule, Book);
 
     public sealed record Gauntlet : MatchPlan
     {
-        public Gauntlet(MatchSchedule schedule, string bookSha256, OpponentRoster roster,
-            AnchorMode anchorMode = AnchorMode.Loose, int simulations = 1000) : base(schedule, bookSha256)
+        public Gauntlet(MatchSchedule schedule, OpeningBook book, OpponentRoster roster,
+            AnchorMode anchorMode = AnchorMode.Loose, int simulations = 1000) : base(schedule, book)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(simulations, 1);
             roster.ValidateMatch(schedule.EngineThreads, anchorMode);
@@ -290,6 +296,7 @@ internal abstract record RunOutcome(string ResultDirectory)
     public sealed record Decided(string ResultDirectory, SprtDecision Decision, bool Reused) : RunOutcome(ResultDirectory);
     public sealed record Inconclusive(string ResultDirectory) : RunOutcome(ResultDirectory);
     public sealed record Rated(string ResultDirectory, EngineRating Veloce) : RunOutcome(ResultDirectory);
+    public sealed record Measured(string ResultDirectory, MatchStats Stats) : RunOutcome(ResultDirectory);
     public sealed record Failed(string ResultDirectory, string Diagnostic) : RunOutcome(ResultDirectory);
 }
 

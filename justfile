@@ -40,8 +40,8 @@ check-gauntlet-pgn pgn:
 check-log log:
     pwsh scripts/check-log.ps1 {{log}}
 
-sprt:
-    {{runner}} sprt
+sprt *args:
+    {{runner}} sprt {{args}}
 
 sprt-rounds rounds:
     {{runner}} sprt --rounds {{rounds}}
@@ -52,8 +52,8 @@ sprt-threads threads="4":
 sprt-tc tc="10+0.1":
     {{runner}} sprt --tc '{{tc}}'
 
-sprt-nonreg:
-    {{runner}} sprt --mode nonreg
+sprt-nonreg *args:
+    {{runner}} sprt --mode nonreg {{args}}
 
 sprt-nonreg-tc tc="10+0.1":
     {{runner}} sprt --mode nonreg --tc '{{tc}}'
@@ -61,14 +61,14 @@ sprt-nonreg-tc tc="10+0.1":
 sprt-nonreg-threads threads="4":
     {{runner}} sprt --mode nonreg --engine-threads {{threads}}
 
-sprt-dirty:
-    {{runner}} sprt --dirty
+sprt-dirty *args:
+    {{runner}} sprt --dirty {{args}}
 
 sprt-dirty-rounds rounds:
     {{runner}} sprt --dirty --rounds {{rounds}}
 
-sprt-dirty-nonreg:
-    {{runner}} sprt --dirty --mode nonreg
+sprt-dirty-nonreg *args:
+    {{runner}} sprt --dirty --mode nonreg {{args}}
 
 sprt-dirty-nonreg-rounds rounds:
     {{runner}} sprt --dirty --mode nonreg --rounds {{rounds}}
@@ -93,6 +93,18 @@ sprt-nonreg-aws *args:
 
 sprt-dirty-nonreg-aws *args:
     {{runner}} sprt --aws --dirty --mode nonreg {{args}}
+
+match *args:
+    {{runner}} match {{args}}
+
+match-dirty *args:
+    {{runner}} match --dirty {{args}}
+
+match-aws *args:
+    {{runner}} match --aws {{args}}
+
+match-dirty-aws *args:
+    {{runner}} match --aws --dirty {{args}}
 
 gauntlet *args:
     {{runner}} gauntlet {{args}}

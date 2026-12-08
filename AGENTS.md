@@ -98,14 +98,14 @@ Use the `just sprt*` recipes for local matches. Use `just sprt-aws` or `just spr
 
 The runner uses these settings:
 
-- The opening book is `data/openings/8moves_v3.pgn` at 16 plies.
+- The opening book defaults to `data/openings/8moves_v3.pgn` at 16 plies. Pass `--book uho` for `UHO_Lichess_4852_v1.epd`, for example `just sprt-dirty --book uho`. `src/Veloce.Runner/Domain/OpeningBooks.cs` pins every known book by SHA-256. Gauntlets always use `8moves_v3.pgn`. Local runs download pinned books that are not in `data/openings/` once into `artifacts/runner/books/` in the main checkout.
 - The time control is `5+0.05`. Use `--tc` to override it. The `just sprt-tc` and `just sprt-nonreg-tc` recipes default to `10+0.1`.
 - Adjudication uses `-resign movecount=3 score=1000 twosided=true` and `-maxmoves 200`. It does not use `-draw`.
 - Default concurrency is the host core count minus one, divided by engine threads and rounded down to at least one. The runner counts performance cores on macOS, physical cores on Windows and EC2, and logical CPUs on local Linux. Use `--concurrency` to override the default. Fastchess must report that it started with the planned concurrency for the runner to accept the evidence.
 - Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` once gains get small.
 - Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
 
-A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT, a time loss also fails the run. In gauntlets, a time loss is a game result that Ordo counts, so it does not fail the run. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Use `just check-pgn` on `games.pgn` for SPRT, or `just check-gauntlet-pgn` for gauntlets, and `just check-log` on the raw `fastchess.log` in that directory.
+A run fails if fastchess fails, if any game ends by illegal move, abandonment, stall, or disconnect, or if either engine produces an `Illegal PV move` warning. In SPRT and fixed-length matches, a time loss also fails the run. In gauntlets, a time loss is a game result that Ordo counts, so it does not fail the run. Investigate an illegal PV move before trusting a result. The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Use `just check-pgn` on `games.pgn` for SPRT, or `just check-gauntlet-pgn` for gauntlets, and `just check-log` on the raw `fastchess.log` in that directory.
 
 Interpretation rule:
 
@@ -113,6 +113,14 @@ Interpretation rule:
 - `baseline` is engine 2.
 - `H1 accepted` means the candidate is stronger (gain) or not weaker (non-regression).
 - `H0 accepted` means the candidate is not accepted.
+
+## Fixed-length matches
+
+`just match --rounds <pairs>` plays exactly `2 x pairs` games of `HEAD` against `baseline` with the SPRT settings and no SPRT stop. `just match-dirty`, `just match-aws` and `just match-dirty-aws` take the same runner options, including `--book`, `--tc` and `--instance-type`. Use a match to measure something other than strength, such as how fast an opening book separates two engines.
+
+A match ends `run.log` with one line, for example `Match result: nElo 39.52 +/- 34.05, Elo 22.62 +/- 19.56, games 400 (W 104, L 78, D 218), draws 54.5%, ptnml [3, 37, 99, 53, 8]`. The runner takes it from fastchess's final summary after checking that the summary names the plan's book, has `2 x pairs` games and `pairs` pentanomial pairs, and agrees with the PGN game count. It fails the run if fastchess reports `nan` or `inf`.
+
+A match writes evidence to `artifacts/results/match/<runId>/` in the main checkout. It never writes a reuse key and is never reused, and it is not a strength verdict: only SPRT decides strength. Use `just check-pgn` and `just check-log` on its files.
 
 ## Baseline Rules
 
@@ -122,11 +130,11 @@ Do not move or promote `baseline` unless explicitly asked.
 
 On a reuse miss, the runner publishes both engines from frozen source snapshots. It does not check out or move `baseline`.
 
-The `v=3` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, hash size, and execution target and runtime. AWS and local runs do not share reuse keys, and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
+The `v=4` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the opening book file, PGN ply limit and SHA-256, match settings, concurrency, hash size, and execution target and runtime. AWS and local runs do not share reuse keys, and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
 
 ## AWS images and Elo gauntlets
 
-Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, opening book, or packaged engine releases change. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
+Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, the opening book catalog in `src/Veloce.Runner/Domain/OpeningBooks.cs`, or packaged engine releases change. The bake downloads and verifies every pinned book, and a run fails before leasing if the pinned AMI lacks its book. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
 
 Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/` in the main checkout. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 

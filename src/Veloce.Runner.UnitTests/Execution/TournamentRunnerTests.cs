@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
+using Veloce.Runner.Remote;
+using Veloce.Runner.UnitTests.Aws;
 using Veloce.Runner.Processes;
 using Veloce.Runner.UnitTests.Workspace;
 using Veloce.Runner.Workspace;
@@ -34,7 +37,7 @@ public class TournamentRunnerTests
         await Assert.That(setup.Publishes.Count).IsEqualTo(2);
         await Assert.That(setup.Host.Executions).IsEqualTo(1);
         await Assert.That(lines.Select(line => line.Text).First()).Contains(first.ResultDirectory);
-        await Assert.That(lines.Any(line => line.Text.StartsWith("Reuse key: v=3 ", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(lines.Any(line => line.Text.StartsWith("Reuse key: v=4 ", StringComparison.Ordinal))).IsTrue();
         await Assert.That(lines.Any(line => line.Text == "Games: 2")).IsTrue();
         await Assert.That(lines.Last().Text).IsEqualTo("SPRT result: H1 accepted");
         await Assert.That(setup.Host.EngineDirectories.Count).IsEqualTo(1);
@@ -58,10 +61,48 @@ public class TournamentRunnerTests
         await Assert.That(Directory.Exists(setup.Host.EngineDirectories.Single())).IsFalse();
     }
 
-    private static RunRequest.Sprt Request() => new(SourcePolicy.Clean, PlayOptions.Create("5+0.05", 100),
-        new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default), SprtBounds.Create(SprtMode.Gain), Reuse: true);
+    [Test]
+    public async Task AFixedMatchPublishesBothEnginesAndRunsEveryTimeWithoutReuse()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var setup = CreateRunner(fixture);
+        var match = Request() with { Sprt = null };
 
-    private static (TournamentRunner Runner, TestHost Host, List<ProcessStartInfo> Publishes) CreateRunner(LinkedGitFixture fixture)
+        var first = (RunOutcome.Measured)await setup.Runner.RunAsync(match, _ => { }, default);
+        var second = (RunOutcome.Measured)await setup.Runner.RunAsync(match, _ => { }, default);
+
+        await Assert.That(setup.Publishes.Count).IsEqualTo(4);
+        await Assert.That(setup.Host.Executions).IsEqualTo(2);
+        await Assert.That(second.ResultDirectory).IsNotEqualTo(first.ResultDirectory);
+        await Assert.That(Path.GetDirectoryName(first.ResultDirectory)).IsEqualTo(Path.Combine(fixture.Main, "artifacts", "results", "match"));
+        await Assert.That(File.ReadLines(new EvidenceFiles(first.ResultDirectory).RunLog).Last()).IsEqualTo(first.Stats.ResultLine());
+    }
+
+    [Test]
+    public async Task AnAwsRunFailsBeforePublishingWhenThePinnedImageLacksTheBook()
+    {
+        using var sandbox = new RunnerFixture();
+        using var aws = new AwsFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        RunnerFixture.Write(fixture.Candidate, "artifacts/runner/images/aws/us-east-2.json",
+            $$"""{"image":"{{AwsFixture.Image}}","sourceHash":"any","books":["{{OpeningBooks.EightMoves.Book.Token}}"]}""");
+        var setup = CreateRunner(fixture, new AwsHosts(aws.Leases, new RemoteJobClient(aws.Processes, aws.Clock)));
+
+        await Assert.That(async () => await setup.Runner.RunAsync(Request(OpeningBooks.UhoLichess.Book), _ => { }, default))
+            .Throws<UsageException>().WithMessageContaining("does not contain opening book UHO_Lichess_4852_v1.epd");
+
+        await Assert.That(setup.Publishes.Count).IsEqualTo(0);
+        await Assert.That(Directory.Exists(Path.Combine(fixture.Main, "artifacts", "results"))).IsFalse();
+        await Assert.That(aws.Calls.Count).IsEqualTo(0);
+    }
+
+    private static RunRequest.HeadToHead Request(OpeningBook? book = null) => new(SourcePolicy.Clean, PlayOptions.Create("5+0.05", 100),
+        new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default), book ?? OpeningBooks.Sprt,
+        new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
+
+    private static (TournamentRunner Runner, TestHost Host, List<ProcessStartInfo> Publishes) CreateRunner(LinkedGitFixture fixture,
+        IAwsHostProvider? aws = null)
     {
         var realGit = new ChildProcesses();
         var publishes = new List<ProcessStartInfo>();
@@ -88,7 +129,9 @@ public class TournamentRunnerTests
         };
 
         var host = new TestHost();
-        var runner = new TournamentRunner(new EngineSources(commands), new ExecutionHosts(commands, new TournamentWorker(commands), host), new ResultStore());
+        var books = new OpeningBookStore(new HttpClient(), TimeProvider.System, OpeningBooks.All);
+        var runner = new TournamentRunner(new EngineSources(commands),
+            new ExecutionHosts(commands, new TournamentWorker(commands), aws ?? host, books), new ResultStore());
         return (runner, host, publishes);
     }
 
@@ -99,7 +142,7 @@ public class TournamentRunnerTests
         public int Executions { get; private set; }
         public Action? AfterExecution { get; set; }
 
-        public IExecutionHost Resolve(Target.Aws target, Repository repo) => this;
+        public IExecutionHost Resolve(Target.Aws target, Repository repo, OpeningBook book) => this;
 
         public async Task<ExecutionEvidence> ExecuteAsync(PreparedJob job, EvidenceFiles files, Action<RunLine> onLine, CancellationToken ct)
         {
@@ -109,8 +152,15 @@ public class TournamentRunnerTests
                 !File.Exists(Path.Combine(job.EngineDirectory, "baseline", "Veloce.Uci")))
                 throw new InvalidOperationException("Both engines must be published before execution.");
 
-            RunnerFixture.WriteMatch(files, "sprt_h1", concurrency: job.Match.Schedule.Concurrency);
-            await File.WriteAllTextAsync(files.FastchessLog, "Games: 2\n", ct);
+            if (job.Match is MatchPlan.HeadToHead { Sprt: null } match)
+            {
+                RunnerFixture.WriteFixedMatch(files, match.Book, match.Schedule.Rounds, concurrency: match.Schedule.Concurrency);
+            }
+            else
+            {
+                RunnerFixture.WriteMatch(files, "sprt_h1", concurrency: job.Match.Schedule.Concurrency);
+                await File.WriteAllTextAsync(files.FastchessLog, "Games: 2\n", ct);
+            }
             onLine(new RunLine("Games: 2", false));
             var exit = RunnerFixture.Success;
             var receipt = new WorkerReceipt(1, job.Id.Value, WorkerStop.Finished,

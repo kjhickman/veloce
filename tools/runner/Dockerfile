@@ -46,5 +46,6 @@ COPY --from=tools /out/licenses/ /opt/veloce/licenses/
 COPY --from=worker /out/worker/ /opt/veloce/worker/
 COPY --from=engines /out/engines/ /opt/veloce/engines/
 COPY --from=engines /out/engine-ids /opt/veloce/engine-ids
-COPY data/openings/8moves_v3.pgn tools/runner/engines.json /opt/veloce/
+COPY data/openings/ /opt/veloce/books/
+COPY tools/runner/engines.json /opt/veloce/
 COPY --chmod=0755 tools/runner/remote-job.sh tools/runner/bake-ami.sh /opt/veloce/

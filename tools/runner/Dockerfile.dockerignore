@@ -4,6 +4,7 @@
 !src/Veloce.Runner/**
 src/Veloce.Runner/bin/
 src/Veloce.Runner/obj/
-!data/openings/8moves_v3.pgn
+!data/openings/
+!data/openings/**
 !tools/runner/
 !tools/runner/**

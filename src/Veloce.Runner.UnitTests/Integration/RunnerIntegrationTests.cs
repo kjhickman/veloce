@@ -7,6 +7,7 @@ using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
 using Veloce.Runner.Remote;
+using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.UnitTests.Integration;
 
@@ -22,6 +23,7 @@ public class RunnerIntegrationTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
         await Assert.That(provider.GetRequiredService<TournamentRunner>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<OpeningBookStore>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IAwsHostProvider>() is AwsHosts).IsTrue();
         await Assert.That(provider.GetRequiredService<RunnerImages>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<Ec2Leases>()).IsNotNull();
@@ -70,7 +72,7 @@ public class RunnerIntegrationTests
         var engines = Path.Combine(sandbox.Root, "published engines");
         RunnerFixture.Write(engines, "candidate/Veloce.Uci", "candidate");
         RunnerFixture.Write(engines, "baseline/Veloce.Uci", "baseline");
-        var match = new MatchPlan.Sprt(RunnerFixture.Schedule(), new string('a', 64), SprtBounds.Create(SprtMode.Gain));
+        var match = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(), SprtBounds.Create(SprtMode.Gain));
         var job = new PreparedJob(RunId.Parse(RunName), match, engines);
         using var bundle = await RemoteJobProtocol.PackAsync(job, default);
         File.Copy(bundle.Path, Path.Combine(work, $"{RunName}.1.tar.gz.partial"));
