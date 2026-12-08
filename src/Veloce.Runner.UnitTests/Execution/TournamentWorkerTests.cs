@@ -13,7 +13,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.HeadToHead(new MatchSchedule(TimeControl.Parse("5+0.05"), 271, 4, 3, 16), digest,
+        var plan = new MatchPlan.HeadToHead(new MatchSchedule(TimeControl.Parse("5+0.05"), 271, 4, 3, 16), RunnerFixture.Book(digest),
             SprtBounds.Create(SprtMode.Nonreg, -8, 1));
         var calls = new List<ProcessStartInfo>();
         var output = new[] { new RunLine("Games: 12", false), new RunLine("Warning; Illegal PV move baseline: e2e5", true) };
@@ -73,7 +73,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), digest, SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(digest), SprtBounds.Create(SprtMode.Gain));
         var calls = new List<string>();
         var worker = new TournamentWorker(new FakeProcesses
         {
@@ -106,7 +106,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = RunnerFixture.Gauntlet(digest, 4, AnchorMode.Loose);
+        var plan = RunnerFixture.Gauntlet(RunnerFixture.Book(digest), 4, AnchorMode.Loose);
         var calls = new List<ProcessStartInfo>();
         var worker = new TournamentWorker(new FakeProcesses
         {
@@ -157,7 +157,7 @@ public class TournamentWorkerTests
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, digest) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), digest, SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(digest), SprtBounds.Create(SprtMode.Gain));
         var worker = new TournamentWorker(new FakeProcesses
         {
             Stream = (start, _, _) =>
@@ -195,18 +195,37 @@ public class TournamentWorkerTests
     }
 
     [Test]
-    public async Task WrongBookDigestStopsBeforeStartingAnyChild()
+    public async Task EpdBookOpensAsEpdWithoutAPlyLimit()
+    {
+        using var sandbox = new RunnerFixture();
+        var (files, host, _, digest) = await SetupAsync(sandbox);
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), new OpeningBook.Epd("UHO_Lichess_4852_v1.epd", digest),
+            SprtBounds.Create(SprtMode.Gain));
+
+        var args = TournamentWorker.BuildFastchessStartInfo(plan, [], host, files).ArgumentList;
+
+        var openings = args.IndexOf("-openings");
+        await Assert.That(args.Skip(openings).Take(5).SequenceEqual(["-openings", $"file={host.BookPath}", "format=epd", "order=random", "-resign"])).IsTrue();
+        await Assert.That(args.Any(arg => arg.StartsWith("plies=", StringComparison.Ordinal))).IsFalse();
+    }
+
+    [Test]
+    [Arguments(false, "does not match the pinned SHA-256 of 8moves_v3.pgn")]
+    [Arguments(true, "8moves_v3.pgn is not on this host")]
+    public async Task WrongOrMissingBookStopsBeforeStartingAnyChild(bool missing, string diagnostic)
     {
         using var sandbox = new RunnerFixture();
         var (files, host, engines, _) = await SetupAsync(sandbox);
-        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), new string('b', 64), SprtBounds.Create(SprtMode.Gain));
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(new string('b', 64)), SprtBounds.Create(SprtMode.Gain));
         var worker = new TournamentWorker(new FakeProcesses());
+        if (missing)
+            host = host with { BookPath = Path.Combine(sandbox.Root, "absent", "8moves_v3.pgn") };
 
         var evidence = await worker.ExecuteAsync(new PreparedJob(RunId.New(), plan, engines), host, files, _ => { }, default);
 
         await Assert.That(evidence.Receipt.Stop).IsEqualTo(WorkerStop.Failed);
         await Assert.That(evidence.Receipt.Stages.IsEmpty).IsTrue();
-        await Assert.That(evidence.Receipt.Diagnostic).Contains("SHA-256");
+        await Assert.That(evidence.Receipt.Diagnostic).Contains(diagnostic);
     }
 
     private static async Task<(EvidenceFiles Files, WorkerEnvironment Host, string Engines, string BookHash)> SetupAsync(RunnerFixture sandbox)

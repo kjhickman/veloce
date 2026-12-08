@@ -11,8 +11,9 @@ internal sealed class ResultStore
 {
     private static readonly string[] SummaryPrefixes = ["Elo:", "Games:", "Ptnml(0-2):", "LLR:"];
 
-    public async Task<ReusableResult?> FindReusableAsync(Repository repo, ReuseKey expectedKey, MatchPlan.HeadToHead plan, CancellationToken ct)
+    public async Task<ReusableResult?> FindReusableAsync(Repository repo, ReuseKey expectedKey, CancellationToken ct)
     {
+        var plan = expectedKey.Plan;
         var root = MatchDirectory(repo, plan);
         if (!Directory.Exists(root))
             return null;
@@ -90,9 +91,14 @@ internal sealed class ResultStore
                 log.WriteLine("CCRL Elo gauntlet");
             }
 
+            log.WriteLine($"Opening book: {plan.Book.Describe()}");
             log.WriteLine($"Candidate commit: {snapshots.Candidate.ProvenanceCommit}");
             if (snapshots.Baseline is not null)
+            {
+                log.WriteLine($"Candidate tree: {snapshots.Candidate.TreeHash}");
                 log.WriteLine($"Baseline commit: {snapshots.Baseline.ProvenanceCommit}");
+                log.WriteLine($"Baseline tree: {snapshots.Baseline.TreeHash}");
+            }
             if (isDirty)
                 log.WriteLine("Dirty candidate: using the captured worktree files.");
 

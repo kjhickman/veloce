@@ -23,7 +23,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 opponents = (await OpponentRoster.LoadAsync(path, ct)).Select(selection, request.Play.EngineThreads);
             }
 
-            var host = await hosts.ResolveAsync(request, repo, opponents, snapshots.Book, ct);
+            var host = await hosts.ResolveAsync(request, repo, opponents, ct);
             var profile = host.Profile;
             var play = request.Play;
             if (play.Concurrency is { } explicitConcurrency && (long)explicitConcurrency * play.EngineThreads > profile.Cores)
@@ -35,11 +35,10 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
             ReuseKey? key = null;
             if (request is RunRequest.HeadToHead { Sprt: var sprt })
             {
-                var sprtPlan = new MatchPlan.HeadToHead(schedule, snapshots.Book.Sha256, sprt.Bounds);
-                plan = sprtPlan;
                 key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
-                    snapshots.Book.Sha256, profile.TargetKey, profile.RuntimeKey);
-                if (sprt.Reuse && await results.FindReusableAsync(repo, key, sprtPlan, ct) is { } hit)
+                    request.Book, profile.TargetKey, profile.RuntimeKey);
+                plan = key.Plan;
+                if (sprt.Reuse && await results.FindReusableAsync(repo, key, ct) is { } hit)
                 {
                     ct.ThrowIfCancellationRequested();
                     onLine(new RunLine($"Reusing SPRT result in '{hit.Outcome.ResultDirectory}'.", false));
@@ -53,7 +52,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
             else
             {
                 var selection = ((RunRequest.Gauntlet)request).Roster;
-                plan = new MatchPlan.Gauntlet(schedule, snapshots.Book.Sha256, opponents!, selection.AnchorMode, selection.Simulations);
+                plan = new MatchPlan.Gauntlet(schedule, request.Book, opponents!, selection.AnchorMode, selection.Simulations);
             }
 
             var id = RunId.New();

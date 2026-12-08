@@ -58,8 +58,10 @@ internal sealed class RunnerFixture : IDisposable
 
     public static MatchSchedule Schedule(int threads = 1) => new(TimeControl.Parse("5+0.05"), 100, threads, 2, 16);
 
-    public static MatchPlan.Gauntlet Gauntlet(string bookHash, int threads = 1, AnchorMode mode = AnchorMode.Fixed) =>
-        new(Schedule(threads), bookHash, OpponentRoster.ParseJson(RosterJson).Select(new RosterSelection(anchorMode: mode), threads), mode);
+    public static OpeningBook Book(string? sha256 = null) => new OpeningBook.Pgn("8moves_v3.pgn", sha256 ?? new string('a', 64), 16);
+
+    public static MatchPlan.Gauntlet Gauntlet(OpeningBook book, int threads = 1, AnchorMode mode = AnchorMode.Fixed) =>
+        new(Schedule(threads), book, OpponentRoster.ParseJson(RosterJson).Select(new RosterSelection(anchorMode: mode), threads), mode);
 
     public static void WriteMatch(EvidenceFiles files, string reason, string termination = "normal", int concurrency = 2)
     {

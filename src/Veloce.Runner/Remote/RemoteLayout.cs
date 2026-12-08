@@ -17,6 +17,10 @@ internal static class RemoteLayout
         string.Create(CultureInfo.InvariantCulture, $"{WorkRoot}/{id}.{attempt}.tar.gz.partial");
 
     public static string Artifact(RunId id, string name) => $"{WorkRoot}/{id}/{name}";
+
+    public static string BooksDirectory(string imageRoot = ImageRoot) => Path.Combine(imageRoot, "books");
+
+    public static string BookPath(string imageRoot, OpeningBook book) => Path.Combine(BooksDirectory(imageRoot), book.File);
 }
 
 internal interface IRemoteWorkerProtocol

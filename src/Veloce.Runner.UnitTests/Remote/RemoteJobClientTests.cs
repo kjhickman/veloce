@@ -141,7 +141,7 @@ public class RemoteJobClientTests
 
         public EvidenceFiles Local { get; }
         public EvidenceFiles Remote { get; }
-        public MatchPlan.HeadToHead Plan { get; } = new(RunnerFixture.Schedule(), new string('b', 64), SprtBounds.Create(SprtMode.Gain));
+        public MatchPlan.HeadToHead Plan { get; } = new(RunnerFixture.Schedule(), RunnerFixture.Book(), SprtBounds.Create(SprtMode.Gain));
         public string? FailFirst { get; set; }
         public int Attaches { get; private set; }
         public bool DownloadedWithCancellation { get; private set; }

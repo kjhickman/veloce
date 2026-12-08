@@ -103,9 +103,8 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
     internal static string? ComputeSourceHash(Repository repo)
     {
         var files = new List<string>();
-        foreach (var path in new[] { "global.json", "data/openings/8moves_v3.pgn" })
-            if (File.Exists(Path.Combine(repo.Root, path)))
-                files.Add(path);
+        if (File.Exists(Path.Combine(repo.Root, "global.json")))
+            files.Add("global.json");
 
         foreach (var folder in new[] { "src/Veloce.Runner", "tools/runner" })
         {

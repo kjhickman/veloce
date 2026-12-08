@@ -122,7 +122,7 @@ Do not move or promote `baseline` unless explicitly asked.
 
 On a reuse miss, the runner publishes both engines from frozen source snapshots. It does not check out or move `baseline`.
 
-The `v=3` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the book digest, match settings, concurrency, hash size, and execution target and runtime. AWS and local runs do not share reuse keys, and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
+The `v=4` reuse key hashes candidate and baseline inputs within `global.json`, root MSBuild/NuGet config files when present, `src/Veloce`, and `src/Veloce.Uci`. It also includes the opening book file, PGN ply limit and SHA-256, match settings, concurrency, hash size, and execution target and runtime. AWS and local runs do not share reuse keys, and a fastchess upgrade invalidates local reuse. The runner reuses only decisions whose evidence passes validation. A verified decision ends `run.log` with `SPRT result: H0 accepted` or `SPRT result: H1 accepted`. Use `--no-reuse` to force a fresh run.
 
 ## AWS images and Elo gauntlets
 

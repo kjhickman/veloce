@@ -22,13 +22,14 @@ internal interface IAwsHostProvider
 
 internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IAwsHostProvider aws)
 {
-    public Task<IExecutionHost> ResolveAsync(RunRequest request, Repository repo, OpponentRoster? opponents, OpeningSnapshot book, CancellationToken ct) =>
+    public Task<IExecutionHost> ResolveAsync(RunRequest request, Repository repo, OpponentRoster? opponents, CancellationToken ct) =>
         request.Target is Target.Aws target ? Task.FromResult(aws.Resolve(target, repo))
-            : ResolveLocalAsync(repo, (request as RunRequest.Gauntlet)?.Roster, opponents, book, ct);
+            : ResolveLocalAsync(repo, request, opponents, ct);
 
-    private async Task<IExecutionHost> ResolveLocalAsync(Repository repo, RosterSelection? selection, OpponentRoster? opponents,
-        OpeningSnapshot book, CancellationToken ct)
+    private async Task<IExecutionHost> ResolveLocalAsync(Repository repo, RunRequest request, OpponentRoster? opponents, CancellationToken ct)
     {
+        var selection = (request as RunRequest.Gauntlet)?.Roster;
+        var book = Path.Combine(repo.Root, "data", "openings", request.Book.File);
         var rid = DetectRid();
         var fastchess = FindOnPath("fastchess") ?? FindOnPath("fast-chess")
             ?? throw new RunnerException("fastchess was not found on PATH.");
@@ -50,7 +51,7 @@ internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker
         }
 
         return new LocalHost(new ExecutionProfile(rid, cores, "local", $"{rid}:{fastchessHash[..16]}"),
-            new WorkerEnvironment(fastchess, ordo, book.Path, opponentsDirectory, rid, cores), worker);
+            new WorkerEnvironment(fastchess, ordo, book, opponentsDirectory, rid, cores), worker);
     }
 
     private static string DetectRid()

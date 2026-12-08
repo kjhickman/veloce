@@ -11,7 +11,7 @@ namespace Veloce.Runner.Remote;
 internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot = RemoteLayout.WorkRoot, string imageRoot = RemoteLayout.ImageRoot,
     string fastchessPath = RemoteLayout.Fastchess, string ordoPath = RemoteLayout.Ordo) : IRemoteWorkerProtocol
 {
-    private const int ProtocolVersion = 2;
+    private const int ProtocolVersion = 3;
     private const UnixFileMode FileModeBits = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
     private const UnixFileMode ExecutableModeBits = FileModeBits | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
@@ -113,13 +113,14 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
 
             var schedule = new MatchSchedule(TimeControl.Parse(job.Schedule.TimeControl), job.Schedule.Rounds,
                 job.Schedule.EngineThreads, job.Schedule.Concurrency, job.Schedule.HashMegabytes);
+            var book = OpeningBook.ParseToken(job.Book);
             plan = job switch
             {
-                { Kind: "sprt", Sprt: { } sprt, Gauntlet: null } => new MatchPlan.HeadToHead(schedule, job.BookSha256,
+                { Kind: "headToHead", Sprt: { } sprt, Gauntlet: null } => new MatchPlan.HeadToHead(schedule, book,
                     SprtBounds.Create(sprt.Mode, sprt.Elo0, sprt.Elo1)),
-                { Kind: "gauntlet", Sprt: null, Gauntlet: { } gauntlet } => new MatchPlan.Gauntlet(schedule, job.BookSha256,
+                { Kind: "gauntlet", Sprt: null, Gauntlet: { } gauntlet } => new MatchPlan.Gauntlet(schedule, book,
                     await ResolveOpponentsAsync(gauntlet.Opponents, opponentsDirectory, ct), gauntlet.AnchorMode, gauntlet.Simulations),
-                _ => throw new RunnerException("Remote job must contain exactly one matching SPRT or gauntlet plan.")
+                _ => throw new RunnerException("Remote job must contain exactly one matching head-to-head or gauntlet plan.")
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or UsageException)
@@ -128,7 +129,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         }
 
         var prepared = new PreparedJob(id, plan, Path.Combine(jobRoot, "engines"));
-        var host = new WorkerEnvironment(fastchessPath, ordoPath, Path.Combine(imageRoot, "8moves_v3.pgn"), opponentsDirectory,
+        var host = new WorkerEnvironment(fastchessPath, ordoPath, RemoteLayout.BookPath(imageRoot, plan.Book), opponentsDirectory,
             RemoteLayout.EngineRid, Environment.ProcessorCount);
         var evidence = await worker.ExecuteAsync(prepared, host, new EvidenceFiles(jobRoot), onLine, ct);
         return evidence.Receipt.Stop switch
@@ -181,7 +182,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var version) ? version : null;
 
     private sealed record WireJob(int ProtocolVersion, int RulesVersion, string RunId, string Kind, WireSchedule Schedule,
-        string BookSha256, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WireSprt? Sprt = null,
+        string Book, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WireSprt? Sprt = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WireGauntlet? Gauntlet = null)
     {
         public static WireJob FromJob(PreparedJob job)
@@ -193,9 +194,9 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             return match switch
             {
                 MatchPlan.HeadToHead { Sprt: var bounds } => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
-                    "sprt", wireSchedule, match.BookSha256, Sprt: new WireSprt(bounds.Mode, bounds.Elo0, bounds.Elo1)),
+                    "headToHead", wireSchedule, match.Book.Token, Sprt: new WireSprt(bounds.Mode, bounds.Elo0, bounds.Elo1)),
                 MatchPlan.Gauntlet gauntlet => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
-                    "gauntlet", wireSchedule, match.BookSha256, Gauntlet: new WireGauntlet(gauntlet.AnchorMode, gauntlet.Simulations,
+                    "gauntlet", wireSchedule, match.Book.Token, Gauntlet: new WireGauntlet(gauntlet.AnchorMode, gauntlet.Simulations,
                         [.. gauntlet.Roster.Engines.Select(opponent => new WireOpponent(opponent.Id, opponent.PgnName, opponent.ReleaseIdentity,
                             opponent.Rating, opponent.Uncertainty, opponent.SupportsThreads, opponent.SupportsHash, opponent.UciOptions))])),
                 _ => throw new RunnerException("Unknown remote match plan.")

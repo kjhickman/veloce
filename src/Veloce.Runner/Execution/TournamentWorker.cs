@@ -31,8 +31,11 @@ internal sealed class TournamentWorker(IChildProcesses processes)
         string? diagnostic = null;
         try
         {
-            if (await EngineSources.Sha256Async(host.BookPath, ct) != job.Match.BookSha256)
-                throw new RunnerException($"Opening book '{host.BookPath}' does not match the job's SHA-256.");
+            var book = job.Match.Book;
+            if (!File.Exists(host.BookPath))
+                throw new RunnerException($"Opening book {book.File} is not on this host at '{host.BookPath}'.");
+            if (await EngineSources.Sha256Async(host.BookPath, ct) != book.Sha256)
+                throw new RunnerException($"Opening book '{host.BookPath}' does not match the pinned SHA-256 of {book.File}.");
 
             var engines = ResolveEngines(job, host);
             foreach (var engine in engines)
@@ -113,8 +116,8 @@ internal sealed class TournamentWorker(IChildProcesses processes)
 
         var schedule = plan.Schedule;
         args.AddRange(["-each", $"tc={schedule.TimeControl}", "-rounds", Number(schedule.Rounds), "-repeat",
-            "-concurrency", Number(schedule.Concurrency), "-openings", $"file={host.BookPath}", "format=pgn", "order=random",
-            "plies=16", "-resign", "movecount=3", "score=1000", "twosided=true", "-maxmoves", "200", "-pgnout", $"file={files.Pgn}",
+            "-concurrency", Number(schedule.Concurrency), .. OpeningArguments(plan.Book, host.BookPath),
+            "-resign", "movecount=3", "score=1000", "twosided=true", "-maxmoves", "200", "-pgnout", $"file={files.Pgn}",
             "notation=san", "append=false", "min=false", "-autosaveinterval", "0", "-config", $"outname={files.Config}",
             "-events", $"file={files.Events}", "info=false"]);
 
@@ -131,6 +134,12 @@ internal sealed class TournamentWorker(IChildProcesses processes)
 
         return Start(host.FastchessPath, files.Root, args);
     }
+
+    private static string[] OpeningArguments(OpeningBook book, string path) => book switch
+    {
+        OpeningBook.Pgn pgn => ["-openings", $"file={path}", "format=pgn", "order=random", $"plies={Number(pgn.Plies)}"],
+        _ => ["-openings", $"file={path}", "format=epd", "order=random"]
+    };
 
     internal static string OpponentExecutable(string directory, string id, string rid) =>
         Path.Combine(directory, id, EngineSources.ExecutableName(id, rid));

@@ -16,7 +16,8 @@ public class RunnerImagesTests
         using var sandbox = new RunnerFixture();
         var repo = new Repository(sandbox.Root, sandbox.Root);
         RunnerFixture.Write(repo.Root, "global.json", "sdk");
-        RunnerFixture.Write(repo.Root, "data/openings/8moves_v3.pgn", "book");
+        var book = RunnerFixture.Write(repo.Root, "data/openings/8moves_v3.pgn", "book");
+        var catalog = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Domain/OpeningBooks.cs", "catalog v1");
         var worker = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Remote/RemoteJobProtocol.cs", "worker v1");
         var tools = RunnerFixture.Write(repo.Root, "tools/runner/engines.json", "engines v1");
         var domain = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Domain/AwsTypes.cs", "c7a.16xlarge");
@@ -29,7 +30,11 @@ public class RunnerImagesTests
         RunnerFixture.Write(repo.Root, "src/Veloce.Runner/bin/debug/Veloce.Runner.dll", "build output");
         RunnerFixture.Write(repo.Root, "src/Veloce.Runner/obj/assets.json", "restore output");
 
+        await File.WriteAllTextAsync(book, "edited book");
         await Assert.That(RunnerImages.Resolve(repo, null)).IsEqualTo(new PinnedImage(AmiId.Parse(AwsFixture.Image), false));
+        await File.WriteAllTextAsync(catalog, "catalog v2");
+        await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsTrue();
+        await File.WriteAllTextAsync(catalog, "catalog v1");
         await File.WriteAllTextAsync(worker, "worker v2");
         await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsTrue();
         await File.WriteAllTextAsync(worker, "worker v1");

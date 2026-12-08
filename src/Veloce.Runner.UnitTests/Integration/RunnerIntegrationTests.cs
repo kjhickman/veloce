@@ -70,7 +70,7 @@ public class RunnerIntegrationTests
         var engines = Path.Combine(sandbox.Root, "published engines");
         RunnerFixture.Write(engines, "candidate/Veloce.Uci", "candidate");
         RunnerFixture.Write(engines, "baseline/Veloce.Uci", "baseline");
-        var match = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), new string('a', 64), SprtBounds.Create(SprtMode.Gain));
+        var match = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(), SprtBounds.Create(SprtMode.Gain));
         var job = new PreparedJob(RunId.Parse(RunName), match, engines);
         using var bundle = await RemoteJobProtocol.PackAsync(job, default);
         File.Copy(bundle.Path, Path.Combine(work, $"{RunName}.1.tar.gz.partial"));
