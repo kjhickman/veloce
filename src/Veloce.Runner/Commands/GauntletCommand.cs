@@ -42,6 +42,6 @@ internal sealed class GauntletCommand(TournamentRunner runner) : TournamentOptio
 
         var selection = new RosterSelection(Roster, OpponentsDirectory, Engines is null ? [] : [.. Engines], MinElo, MaxElo,
             FixedAnchors ? AnchorMode.Fixed : AnchorMode.Loose, Simulations);
-        return new RunRequest.Gauntlet(Source, GetPlayOptions(Rounds, "120+1", 256), target, selection);
+        return new RunRequest.Gauntlet(Source, GetPlayOptions(Rounds, TimeControl ?? CcrlBlitz.DefaultTimeControl(target).Value, 256), target, selection);
     }
 }

@@ -8,19 +8,21 @@ internal sealed record Ec2InstanceType
     public const string DefaultName = "c7a.16xlarge";
 
     public static Ec2InstanceType Builder { get; } = new("t3.medium", 1, 0.0416m);
-    private static readonly Ec2InstanceType C7a16XLarge = new("c7a.16xlarge", 64, 3.285m);
+    private static readonly Ec2InstanceType C7a16XLarge = new("c7a.16xlarge", 64, 3.285m, loadedStockfish10BenchMilliseconds: 1714);
     private static readonly Ec2InstanceType Hpc6a48XLarge = new("hpc6a.48xlarge", 96, 2.880m);
 
-    private Ec2InstanceType(string name, int physicalCores, decimal usdPerHour)
+    private Ec2InstanceType(string name, int physicalCores, decimal usdPerHour, int? loadedStockfish10BenchMilliseconds = null)
     {
         Name = name;
         PhysicalCores = physicalCores;
         UsdPerHour = usdPerHour;
+        LoadedStockfish10BenchMilliseconds = loadedStockfish10BenchMilliseconds;
     }
 
     public string Name { get; }
     public int PhysicalCores { get; }
     public decimal UsdPerHour { get; }
+    public int? LoadedStockfish10BenchMilliseconds { get; }
 
     public static Ec2InstanceType ForMatch(string? name) => (name ?? DefaultName) switch
     {

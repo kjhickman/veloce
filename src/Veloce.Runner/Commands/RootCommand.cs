@@ -20,7 +20,7 @@ internal abstract class TournamentOptions
     [CliOption(Name = "--concurrency", Description = "Parallel games (0 selects automatically)")]
     public int Concurrency { get; set; }
 
-    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for sprt and match, 120+1 for gauntlet)")]
+    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for sprt and match; for gauntlet, CCRL Blitz 2'+1\" scaled to a calibrated EC2 instance type, otherwise required)")]
     public string? TimeControl { get; set; }
 
     [CliOption(Name = "--hash", Required = false, Description = "Hash table size in MB (default: 16 for sprt and match, 256 for gauntlet)")]
