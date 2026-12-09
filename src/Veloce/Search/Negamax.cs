@@ -54,12 +54,13 @@ internal sealed class Negamax
     private readonly MoveOrderer _ordering;
     private readonly PawnCorrectionHistory _corrections;
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
-    private readonly long _nodeLimit;
+    private readonly SearchDeadline _deadline;
     private readonly int[] _staticEvals = new int[MaxSearchPly + StaticEvalStackMargin];
     private long _nodes;
+    private long _nextNodeCheck;
     private int _selectiveDepth;
 
-    public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, Game root, long nodeLimit)
+    public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, Game root, SearchDeadline deadline)
     {
         _transpositions = transpositions;
         _ordering = new MoveOrderer(history);
@@ -67,7 +68,8 @@ internal sealed class Negamax
         _accumulators = new AccumulatorStack<PlatformKernel>(network, DeepestEvaluatedPly + 1);
         _accumulators.Refresh(root.Position);
         RootEvaluation = Evaluate(root, 0);
-        _nodeLimit = nodeLimit;
+        _deadline = deadline;
+        deadline.Join(this);
     }
 
     public int RootEvaluation { get; }
@@ -599,9 +601,9 @@ internal sealed class Negamax
     private void RecordNode()
     {
         _nodes++;
-        if (_nodes >= _nodeLimit)
+        if (_nodes >= _nextNodeCheck)
         {
-            throw new NodeLimitReachedException();
+            _nextNodeCheck = _deadline.NextNodeCheck(_nodes);
         }
     }
 
@@ -611,10 +613,6 @@ internal sealed class Negamax
         {
             _selectiveDepth = ply;
         }
-    }
-
-    internal sealed class NodeLimitReachedException : Exception
-    {
     }
 
     public static ulong GetTranspositionKey(Game game)

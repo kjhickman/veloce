@@ -40,17 +40,17 @@ internal sealed class IterativeDeepening
     public SearchResult FindBestMove(Game game, SearchLimits limits, SearchDeadline deadline)
     {
         var now = Stopwatch.GetTimestamp();
-        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, limits.Nodes ?? long.MaxValue);
+        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, deadline);
         var token = deadline.Token;
 
         Span<Move> moves = stackalloc Move[218];
         var legalMoveCount = game.WriteLegalMoves(moves);
         if (legalMoveCount == 0)
         {
-            return new SearchResult(0, 0, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]);
+            return new SearchResult(0, 0, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]);
         }
 
-        using var reporter = _reporting is null ? null : new SearchReporter(_reporting, _transpositions, negamax);
+        using var reporter = _reporting is null ? null : new SearchReporter(_reporting, _transpositions, negamax, deadline);
 
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
         var rootScoreIsExact = moveCount == legalMoveCount;
@@ -113,8 +113,7 @@ internal sealed class IterativeDeepening
                 lines = SortedBestFirst(depthLines);
                 reporter?.ReportDepthCompleted(completedDepth, lines);
             }
-            catch (Exception ex) when (ex is Negamax.NodeLimitReachedException
-                || ex is OperationCanceledException && token.IsCancellationRequested)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 if (depthLines.Count > 0)
                 {
@@ -129,7 +128,7 @@ internal sealed class IterativeDeepening
             }
         }
 
-        return new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines);
+        return new SearchResult(completedDepth, negamax.SelectiveDepth, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines);
     }
 
     private static void MoveToFront(Span<Move> moves, Move move)
