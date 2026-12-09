@@ -83,7 +83,6 @@ internal sealed class Negamax
         Span<Move> moves,
         int moveCount,
         int depth,
-        Move previousBestMove,
         Move rootTableMove,
         Move diversifiedRootMove,
         int alpha,
@@ -91,7 +90,7 @@ internal sealed class Negamax
         ref ProvenRootMove? provenBest,
         CancellationToken cancellationToken)
     {
-        var depthBestMove = previousBestMove;
+        var depthBestMove = Move.NullMove;
         var depthBestScore = int.MinValue + 1;
         var searchedMoves = 0;
         Span<bool> losingCaptures = stackalloc bool[moveCount];
