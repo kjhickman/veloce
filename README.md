@@ -22,7 +22,7 @@ Prebuilt binaries for Windows, macOS and Linux are attached to each [release](..
 Optional:
 
 - [Ordo](https://github.com/michiguel/Ordo) on `PATH` for local Elo gauntlets
-- AWS CLI v2, Docker with Buildx, and OpenSSH to run matches on EC2 (see [`docs/aws.md`](docs/aws.md))
+- AWS CLI v2, Docker with Buildx, and OpenSSH to run matches on a remote machine, which is an AWS EC2 instance today (see [`docs/remote.md`](docs/remote.md))
 - A Rust toolchain and a Mac with Metal to train networks with `tools/nnue`
 
 Run `dotnet test` to build and run the tests, and `just` to list every recipe. The testing workflow is described in [`docs/`](docs).

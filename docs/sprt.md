@@ -4,17 +4,17 @@
 
 ## Workflow
 
-SPRTs run on AWS by default (see `docs/aws.md`). If an AWS run fails on credentials, quota or a missing image, tell the user instead of running locally.
+SPRTs run on a remote machine by default (see `docs/remote.md`). If a remote run fails on credentials, quota or a missing image, tell the user instead of running locally.
 
-1. Before committing, run a dirty SPRT: `just sprt --aws --dirty` for a change meant to gain strength, or `just sprt --aws --dirty --mode nonreg` for a change that isn't. For a shorter exploratory run, add `--rounds 200`.
-2. After committing, run the reproducible SPRT with `just sprt --aws` or `just sprt --aws --mode nonreg`. If the committed engine inputs and run settings match a verified decision from a dirty run, the runner reuses that decision, so commit the engine inputs the dirty run tested. AWS and local runs don't share reuse. Use `--no-reuse` to force a fresh run.
-3. To confirm a borderline result at a longer time control, add `--tc`, for example `just sprt --aws --tc 10+0.1`.
+1. Before committing, run a dirty SPRT: `just sprt --remote --dirty` for a change meant to gain strength, or `just sprt --remote --dirty --mode nonreg` for a change that isn't. For a shorter exploratory run, add `--rounds 200`.
+2. After committing, run the reproducible SPRT with `just sprt --remote` or `just sprt --remote --mode nonreg`. If the committed engine inputs and run settings match a verified decision from a dirty run, the runner reuses that decision, so commit the engine inputs the dirty run tested. Remote and local runs don't share reuse. Use `--no-reuse` to force a fresh run.
+3. To confirm a borderline result at a longer time control, add `--tc`, for example `just sprt --remote --tc 10+0.1`.
 
 Only run `just promote-baseline` when explicitly instructed.
 
-`just sprt` passes its options to the runner, for example `just sprt --aws --dirty --book 8moves`. Run `just sprt --help` to list them.
+`just sprt` passes its options to the runner, for example `just sprt --remote --dirty --book 8moves`. Run `just sprt --help` to list them.
 
-Run locally only when the user asks. A local run omits `--aws`.
+Run locally only when the user asks. A local run omits `--remote`.
 
 ## Reading the result
 
@@ -36,6 +36,6 @@ The runner fails the run if fastchess fails, if any game ends by illegal move, a
 
 ## Fixed-length matches
 
-`just match --aws --rounds <pairs>` plays exactly `2 x pairs` games of `HEAD` against `baseline` with the SPRT settings and no SPRT stop. Add `--dirty` to play the working tree, or omit `--aws` to run locally. Use a match to measure something other than strength, such as how fast an opening book separates two engines, for example `just match --aws --rounds 5000 --book 8moves`.
+`just match --remote --rounds <pairs>` plays exactly `2 x pairs` games of `HEAD` against `baseline` with the SPRT settings and no SPRT stop. Add `--dirty` to play the working tree, or omit `--remote` to run locally. Use a match to measure something other than strength, such as how fast an opening book separates two engines, for example `just match --remote --rounds 5000 --book 8moves`.
 
 A match ends `run.log` with one line, for example `Match result: nElo 39.52 +/- 34.05, Elo 22.62 +/- 19.56, games 400 (W 104, L 78, D 218), draws 54.5%, ptnml [3, 37, 99, 53, 8]`, and writes evidence to `artifacts/results/match/<runId>/`. A match is never reused and is not a strength verdict. Only SPRT decides strength.

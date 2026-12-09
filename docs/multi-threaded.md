@@ -12,6 +12,6 @@ A higher nps is not a gain by itself: lazy SMP threads can search faster by dupl
 
 ## Strength
 
-Before committing, run `just sprt --aws --dirty --engine-threads 4` or `just sprt --aws --dirty --mode nonreg --engine-threads 4`. After committing, run `just sprt --aws --engine-threads 4` or `just sprt --aws --mode nonreg --engine-threads 4`. These are in addition to the 1-thread SPRT whenever bench changed.
+Before committing, run `just sprt --remote --dirty --engine-threads 4` or `just sprt --remote --dirty --mode nonreg --engine-threads 4`. After committing, run `just sprt --remote --engine-threads 4` or `just sprt --remote --mode nonreg --engine-threads 4`. These are in addition to the 1-thread SPRT whenever bench changed.
 
-Concurrency is divided by engine threads, so a 4-thread SPRT on a 6-performance-core Mac plays 1 game at a time. That's why these run on AWS.
+Concurrency is divided by engine threads, so a 4-thread SPRT on a 6-performance-core Mac plays 1 game at a time. That's why these run on a remote machine.

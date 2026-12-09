@@ -36,8 +36,8 @@ Every run must report `nodes=3939338`. Any other count means the binary or the b
 
 ## Record the result
 
-1. Set `loadedStockfish10BenchMilliseconds` on the instance type's entry in `src/Veloce.Runner/Domain/AwsTypes.cs` to the `median` from the `CCRL loaded` line.
-2. Add a row for the instance type to `GauntletDefaultsToTheCcrlBlitzTimeControlOfACalibratedInstance` in `src/Veloce.Runner.UnitTests/Commands/CommandBindingTests.cs`. If the instance type has a row in `GauntletWithoutTcRejectsUncalibratedTargets`, delete that row.
+1. Set `loadedStockfish10BenchMilliseconds` on the instance type's entry in `src/Veloce.Runner/Providers/Aws/AwsTypes.cs` to the `median` from the `CCRL loaded` line.
+2. Add a row for the instance type to `GauntletDefaultsToTheCcrlBlitzTimeControlOfACalibratedMachine` in `src/Veloce.Runner.UnitTests/Commands/CommandBindingTests.cs`. If the instance type has a row in `GauntletWithoutTcRejectsUncalibratedTargets`, delete that row.
 
 ## Results
 

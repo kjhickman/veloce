@@ -6,10 +6,10 @@ Veloce is a UCI chess engine written in C#. Work on it happens in small search a
 
 - `src/Veloce`: the engine. `Search/` has the search, move ordering, Lazy SMP and transposition table, `Evaluation/Nnue/` has the network and SIMD kernels, `Tablebases/` has the Syzygy prober, and `Engine/` has the public API.
 - `src/Veloce.Uci`: the UCI executable, including the `bench` command.
-- `src/Veloce.Runner`: runs SPRTs, fixed-length matches and Elo gauntlets, locally or on AWS EC2.
+- `src/Veloce.Runner`: runs SPRTs, fixed-length matches and Elo gauntlets, locally or on a leased remote machine. `Providers/` has the remote provider, which is AWS EC2 today.
 - `src/Veloce.UnitTests` and `src/Veloce.Runner.UnitTests`: tests for the engine and the runner.
 - `scripts/`: the C# file-based apps behind the `just` recipes. Run `just` to list them.
-- `tools/nnue/`: network training with bullet. `tools/runner/`: the AWS runner image and the gauntlet opponents.
+- `tools/nnue/`: network training with bullet. `tools/runner/`: the remote runner image and the gauntlet opponents.
 
 Board representation and move generation come from the ChessLite NuGet package, which we also maintain. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
 
@@ -18,11 +18,11 @@ Board representation and move generation come from the ChessLite NuGet package, 
 1. Run `dotnet test` and `just compliance` for every code change.
 2. Run `just bench-check`. The bench node count is a fingerprint of search behavior.
    - Bench unchanged: nothing else to run.
-   - Bench changed and the change is meant to gain strength: run `just sprt --aws --dirty`.
-   - Bench changed and the change is not meant to gain, such as a refactor, simplification or dependency bump: run `just sprt --aws --dirty --mode nonreg`.
+   - Bench changed and the change is meant to gain strength: run `just sprt --remote --dirty`.
+   - Bench changed and the change is not meant to gain, such as a refactor, simplification or dependency bump: run `just sprt --remote --dirty --mode nonreg`.
 3. Report the results. If you didn't run a required SPRT, say why.
 
-Run SPRTs on AWS and use the same target for the dirty and committed runs, because AWS and local decisions don't share reuse. If an AWS run fails on credentials, quota or a missing image, tell the user instead of running locally.
+Run SPRTs with `--remote` and use the same target for the dirty and committed runs, because remote and local decisions don't share reuse. If a remote run fails on credentials, quota or a missing image, tell the user instead of running locally.
 
 Only SPRT decides strength. Bench nodes and nps never pass or fail a change. `H1 accepted` means the candidate is stronger, or not weaker for non-regression. `H0 accepted` means the candidate is not accepted.
 
@@ -43,6 +43,6 @@ Before starting a task, decide which of these apply and read them:
 - `docs/bench.md`: the bench fingerprint and measuring a pure speed change.
 - `docs/multi-threaded.md`: speed and strength checks at 4 threads.
 - `docs/gauntlet.md`: estimating Elo against CCRL Blitz opponents.
-- `docs/aws.md`: running matches on EC2, the runner image, and cleanup.
+- `docs/remote.md`: running matches on a remote machine, the runner image, cleanup, and the current provider (AWS EC2).
 - `.agents/skills/profiling/SKILL.md`: finding where search spends CPU time.
 - `tools/ccrl-bench/README.md`: calibrating an EC2 instance type for gauntlets.
