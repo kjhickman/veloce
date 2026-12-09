@@ -32,9 +32,9 @@ internal static class GoCommand
     private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
     private readonly record struct ResolvedTime(TimeBudget? Budget, bool ManagedByClock);
 
-    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, int moveOverheadMilliseconds, string[] commandParts)
+    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, int moveOverheadMilliseconds, int multiPv, string[] commandParts)
     {
-        var request = Parse(commandParts, engine, moveOverheadMilliseconds);
+        var request = Parse(commandParts, engine, moveOverheadMilliseconds, multiPv);
         if (request is GoRequest.Search { NoLegalSearchMoves: true } or GoRequest.Ponder { OnPonderHit.NoLegalSearchMoves: true })
         {
             output.WriteLine(UciFormatting.FormatInfoString("no legal searchmoves, searching all moves"));
@@ -58,7 +58,7 @@ internal static class GoCommand
         }
     }
 
-    internal static GoRequest Parse(string[] commandParts, VeloceEngine engine, int moveOverheadMilliseconds)
+    internal static GoRequest Parse(string[] commandParts, VeloceEngine engine, int moveOverheadMilliseconds, int multiPv)
     {
         var infinite = false;
         var ponder = false;
@@ -155,8 +155,8 @@ internal static class GoCommand
         var time = ResolveTime(moveTime, engine.WhiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds);
         var effectiveDepth = time.ManagedByClock && hasOnlyMove ? 1 : depth;
         var limits = infinite
-            ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves)
-            : new SearchLimits(effectiveDepth, time.Budget, nodeLimit, searchMoves, mate);
+            ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: multiPv)
+            : new SearchLimits(effectiveDepth, time.Budget, nodeLimit, searchMoves, mate, multiPv);
         var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;

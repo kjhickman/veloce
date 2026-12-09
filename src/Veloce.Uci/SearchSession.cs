@@ -114,11 +114,15 @@ internal sealed class SearchSession(
         {
             var result = _search(limits, info =>
             {
-                _output.WriteLine(UciFormatting.FormatInfo(info));
+                foreach (var line in UciFormatting.FormatInfoLines(info))
+                {
+                    _output.WriteLine(line);
+                }
+
                 _output.Flush();
             }, cancellationToken);
 
-            return [UciFormatting.FormatInfo(result), UciFormatting.FormatBestMove(result)];
+            return [.. UciFormatting.FormatInfoLines(result), UciFormatting.FormatBestMove(result)];
         }
         catch (Exception exception)
         {

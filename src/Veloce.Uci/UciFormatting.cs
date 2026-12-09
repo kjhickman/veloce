@@ -31,15 +31,19 @@ public static class UciFormatting
         return $"info string {message.ReplaceLineEndings(" ")}";
     }
 
-    public static string FormatInfo(SearchResult result)
+    public static string[] FormatInfoLines(SearchResult result)
     {
         var elapsedMilliseconds = (long)result.Elapsed.TotalMilliseconds;
         var nodesPerSecond = elapsedMilliseconds > 0 ? result.Nodes * 1000 / elapsedMilliseconds : result.Nodes;
-        var line = $"info depth {result.Depth} seldepth {result.SelectiveDepth} multipv 1 score {FormatScore(result.Score)} nodes {result.Nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {result.HashFull}";
 
-        return result.PrincipalVariation.Length > 0
-            ? $"{line} pv {string.Join(' ', result.PrincipalVariation.Select(FormatMove))}"
-            : line;
+        return [.. result.Lines.Select((searchLine, index) =>
+        {
+            var line = $"info depth {result.Depth} seldepth {result.SelectiveDepth} multipv {index + 1} score {FormatScore(searchLine.Score)} nodes {result.Nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {result.HashFull}";
+
+            return searchLine.PrincipalVariation.Length > 0
+                ? $"{line} pv {string.Join(' ', searchLine.PrincipalVariation.Select(FormatMove))}"
+                : line;
+        })];
     }
 
     public static string FormatBestMove(SearchResult result)

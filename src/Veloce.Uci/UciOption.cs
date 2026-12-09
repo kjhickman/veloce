@@ -6,6 +6,7 @@ namespace Veloce.Uci;
 internal sealed class UciOptions(VeloceEngine engine)
 {
     private const int DefaultMoveOverheadMilliseconds = 10;
+    private const int DefaultMultiPv = 1;
     private readonly VeloceEngine _engine = engine;
 
     private static readonly UciOption[] All =
@@ -14,11 +15,14 @@ internal sealed class UciOptions(VeloceEngine engine)
         new SpinOption("Hash", 16, 1, 16384, static (options, megabytes) => options._engine.SetHashSize(megabytes)),
         new ButtonOption("Clear Hash", static options => options._engine.ClearHash()),
         new CheckOption("Ponder", false),
+        new SpinOption("MultiPV", DefaultMultiPv, 1, 256, static (options, lines) => options.MultiPv = lines),
         new SpinOption("Move Overhead", DefaultMoveOverheadMilliseconds, 0, 5000, static (options, milliseconds) => options.MoveOverheadMilliseconds = milliseconds),
         new StringOption("EvalFile", static (options, path) => options._engine.LoadNetwork(path)),
     ];
 
     public int MoveOverheadMilliseconds { get; private set; } = DefaultMoveOverheadMilliseconds;
+
+    public int MultiPv { get; private set; } = DefaultMultiPv;
 
     public static IEnumerable<string> Declarations => All.Select(option => option.Declaration);
 

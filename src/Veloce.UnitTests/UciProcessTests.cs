@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using TUnit.Assertions.Enums;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
@@ -97,6 +98,7 @@ public class UciProcessTests
             "option name Hash type spin default 16 min 1 max 16384",
             "option name Clear Hash type button",
             "option name Ponder type check default false",
+            "option name MultiPV type spin default 1 min 1 max 256",
             "option name Move Overhead type spin default 10 min 0 max 5000",
             "option name EvalFile type string default <empty>",
         ];
@@ -206,6 +208,62 @@ public class UciProcessTests
 
         await Assert.That(infoIndex).IsGreaterThanOrEqualTo(0);
         await Assert.That(infoIndex).IsLessThan(bestMoveIndex);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_MultiPv_ReportsDistinctLinesBestFirstAtEachDepth()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "setoption name MultiPV value 3");
+        await SendLine(process, "position startpos");
+        await SendLine(process, "go depth 5");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var blocks = InfoBlocks(output, 3);
+        await Assert.That(blocks.Select(block => block[0].Depth)).IsEquivalentTo(new[] { 1, 2, 3, 4, 5, 5 }, CollectionOrdering.Matching);
+        foreach (var block in blocks)
+        {
+            await Assert.That(block.Select(info => info.MultiPv)).IsEquivalentTo(new[] { 1, 2, 3 }, CollectionOrdering.Matching);
+            await Assert.That(block.Select(info => info.Depth).Distinct().Count()).IsEqualTo(1);
+            await Assert.That(block.Select(info => info.BestMove).Distinct().Count()).IsEqualTo(3);
+            foreach (var (better, worse) in block.Zip(block.Skip(1)))
+            {
+                await Assert.That(better.Centipawns).IsGreaterThanOrEqualTo(worse.Centipawns);
+            }
+        }
+
+        await AssertBestMoveLine(output[^1]);
+        await Assert.That(output[^1].Split(' ')[1]).IsEqualTo(blocks[^1][0].BestMove);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_MultiPvAboveLegalMoveCount_ReportsEachLegalMoveOncePerDepth()
+    {
+        string[] legalMoves = ["a1b1", "a1b2", "a2a3", "a2a4"];
+        using var process = StartUciProcess();
+
+        await SendLine(process, "setoption name MultiPV value 256");
+        await SendLine(process, "position fen 7k/8/8/8/8/8/P7/K7 w - - 0 1");
+        await SendLine(process, "go depth 3");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var blocks = InfoBlocks(output, legalMoves.Length);
+        await Assert.That(blocks.Select(block => block[0].Depth)).IsEquivalentTo(new[] { 1, 2, 3, 3 }, CollectionOrdering.Matching);
+        foreach (var block in blocks)
+        {
+            await Assert.That(block.Select(info => info.MultiPv)).IsEquivalentTo(new[] { 1, 2, 3, 4 }, CollectionOrdering.Matching);
+            await Assert.That(block.Select(info => info.BestMove)).IsEquivalentTo(legalMoves);
+        }
+
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -978,19 +1036,27 @@ public class UciProcessTests
         return cpu;
     }
 
-    private readonly record struct SearchInfo(int Depth, int Centipawns, bool LowerBound, long Nodes, string BestMove);
+    private readonly record struct SearchInfo(int Depth, int MultiPv, int Centipawns, bool LowerBound, long Nodes, string BestMove);
 
     private static SearchInfo? ParseSearchInfo(string line)
     {
-        var match = Regex.Match(line, @"^info depth (?<depth>\d+) .* score cp (?<cp>-?\d+)(?<lowerbound> lowerbound)? nodes (?<nodes>\d+) .* pv (?<move>\S+)");
+        var match = Regex.Match(line, @"^info depth (?<depth>\d+) .* multipv (?<multipv>\d+) score cp (?<cp>-?\d+)(?<lowerbound> lowerbound)? nodes (?<nodes>\d+) .* pv (?<move>\S+)");
         return match.Success
             ? new SearchInfo(
                 int.Parse(match.Groups["depth"].Value, CultureInfo.InvariantCulture),
+                int.Parse(match.Groups["multipv"].Value, CultureInfo.InvariantCulture),
                 int.Parse(match.Groups["cp"].Value, CultureInfo.InvariantCulture),
                 match.Groups["lowerbound"].Success,
                 long.Parse(match.Groups["nodes"].Value, CultureInfo.InvariantCulture),
                 match.Groups["move"].Value)
             : null;
+    }
+
+    private static SearchInfo[][] InfoBlocks(IEnumerable<string> output, int linesPerDepth)
+    {
+        return [.. output.Where(line => line.StartsWith("info depth ", StringComparison.Ordinal))
+            .Select(line => ParseSearchInfo(line) ?? throw new FormatException($"Unparsed info line: {line}"))
+            .Chunk(linesPerDepth)];
     }
 
     private static IEnumerable<int> SearchDepths(IEnumerable<string> output)

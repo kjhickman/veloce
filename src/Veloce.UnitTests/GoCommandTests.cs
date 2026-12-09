@@ -99,7 +99,7 @@ public class GoCommandTests
         var start = Stopwatch.GetTimestamp();
         try
         {
-            await GoCommand.HandleAsync(engine, session, output, 0, "go wtime 600000 btime 600000".Split(' '));
+            await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, "go wtime 600000 btime 600000".Split(' '));
             result = await searchCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             elapsed = Stopwatch.GetElapsedTime(start);
         }
@@ -137,7 +137,7 @@ public class GoCommandTests
     [Arguments("go infinite mate 1")]
     public async Task GoParse_SearchWaitsForStop(string command)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 1);
 
         await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnStop);
     }
@@ -152,7 +152,7 @@ public class GoCommandTests
     [Arguments("go wtime 0 btime 60000")]
     public async Task GoParse_SearchDeliversBestMoveOnCompletion(string command)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 1);
 
         await Assert.That(request.Delivery).IsEqualTo(BestMoveDelivery.OnCompletion);
     }
@@ -165,7 +165,7 @@ public class GoCommandTests
     [Arguments("go infinite mate 2", null)]
     public async Task GoParse_ParsesMateLimit(string command, int? mate)
     {
-        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 1);
 
         await Assert.That(request.Limits.Mate).IsEqualTo(mate);
     }
@@ -173,7 +173,7 @@ public class GoCommandTests
     [Test]
     public async Task GoParse_PonderWithoutLimits_WaitsForStopAfterPonderHit()
     {
-        var request = GoCommand.Parse(["go", "ponder"], new VeloceEngine(), moveOverheadMilliseconds: 0);
+        var request = GoCommand.Parse(["go", "ponder"], new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 1);
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(new SearchLimits(), BestMoveDelivery.OnStop));
 
         await Assert.That(request).IsEqualTo(expected);
@@ -182,7 +182,7 @@ public class GoCommandTests
     [Test]
     public async Task GoParse_PonderWithClock_DeliversBestMoveOnCompletionAfterPonderHit()
     {
-        var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
+        var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 1);
         var limits = new SearchLimits(Time: new TimeBudget(TimeSpan.FromMilliseconds(1475), TimeSpan.FromMilliseconds(2950)));
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(limits, BestMoveDelivery.OnCompletion));
 
@@ -194,7 +194,7 @@ public class GoCommandTests
     [Arguments("go perft -2", 0)]
     public async Task GoParse_PerftUsesNonNegativeDepth(string command, int depth)
     {
-        var request = GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0);
+        var request = GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 1);
 
         await Assert.That(request).IsEqualTo(new GoRequest.Perft(depth));
     }
@@ -220,7 +220,7 @@ public class GoCommandTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("r3k3/1P6/8/3pP3/8/8/8/R3K2R w KQ d6 0 1"));
 
-        var request = (GoRequest.Search)GoCommand.Parse("go searchmoves e5d6 E1G1 e1c1 b7a8Q b7b8n".Split(' '), engine, 0);
+        var request = (GoRequest.Search)GoCommand.Parse("go searchmoves e5d6 E1G1 e1c1 b7a8Q b7b8n".Split(' '), engine, 0, multiPv: 1);
 
         await Assert.That(request.Limits.SearchMoves).IsEquivalentTo(GeneratedMoves(engine, "e5d6 e1g1 e1c1 b7a8q b7b8n"));
     }
@@ -285,12 +285,44 @@ public class GoCommandTests
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
-        await GoCommand.HandleAsync(engine, session, output, 0, "go ponder wtime 60000 btime 60000 searchmoves h2h3".Split(' '));
+        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, "go ponder wtime 60000 btime 60000 searchmoves h2h3".Split(' '));
         var pending = session.PendingPonderHit?.Limits;
         await session.StopAsync();
 
         await Assert.That(searched?.SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(new[] { "h2h3" });
         await Assert.That(pending?.SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(new[] { "h2h3" });
+    }
+
+    [Test]
+    [Arguments("go depth 4")]
+    [Arguments("go wtime 60000 btime 60000")]
+    [Arguments("go infinite")]
+    public async Task GoParse_CarriesMultiPvIntoSearchLimits(string command)
+    {
+        var request = (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 3);
+
+        await Assert.That(request.Limits.MultiPv).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task GoPonder_KeepsMultiPvBeforeAndAfterPonderHit()
+    {
+        var engine = new VeloceEngine();
+        using var transcript = new StringWriter();
+        var output = new UciWriter(transcript);
+        SearchLimits? searched = null;
+        var session = new SearchSession(output, engine, (limits, _, _) =>
+        {
+            searched = limits;
+            return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
+        });
+
+        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 3, "go ponder wtime 60000 btime 60000".Split(' '));
+        var pending = session.PendingPonderHit?.Limits;
+        await session.StopAsync();
+
+        await Assert.That(searched?.MultiPv).IsEqualTo(3);
+        await Assert.That(pending?.MultiPv).IsEqualTo(3);
     }
 
     [Test]
@@ -301,9 +333,9 @@ public class GoCommandTests
         var output = new UciWriter(transcript);
         var session = new SearchSession(output, engine, (_, _, _) => new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]));
 
-        await GoCommand.HandleAsync(engine, session, output, 0, ["go", "ponder"]);
+        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "ponder"]);
         var pendingBeforePerft = session.PendingPonderHit;
-        await GoCommand.HandleAsync(engine, session, output, 0, ["go", "perft", "1"]);
+        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "perft", "1"]);
         var pendingAfterPerft = session.PendingPonderHit;
         var lines = transcript.ToString().Split(Environment.NewLine);
         await session.StopAsync();
@@ -319,7 +351,7 @@ public class GoCommandTests
 
     private static GoRequest.Search ParseFromStartPosition(string command)
     {
-        return (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), 0);
+        return (GoRequest.Search)GoCommand.Parse(command.Split(' '), new VeloceEngine(), 0, multiPv: 1);
     }
 
     private static Move[] GeneratedMoves(VeloceEngine engine, string uciMoves)
@@ -370,7 +402,7 @@ public class GoCommandTests
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
-        await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds, command.Split(' '));
+        await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds, multiPv: 1, command.Split(' '));
         var pending = Describe(session.PendingPonderHit?.Limits);
         await session.StopAsync();
 

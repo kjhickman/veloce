@@ -1,6 +1,7 @@
 using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Primitives;
+using TUnit.Assertions.Enums;
 using Veloce.Engine;
 using Veloce.Uci;
 
@@ -23,15 +24,15 @@ public class UciFormattingTests
     }
 
     [Test]
-    public async Task FormatInfo_WithoutPrincipalVariation_OmitsPv()
+    public async Task FormatInfoLines_WithoutPrincipalVariation_OmitsPv()
     {
         var result = new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
 
-        await Assert.That(UciFormatting.FormatInfo(result)).IsEqualTo("info depth 0 seldepth 0 multipv 1 score cp 0 nodes 0 nps 0 time 0 hashfull 0");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo("info depth 0 seldepth 0 multipv 1 score cp 0 nodes 0 nps 0 time 0 hashfull 0");
     }
 
     [Test]
-    public async Task FormatInfo_WithPrincipalVariation_FormatsAllMoves()
+    public async Task FormatInfoLines_WithPrincipalVariation_FormatsAllMoves()
     {
         var game = new Game();
         var firstMove = TestMoves.Find(game, "e2e4");
@@ -39,33 +40,52 @@ public class UciFormattingTests
         var principalVariation = new[] { firstMove, TestMoves.Find(game, "e7e5") };
         var result = new SearchResult(2, 3, 100, TimeSpan.FromMilliseconds(10), 0, [new SearchLine(new Score(34), principalVariation)]);
 
-        await Assert.That(UciFormatting.FormatInfo(result)).IsEqualTo("info depth 2 seldepth 3 multipv 1 score cp 34 nodes 100 nps 10000 time 10 hashfull 0 pv e2e4 e7e5");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo("info depth 2 seldepth 3 multipv 1 score cp 34 nodes 100 nps 10000 time 10 hashfull 0 pv e2e4 e7e5");
     }
 
     [Test]
-    public async Task FormatInfo_WithWinningMateScore_UsesMateNotation()
+    public async Task FormatInfoLines_WithWinningMateScore_UsesMateNotation()
     {
         var result = new SearchResult(3, 0, 100, TimeSpan.Zero, 0, [new SearchLine(new Score(99_997), [TestMoves.Find(new Game(), "e2e4")])]);
 
-        await Assert.That(UciFormatting.FormatInfo(result)).Contains("score mate 2");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).Contains("score mate 2");
     }
 
     [Test]
-    public async Task FormatInfo_WithLosingMateScore_UsesMateNotation()
+    public async Task FormatInfoLines_WithLosingMateScore_UsesMateNotation()
     {
         var result = new SearchResult(3, 0, 100, TimeSpan.Zero, 0, [new SearchLine(new Score(-99_997), [TestMoves.Find(new Game(), "e2e4")])]);
 
-        await Assert.That(UciFormatting.FormatInfo(result)).Contains("score mate -2");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).Contains("score mate -2");
     }
 
     [Test]
     [Arguments(382, "cp 382")]
     [Arguments(99_995, "mate 3")]
-    public async Task FormatInfo_WithLowerBoundScore_AppendsLowerBound(int value, string expectedScore)
+    public async Task FormatInfoLines_WithLowerBoundScore_AppendsLowerBound(int value, string expectedScore)
     {
         var result = new SearchResult(4, 4, 100, TimeSpan.Zero, 0, [new SearchLine(new Score(value, ScoreBound.Lower), [])]);
 
-        await Assert.That(UciFormatting.FormatInfo(result)).IsEqualTo($"info depth 4 seldepth 4 multipv 1 score {expectedScore} lowerbound nodes 100 nps 100 time 0 hashfull 0");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo($"info depth 4 seldepth 4 multipv 1 score {expectedScore} lowerbound nodes 100 nps 100 time 0 hashfull 0");
+    }
+
+    [Test]
+    public async Task FormatInfoLines_WithTwoLines_NumbersEachLineAndSharesSearchStats()
+    {
+        var game = new Game();
+        SearchLine[] lines =
+        [
+            new SearchLine(new Score(40), [TestMoves.Find(game, "e2e4")]),
+            new SearchLine(new Score(25), [TestMoves.Find(game, "d2d4")]),
+        ];
+        var result = new SearchResult(5, 7, 2000, TimeSpan.FromMilliseconds(20), 3, lines);
+
+        string[] expected =
+        [
+            "info depth 5 seldepth 7 multipv 1 score cp 40 nodes 2000 nps 100000 time 20 hashfull 3 pv e2e4",
+            "info depth 5 seldepth 7 multipv 2 score cp 25 nodes 2000 nps 100000 time 20 hashfull 3 pv d2d4",
+        ];
+        await Assert.That(UciFormatting.FormatInfoLines(result)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     [Test]
