@@ -4,9 +4,6 @@ nnue := "cargo run -q -r --manifest-path tools/nnue/Cargo.toml --"
 default:
     @just --list --unsorted
 
-test:
-    dotnet test
-
 compliance:
     scripts/compliance.sh
 

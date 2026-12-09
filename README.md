@@ -17,7 +17,6 @@ Prebuilt binaries for Windows, macOS and Linux are attached to each [release](..
 
 - .NET 11 SDK
 - [just](https://github.com/casey/just) to run the recipes in `justfile`
-- Bash for the scripts behind the recipes
 - [fastchess](https://github.com/Disservin/fastchess) on `PATH` for `just compliance`, SPRTs and matches
 
 Optional:
@@ -26,7 +25,7 @@ Optional:
 - AWS CLI v2, Docker with Buildx, and OpenSSH to run matches on EC2 (see [`docs/aws.md`](docs/aws.md))
 - A Rust toolchain and a Mac with Metal to train networks with `tools/nnue`
 
-Run `just test` to build and run the tests, and `just` to list every recipe. The testing workflow is described in [`docs/`](docs).
+Run `dotnet test` to build and run the tests, and `just` to list every recipe. The testing workflow is described in [`docs/`](docs).
 
 ## Acknowledgments
 
