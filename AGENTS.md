@@ -18,8 +18,8 @@ Board representation and move generation come from the ChessLite NuGet package, 
 1. Run `dotnet test` and `just compliance` for every code change.
 2. Run `just bench-check`. The bench node count is a fingerprint of search behavior.
    - Bench unchanged: nothing else to run.
-   - Bench changed and the change is meant to gain strength: run `just sprt-dirty-aws`.
-   - Bench changed and the change is not meant to gain, such as a refactor, simplification or dependency bump: run `just sprt-dirty-nonreg-aws`.
+   - Bench changed and the change is meant to gain strength: run `just sprt --aws --dirty`.
+   - Bench changed and the change is not meant to gain, such as a refactor, simplification or dependency bump: run `just sprt --aws --dirty --mode nonreg`.
 3. Report the results. If you didn't run a required SPRT, say why.
 
 Run SPRTs on AWS and use the same target for the dirty and committed runs, because AWS and local decisions don't share reuse. If an AWS run fails on credentials, quota or a missing image, tell the user instead of running locally.

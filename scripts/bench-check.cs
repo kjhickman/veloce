@@ -12,7 +12,7 @@ if (candidate == baseline)
 else
 {
     Console.WriteLine($"bench changed ({baseline} -> {candidate}): functional change, run SPRT");
-    Console.WriteLine("  meant to gain: just sprt-dirty-aws");
-    Console.WriteLine("  not meant to gain: just sprt-dirty-nonreg-aws");
-    Console.WriteLine("  touches shared thread state: also the same recipe with --engine-threads 4");
+    Console.WriteLine("  meant to gain: just sprt --aws --dirty");
+    Console.WriteLine("  not meant to gain: just sprt --aws --dirty --mode nonreg");
+    Console.WriteLine("  touches shared thread state: also the same command with --engine-threads 4");
 }

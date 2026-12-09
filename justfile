@@ -26,38 +26,11 @@ profile depth="":
 sprt *args:
     {{runner}} sprt "$@"
 
-sprt-nonreg *args:
-    {{runner}} sprt --mode nonreg "$@"
-
-sprt-dirty *args:
-    {{runner}} sprt --dirty "$@"
-
-sprt-dirty-nonreg *args:
-    {{runner}} sprt --dirty --mode nonreg "$@"
-
-sprt-aws *args:
-    {{runner}} sprt --aws "$@"
-
-sprt-dirty-aws *args:
-    {{runner}} sprt --aws --dirty "$@"
-
-sprt-nonreg-aws *args:
-    {{runner}} sprt --aws --mode nonreg "$@"
-
-sprt-dirty-nonreg-aws *args:
-    {{runner}} sprt --aws --dirty --mode nonreg "$@"
-
 match *args:
     {{runner}} match "$@"
 
-match-aws *args:
-    {{runner}} match --aws "$@"
-
 gauntlet *args:
     {{runner}} gauntlet "$@"
-
-gauntlet-aws *args:
-    {{runner}} gauntlet --aws "$@"
 
 aws-build-image *args:
     {{runner}} aws build-image "$@"
