@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using Veloce.Engine;
 
 namespace Veloce.Search;
 
@@ -14,7 +12,6 @@ internal sealed class SearchDeadline : IDisposable
     private readonly long? _nodeLimit;
     private readonly Lock _joinLock = new();
     private Negamax[] _workers = [];
-    private long _softLimitTimestamp = long.MaxValue;
 
     public SearchDeadline(CancellationToken sessionStop, long? nodeLimit = null)
     {
@@ -66,13 +63,8 @@ internal sealed class SearchDeadline : IDisposable
         return workerNodes + Math.Clamp(remaining / workers.Length, 1, NodeCheckInterval);
     }
 
-    public bool AllowsNewDepth => Stopwatch.GetTimestamp() < Volatile.Read(ref _softLimitTimestamp);
-
-    public void Arm(TimeBudget budget)
+    public void Arm(TimeSpan hard)
     {
-        Volatile.Write(ref _softLimitTimestamp, GetSoftLimitTimestamp(budget.Soft));
-
-        var hard = budget.Hard;
         if (hard == Timeout.InfiniteTimeSpan)
         {
             _stop.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -90,21 +82,4 @@ internal sealed class SearchDeadline : IDisposable
     public void Expire() => _stop.Cancel();
 
     public void Dispose() => _stop.Dispose();
-
-    private static long GetSoftLimitTimestamp(TimeSpan soft)
-    {
-        if (soft == Timeout.InfiniteTimeSpan)
-        {
-            return long.MaxValue;
-        }
-
-        var now = Stopwatch.GetTimestamp();
-        if (soft <= TimeSpan.Zero)
-        {
-            return now;
-        }
-
-        var delay = (Int128)soft.Ticks * Stopwatch.Frequency / TimeSpan.TicksPerSecond;
-        return (long)Int128.Min(now + delay, long.MaxValue);
-    }
 }

@@ -17,18 +17,18 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go", null, null, null, null)]
     [Arguments(WhiteToMove, "go depth 5 nodes 300", 5, null, null, 300L)]
     [Arguments(WhiteToMove, "go depth 0", 1, null, null, null)]
-    [Arguments(WhiteToMove, "go movetime 250", null, 250_000L, 250L, null)]
-    [Arguments(WhiteToMove, "go movetime 250 depth 4 nodes 900", 4, 250_000L, 250L, 900L)]
+    [Arguments(WhiteToMove, "go movetime 250", null, null, 250L, null)]
+    [Arguments(WhiteToMove, "go movetime 250 depth 4 nodes 900", 4, null, 250L, 900L)]
     [Arguments(WhiteToMove, "go wtime 8000 movestogo 4", null, 950_000L, 1900L, null)]
-    [Arguments(WhiteToMove, "go wtime 8000 movestogo 4 movetime 1900", null, 1_900_000L, 1900L, null)]
+    [Arguments(WhiteToMove, "go wtime 8000 movestogo 4 movetime 1900", null, null, 1900L, null)]
     [Arguments(WhiteToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 1_850_000L, 3700L, null)]
     [Arguments(BlackToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 912_500L, 1825L, null)]
     [Arguments(WhiteToMove, "go wtime 10000 btime 10000 movestogo 5 depth 6", 6, 950_000L, 1900L, null)]
     [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000", null, 74_999_975_000L, 149_999_950L, null)]
     [Arguments(WhiteToMove, "go wtime 30000000000 btime 30000000000", null, 749_999_975_000L, 1_499_999_950L, null)]
     [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000 movestogo 1", null, 1_499_999_500_000L, 2_999_999_000L, null)]
-    [Arguments(WhiteToMove, "go movetime 3000000000", null, 3_000_000_000_000L, 3_000_000_000L, null)]
-    [Arguments(WhiteToMove, "go movetime 9223372036854775807", null, 922_337_203_685_477_000L, 922_337_203_685_477L, null)]
+    [Arguments(WhiteToMove, "go movetime 3000000000", null, null, 3_000_000_000L, null)]
+    [Arguments(WhiteToMove, "go movetime 9223372036854775807", null, null, 922_337_203_685_477L, null)]
     [Arguments(WhiteToMove, "go wtime 9223372036854775807 winc 9223372036854775807 movestogo 1", null, 461_168_601_842_738_500L, 922_337_203_685_477L, null)]
     [Arguments(WhiteToMove, "go wtime 1000 btime 1000 winc 9223372036854775807", null, 475_000L, 950L, null)]
     [Arguments(BlackToMove, "go btime 60000 binc 9223372036854775807", null, 29_500_000L, 59_000L, null)]
@@ -40,8 +40,8 @@ public class GoCommandTests
     [Arguments(OnlyMove, "go wtime 60000 btime 60000", 1, 1_475_000L, 2950L, null)]
     [Arguments(OnlyMove, "go wtime 60000 btime 60000 depth 10", 1, 1_475_000L, 2950L, null)]
     [Arguments(OnlyMove, "go wtime 60000 btime 60000 nodes 5000", 1, 1_475_000L, 2950L, 5000L)]
-    [Arguments(OnlyMove, "go movetime 250", null, 250_000L, 250L, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 movetime 250", null, 250_000L, 250L, null)]
+    [Arguments(OnlyMove, "go movetime 250", null, null, 250L, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 movetime 250", null, null, 250L, null)]
     [Arguments(OnlyMove, "go wtime 60000", null, null, null, null)]
     [Arguments(OnlyMove, "go infinite", null, null, null, null)]
     [Arguments(OnlyMove, "go depth 200", 200, null, null, null)]
@@ -57,8 +57,8 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go wtime 2000 winc 100000", 1000, 475_000L, 950L)]
     [Arguments(WhiteToMove, "go wtime 800 btime 800", 1000, 500L, 1L)]
     [Arguments(BlackToMove, "go wtime 60000 btime 3000", 5000, 500L, 1L)]
-    [Arguments(WhiteToMove, "go movetime 250 wtime 1500", 1000, 250_000L, 250L)]
-    public async Task Go_SubtractsMoveOverheadFromClock(string fen, string command, int moveOverhead, long softMicroseconds, long hardMilliseconds)
+    [Arguments(WhiteToMove, "go movetime 250 wtime 1500", 1000, null, 250L)]
+    public async Task Go_SubtractsMoveOverheadFromClock(string fen, string command, int moveOverhead, long? softMicroseconds, long hardMilliseconds)
     {
         var (searched, _) = await RunGo(fen, command, moveOverhead);
 
@@ -190,7 +190,7 @@ public class GoCommandTests
     public async Task GoParse_PonderWithClock_DeliversBestMoveOnCompletionAfterPonderHit()
     {
         var request = GoCommand.Parse("go wtime 60000 btime 60000 ponder".Split(' '), new VeloceEngine(), moveOverheadMilliseconds: 0, multiPv: 1);
-        var limits = new SearchLimits(Time: new TimeBudget(TimeSpan.FromMilliseconds(1475), TimeSpan.FromMilliseconds(2950)));
+        var limits = new SearchLimits(Time: new TimeBudget.Clock(TimeSpan.FromMilliseconds(1475), TimeSpan.FromMilliseconds(2950)));
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(limits, BestMoveDelivery.OnCompletion));
 
         await Assert.That(request).IsEqualTo(expected);
@@ -375,30 +375,34 @@ public class GoCommandTests
         return generated;
     }
 
-    private static (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes) Limits(int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
+    private static (int? Depth, TimeBudget? Time, long? Nodes) Limits(int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
     {
-        return (depth,
-            softMicroseconds is { } soft ? TimeSpan.FromMicroseconds(soft) : null,
-            hardMilliseconds is { } hard ? TimeSpan.FromMilliseconds(hard) : null,
-            nodes);
+        TimeBudget? time = (softMicroseconds, hardMilliseconds) switch
+        {
+            (null, { } hard) => new TimeBudget.Fixed(TimeSpan.FromMilliseconds(hard)),
+            ({ } soft, { } hard) => new TimeBudget.Clock(TimeSpan.FromMicroseconds(soft), TimeSpan.FromMilliseconds(hard)),
+            _ => null,
+        };
+
+        return (depth, time, nodes);
     }
 
-    private static (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)? Describe(SearchLimits? limits)
+    private static (int? Depth, TimeBudget? Time, long? Nodes)? Describe(SearchLimits? limits)
     {
         if (limits is null)
         {
             return null;
         }
 
-        return (limits.Depth, limits.Time?.Soft, limits.Time?.Hard, limits.Nodes);
+        return (limits.Depth, limits.Time, limits.Nodes);
     }
 
-    private static async Task<(List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)> Searched, (int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)? Pending)> RunGo(string fen, string command, int moveOverheadMilliseconds = 0)
+    private static async Task<(List<(int? Depth, TimeBudget? Time, long? Nodes)> Searched, (int? Depth, TimeBudget? Time, long? Nodes)? Pending)> RunGo(string fen, string command, int moveOverheadMilliseconds = 0)
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse(fen));
         var output = new UciWriter(new StringWriter());
-        var searched = new List<(int? Depth, TimeSpan? Soft, TimeSpan? Hard, long? Nodes)>();
+        var searched = new List<(int? Depth, TimeBudget? Time, long? Nodes)>();
         var session = new SearchSession(output, engine, (limits, _, _) =>
         {
             lock (searched)

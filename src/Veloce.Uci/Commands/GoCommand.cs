@@ -30,7 +30,6 @@ internal static class GoCommand
     };
 
     private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
-    private readonly record struct ResolvedTime(TimeBudget? Budget, bool ManagedByClock);
 
     public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, int moveOverheadMilliseconds, int multiPv, string[] commandParts)
     {
@@ -153,10 +152,10 @@ internal static class GoCommand
         Span<Move> legalMoves = stackalloc Move[218];
         var hasOnlyMove = engine.WriteLegalMoves(legalMoves) == 1;
         var time = ResolveTime(moveTime, engine.WhiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds);
-        var effectiveDepth = time.ManagedByClock && hasOnlyMove ? 1 : depth;
+        var effectiveDepth = time is TimeBudget.Clock && hasOnlyMove ? 1 : depth;
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: multiPv)
-            : new SearchLimits(effectiveDepth, time.Budget, nodeLimit, searchMoves, mate, multiPv);
+            : new SearchLimits(effectiveDepth, time, nodeLimit, searchMoves, mate, multiPv);
         var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
@@ -175,20 +174,20 @@ internal static class GoCommand
         output.WriteLine($"Nodes searched: {nodes}");
     }
 
-    private static ResolvedTime ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo, int moveOverheadMilliseconds)
+    private static TimeBudget? ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo, int moveOverheadMilliseconds)
     {
         if (moveTimeMilliseconds is { } explicitMoveTime)
         {
-            return new(TimeBudget.Fixed(ToTimeSpan(explicitMoveTime)), ManagedByClock: false);
+            return new TimeBudget.Fixed(ToTimeSpan(explicitMoveTime));
         }
 
         if (clock.RemainingMilliseconds is { } remaining)
         {
             var hard = ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo, moveOverheadMilliseconds));
-            return new(new TimeBudget(TimeSpan.FromTicks(hard.Ticks / 2), hard), ManagedByClock: true);
+            return new TimeBudget.Clock(TimeSpan.FromTicks(hard.Ticks / 2), hard);
         }
 
-        return new(null, ManagedByClock: false);
+        return null;
     }
 
     private static TimeSpan ToTimeSpan(long milliseconds)

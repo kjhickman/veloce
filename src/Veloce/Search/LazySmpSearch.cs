@@ -60,7 +60,7 @@ internal sealed class LazySmpSearch
         using var deadline = new SearchDeadline(cancellationToken, limits.Nodes);
         if (limits.Time is { } budget)
         {
-            deadline.Arm(budget);
+            deadline.Arm(budget.Hard);
         }
 
         var helpers = new Task<SearchResult>[ThreadCount - 1];

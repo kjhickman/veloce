@@ -62,7 +62,7 @@ internal sealed class IterativeDeepening
 
         var maxDepth = Math.Clamp(limits.Depth ?? Negamax.MaxSearchPly, 1, Negamax.MaxSearchPly);
         var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
-        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits.Mate, deadline); depth++)
+        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits, now); depth++)
         {
             Negamax.ProvenRootMove? provenBest = null;
             var depthLines = new List<SearchLine>(lineCount);
@@ -166,8 +166,12 @@ internal sealed class IterativeDeepening
         return keptCount == 0 ? moves.Length : keptCount;
     }
 
-    private bool ShouldStartDepth(int depth, int startDepth, Score bestScore, int? mate, SearchDeadline deadline) =>
-        depth == startDepth || (!FoundMateWithin(bestScore, mate) && (!_stopsAtSoftLimit || deadline.AllowsNewDepth));
+    private bool ShouldStartDepth(int depth, int startDepth, Score bestScore, SearchLimits limits, long searchStart) =>
+        depth == startDepth
+        || (!FoundMateWithin(bestScore, limits.Mate)
+            && (!_stopsAtSoftLimit
+                || limits.Time is not TimeBudget.Clock clock
+                || Stopwatch.GetElapsedTime(searchStart).Ticks < clock.Soft.Ticks));
 
     private static bool FoundMateWithin(Score score, int? mate) =>
         mate is { } limit && score.MateIn is int moves && moves > 0 && moves <= limit;
