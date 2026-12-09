@@ -10,7 +10,7 @@ if [[ $candidate == "$baseline" ]]; then
     echo "bench unchanged ($candidate): no functional change, SPRT not needed"
 else
     echo "bench changed ($baseline -> $candidate): functional change, run SPRT"
-    echo '  meant to gain: just sprt-dirty-aws'
-    echo '  not meant to gain: just sprt-dirty-nonreg-aws'
-    echo '  touches shared thread state: also the same recipe with --engine-threads 4'
+    echo '  meant to gain: just sprt --aws --dirty'
+    echo '  not meant to gain: just sprt --aws --dirty --mode nonreg'
+    echo '  touches shared thread state: also the same command with --engine-threads 4'
 fi

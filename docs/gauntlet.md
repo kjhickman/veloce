@@ -1,6 +1,6 @@
 # Elo gauntlets
 
-Run `just gauntlet-aws` to estimate Veloce's Elo against the five CCRL Blitz (2'+1") engines pinned in `tools/runner/engines.json`. The result is an estimate anchored to CCRL Blitz at the match time control, not an official CCRL rating.
+Run `just gauntlet --aws` to estimate Veloce's Elo against the five CCRL Blitz (2'+1") engines pinned in `tools/runner/engines.json`. The result is an estimate anchored to CCRL Blitz at the match time control, not an official CCRL rating.
 
 ## Settings
 
@@ -19,4 +19,4 @@ A time loss is a game result that Ordo counts, so it does not fail a gauntlet. A
 
 ## Local gauntlets
 
-`just gauntlet` runs on the local host. Put `ordo` on `PATH` and install native opponent binaries at `artifacts/runner/opponents/<id>/<id>`, with `.exe` on Windows.
+`just gauntlet` without `--aws` runs on the local host. Put `ordo` on `PATH` and install native opponent binaries at `artifacts/runner/opponents/<id>/<id>`, with `.exe` on Windows.

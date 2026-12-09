@@ -10,11 +10,11 @@ The runner can stream an SPRT, match or gauntlet from an on-demand EC2 instance 
 
 ## Running
 
-Use `just sprt-aws`, `just sprt-dirty-aws`, `just sprt-nonreg-aws` or `just sprt-dirty-nonreg-aws` for an SPRT, `just match-aws` for a fixed-length match, and `just gauntlet-aws` for a gauntlet (see `docs/gauntlet.md`).
+Add `--aws` to `just sprt`, `just match` or `just gauntlet` (see `docs/sprt.md` and `docs/gauntlet.md`).
 
 Run `dotnet run --project src/Veloce.Runner -- sprt --help` for the default instance type. The Standard vCPU quota must fit the default match host and the `t3.medium` builder if you want to run both at once. Once you have HPC vCPU quota, use `--instance-type hpc6a.48xlarge`. To make it the default without rebuilding the AMI, change `Ec2InstanceType.DefaultName` in `src/Veloce.Runner/Domain/AwsTypes.cs`. Calibrate `hpc6a.48xlarge` with `tools/ccrl-bench/README.md` first, or gauntlets without `--tc` fail.
 
-AWS recipes accept runner options such as `--max-seconds`, and the AWS SPRT recipes also accept `--no-reuse`. Leases default to 14,400 seconds and accept 300 to 43,200. The runner allows SSH from your discovered public IPv4 address only. If your SSH egress differs, pass `--ssh-cidr <network>` to the run or to `just aws-build-image`.
+AWS runs accept options such as `--max-seconds`, and AWS SPRTs also accept `--no-reuse`. Leases default to 14,400 seconds and accept 300 to 43,200. The runner allows SSH from your discovered public IPv4 address only. If your SSH egress differs, pass `--ssh-cidr <network>` to the run or to `just aws-build-image`.
 
 ## Cleanup
 
