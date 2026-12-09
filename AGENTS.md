@@ -15,7 +15,7 @@ Board representation and move generation come from the ChessLite NuGet package, 
 
 ## Verify a change
 
-1. Run `just test` and `just compliance` for every code change.
+1. Run `dotnet test` and `just compliance` for every code change.
 2. Run `just bench-check`. The bench node count is a fingerprint of search behavior.
    - Bench unchanged: nothing else to run.
    - Bench changed and the change is meant to gain strength: run `just sprt-dirty-aws`.
