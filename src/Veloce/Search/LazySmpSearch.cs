@@ -52,6 +52,7 @@ internal sealed class LazySmpSearch
         Game game,
         Network network,
         SearchLimits limits,
+        SyzygyProbing? tablebases,
         SearchReporting? reporting = null,
         CancellationToken cancellationToken = default)
     {
@@ -71,14 +72,14 @@ internal sealed class LazySmpSearch
             var helperHistory = GetHistory(helperNumber);
             var helperCorrections = GetCorrections(helperNumber);
             helpers[i] = Task.Run(
-                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, deadline),
+                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, tablebases, deadline),
                 CancellationToken.None);
         }
 
         SearchResult mainResult;
         try
         {
-            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(game.Clone(), limits, deadline);
+            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(game.Clone(), limits, tablebases, deadline);
         }
         finally
         {
@@ -101,7 +102,7 @@ internal sealed class LazySmpSearch
             }
         }
 
-        return bestResult with { Nodes = deadline.Nodes, HashFull = HashFull };
+        return bestResult with { Nodes = deadline.Nodes, TablebaseHits = deadline.TablebaseHits, HashFull = HashFull };
     }
 
     private QuietHistory GetHistory(int threadNumber) => _histories[threadNumber] ??= new QuietHistory();

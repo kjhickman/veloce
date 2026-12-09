@@ -75,7 +75,7 @@ internal sealed class SearchReporter : IDisposable
 
     private void ReportProgress()
     {
-        Emit(new SearchReport.Progress(ReadNodes(), _clock.GetElapsedTime(_start), _transpositions.HashFull));
+        Emit(new SearchReport.Progress(ReadNodes(), _clock.GetElapsedTime(_start), _transpositions.HashFull) { TablebaseHits = _deadline.TablebaseHits });
     }
 
     private void EmitWindowFailed(int depth, Score bound, Move[] principalVariation)
@@ -85,7 +85,7 @@ internal sealed class SearchReporter : IDisposable
 
     private SearchResult Measure(int depth, SearchLine[] lines)
     {
-        return new SearchResult(depth, _negamax.SelectiveDepth, ReadNodes(), _clock.GetElapsedTime(_start), _transpositions.HashFull, lines);
+        return new SearchResult(depth, _negamax.SelectiveDepth, ReadNodes(), _clock.GetElapsedTime(_start), _transpositions.HashFull, lines) { TablebaseHits = _deadline.TablebaseHits };
     }
 
     private long ReadNodes() => _deadline.Nodes;

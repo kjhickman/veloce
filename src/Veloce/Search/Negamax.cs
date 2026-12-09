@@ -45,6 +45,8 @@ internal sealed class Negamax
 
     private const int InternalIterativeReductionMinDepth = 4;
 
+    private const int TablebaseEntryDepthBonus = 6;
+
     private const int StaticEvalStackMargin = 8;
     private const int NoStaticEval = int.MinValue;
 
@@ -54,13 +56,15 @@ internal sealed class Negamax
     private readonly MoveOrderer _ordering;
     private readonly PawnCorrectionHistory _corrections;
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
+    private readonly SyzygyProbing? _tablebases;
     private readonly SearchDeadline _deadline;
     private readonly int[] _staticEvals = new int[MaxSearchPly + StaticEvalStackMargin];
     private long _nodes;
+    private long _tablebaseHits;
     private long _nextNodeCheck;
     private int _selectiveDepth;
 
-    public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, Game root, SearchDeadline deadline)
+    public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, Game root, SyzygyProbing? tablebases, SearchDeadline deadline)
     {
         _transpositions = transpositions;
         _ordering = new MoveOrderer(history);
@@ -68,6 +72,7 @@ internal sealed class Negamax
         _accumulators = new AccumulatorStack<PlatformKernel>(network, DeepestEvaluatedPly + 1);
         _accumulators.Refresh(root.Position);
         RootEvaluation = Evaluate(root, 0);
+        _tablebases = tablebases;
         _deadline = deadline;
         deadline.Join(this);
     }
@@ -75,6 +80,8 @@ internal sealed class Negamax
     public int RootEvaluation { get; }
 
     public long Nodes => Volatile.Read(ref _nodes);
+
+    public long TablebaseHits => Volatile.Read(ref _tablebaseHits);
 
     public int SelectiveDepth => _selectiveDepth;
 
@@ -209,6 +216,33 @@ internal sealed class Negamax
             }
         }
 
+        var bestScore = int.MinValue + 1;
+        var maxScore = int.MaxValue;
+        if (_tablebases is { } tablebases && !isSingularSearch && tablebases.TryProbe(game, depth, out var wdl))
+        {
+            _tablebaseHits++;
+            var (tablebaseScore, tablebaseBound) = tablebases.ScoreAt(wdl, ply);
+            if (tablebaseBound == TranspositionBound.Exact
+                || (tablebaseBound == TranspositionBound.Lower ? tablebaseScore >= beta : tablebaseScore <= alpha))
+            {
+                _transpositions.Store(key, ScoreToTable(tablebaseScore, ply), default, Math.Min(MaxSearchPly - 1, depth + TablebaseEntryDepthBonus), tablebaseBound);
+                return tablebaseScore;
+            }
+
+            if (isPvNode)
+            {
+                if (tablebaseBound == TranspositionBound.Lower)
+                {
+                    bestScore = tablebaseScore;
+                    alpha = Math.Max(alpha, tablebaseScore);
+                }
+                else
+                {
+                    maxScore = tablebaseScore;
+                }
+            }
+        }
+
         var inCheck = game.IsInCheck();
         var rawEval = inCheck ? 0 : Evaluate(game, ply);
         int? staticEval = inCheck ? null : _corrections.Correct(game.Position, rawEval);
@@ -268,7 +302,6 @@ internal sealed class Negamax
             }
         }
 
-        var bestScore = int.MinValue + 1;
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
         var pruneQuietMoves = canPrune && staticEval.HasValue && depth <= QuietMovePruningMaxDepth;
@@ -379,6 +412,7 @@ internal sealed class Negamax
             return bestScore;
         }
 
+        bestScore = Math.Min(bestScore, maxScore);
         var bound = bestScore <= originalAlpha
             ? TranspositionBound.Upper
             : bestScore >= beta
