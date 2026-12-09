@@ -54,63 +54,101 @@ internal sealed class IterativeDeepening
 
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
         var rootScoreIsExact = moveCount == legalMoveCount;
-        var bestMove = moves[0];
-        var bestScore = new Score(negamax.RootEvaluation);
+        var lineCount = Math.Clamp(limits.MultiPv, 1, moveCount);
+        SearchLine[] lines = [new SearchLine(new Score(negamax.RootEvaluation), [moves[0]])];
         var completedDepth = 0;
-        Move[] principalVariation = [bestMove];
         var rootKey = Negamax.GetTranspositionKey(game);
         var diversifiedRootMove = _helperNumber == 0 ? Move.NullMove : moves[_helperNumber % moveCount];
 
         var maxDepth = Math.Clamp(limits.Depth ?? Negamax.MaxSearchPly, 1, Negamax.MaxSearchPly);
         var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
-        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, bestScore, limits.Mate, deadline); depth++)
+        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits.Mate, deadline); depth++)
         {
             Negamax.ProvenRootMove? provenBest = null;
+            var depthLines = new List<SearchLine>(lineCount);
             try
             {
                 var rootTableMove = _transpositions.TryGet(rootKey, out var rootEntry)
                     ? rootEntry.Move.FindMatchingMove(moves, moveCount)
                     : Move.NullMove;
-                var (depthBestMove, depthBestScore) = SearchRootWithAspiration(
-                    negamax,
-                    game,
-                    moves,
-                    moveCount,
-                    depth,
-                    bestMove,
-                    bestScore.Value,
-                    rootTableMove,
-                    diversifiedRootMove,
-                    ref provenBest,
-                    token);
-
-                bestMove = depthBestMove;
-                bestScore = new Score(depthBestScore);
-                completedDepth = depth;
-                if (rootScoreIsExact)
+                while (depthLines.Count < lineCount)
                 {
-                    _transpositions.Store(rootKey, Negamax.ScoreToTable(depthBestScore, 0), new CompactMove(bestMove), depth, TranspositionBound.Exact);
+                    var line = depthLines.Count;
+                    if (line > 0)
+                    {
+                        MoveToFront(moves[(line - 1)..moveCount], depthLines[line - 1].PrincipalVariation[0]);
+                    }
+
+                    var lineMoves = moves[line..];
+                    var lineMoveCount = moveCount - line;
+                    var lineTableMove = line == 0 ? rootTableMove : FirstMoveAmong(lines, lineMoves[..lineMoveCount]);
+                    var (lineMove, lineScore) = SearchRootWithAspiration(
+                        negamax,
+                        game,
+                        lineMoves,
+                        lineMoveCount,
+                        depth,
+                        line == 0 ? lines[0].PrincipalVariation[0] : lineTableMove,
+                        line < lines.Length ? lines[line].Score.Value : negamax.RootEvaluation,
+                        lineTableMove,
+                        diversifiedRootMove,
+                        ref provenBest,
+                        token);
+
+                    if (line == 0)
+                    {
+                        completedDepth = depth;
+                        if (rootScoreIsExact)
+                        {
+                            _transpositions.Store(rootKey, Negamax.ScoreToTable(lineScore, 0), new CompactMove(lineMove), depth, TranspositionBound.Exact);
+                        }
+                    }
+
+                    depthLines.Add(new SearchLine(new Score(lineScore), BuildPrincipalVariation(game, lineMove)));
                 }
 
-                principalVariation = BuildPrincipalVariation(game, bestMove);
-                onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(bestScore, principalVariation)]));
+                lines = SortedBestFirst(depthLines);
+                onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines));
             }
             catch (Exception ex) when (ex is Negamax.NodeLimitReachedException
                 || ex is OperationCanceledException && token.IsCancellationRequested)
             {
-                if (completedDepth < depth && provenBest is { } proven)
+                if (depthLines.Count > 0)
                 {
-                    bestMove = proven.Move;
-                    bestScore = new Score(proven.LowerBound, ScoreBound.Lower);
-                    principalVariation = BuildPrincipalVariation(game, bestMove);
+                    lines = SortedBestFirst(depthLines);
+                }
+                else if (provenBest is { } proven)
+                {
+                    lines = [new SearchLine(new Score(proven.LowerBound, ScoreBound.Lower), BuildPrincipalVariation(game, proven.Move))];
                 }
 
                 break;
             }
         }
 
-        return new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(bestScore, principalVariation)]);
+        return new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines);
     }
+
+    private static void MoveToFront(Span<Move> moves, Move move)
+    {
+        var index = moves.IndexOf(move);
+        (moves[0], moves[index]) = (moves[index], moves[0]);
+    }
+
+    private static Move FirstMoveAmong(SearchLine[] lines, ReadOnlySpan<Move> moves)
+    {
+        foreach (var line in lines)
+        {
+            if (moves.Contains(line.PrincipalVariation[0]))
+            {
+                return line.PrincipalVariation[0];
+            }
+        }
+
+        return Move.NullMove;
+    }
+
+    private static SearchLine[] SortedBestFirst(List<SearchLine> lines) => [.. lines.OrderByDescending(line => line.Score.Value)];
 
     private static int RestrictRootMoves(Span<Move> moves, IReadOnlyList<Move> searchMoves)
     {
