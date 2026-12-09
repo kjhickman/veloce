@@ -57,7 +57,7 @@ internal sealed class LazySmpSearch
     {
         _transpositions.NewSearch();
 
-        using var deadline = new SearchDeadline(cancellationToken);
+        using var deadline = new SearchDeadline(cancellationToken, limits.Nodes);
         if (limits.Time is { } budget)
         {
             deadline.Arm(budget);
@@ -86,13 +86,11 @@ internal sealed class LazySmpSearch
         }
 
         var bestResult = mainResult;
-        var nodes = mainResult.Nodes;
         foreach (var helper in helpers)
         {
             try
             {
                 var helperResult = helper.GetAwaiter().GetResult();
-                nodes += helperResult.Nodes;
                 if (helperResult.Depth > bestResult.Depth)
                 {
                     bestResult = helperResult;
@@ -103,7 +101,7 @@ internal sealed class LazySmpSearch
             }
         }
 
-        return bestResult with { Nodes = nodes, HashFull = HashFull };
+        return bestResult with { Nodes = deadline.Nodes, HashFull = HashFull };
     }
 
     private QuietHistory GetHistory(int threadNumber) => _histories[threadNumber] ??= new QuietHistory();

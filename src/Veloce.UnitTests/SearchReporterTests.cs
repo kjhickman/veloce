@@ -130,10 +130,26 @@ public class SearchReporterTests
         await Assert.That(reports.Count).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task FindBestMove_WhenAHelperSharesTheDeadline_ReportsDepthNodesOfEveryWorker()
+    {
+        var network = Network.Load(new MemoryStream(TestNetworks.MaterialFile()));
+        using var deadline = new SearchDeadline(CancellationToken.None);
+        var helper = IterativeDeepening.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, helperNumber: 1)
+            .FindBestMove(new Game(), new SearchLimits(Depth: 4), deadline);
+        var completed = new List<SearchResult>();
+
+        IterativeDeepening.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, TestReports.OnDepthCompleted(completed.Add))
+            .FindBestMove(new Game(), new SearchLimits(Depth: 1), deadline);
+
+        await Assert.That(completed[0].Nodes).IsGreaterThan(helper.Nodes);
+    }
+
     private static SearchReporter CreateReporter(FakeTimeProvider clock, List<SearchReport> reports)
     {
         var transpositions = new TranspositionTable();
-        var negamax = new Negamax(transpositions, new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, new Game(), long.MaxValue);
-        return new SearchReporter(new SearchReporting(reports.Add) { Clock = clock }, transpositions, negamax);
+        var deadline = new SearchDeadline(CancellationToken.None);
+        var negamax = new Negamax(transpositions, new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, new Game(), deadline);
+        return new SearchReporter(new SearchReporting(reports.Add) { Clock = clock }, transpositions, negamax, deadline);
     }
 }

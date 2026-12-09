@@ -641,6 +641,19 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_OnFourThreadsWithNodeLimit_StopsTheSharedTotalNearTheLimit()
+    {
+        const long nodeLimit = 20_000;
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetThreadCount(4);
+
+        var result = engine.FindBestMove(new SearchLimits(Nodes: nodeLimit));
+
+        await Assert.That(result.Nodes).IsGreaterThanOrEqualTo(nodeLimit);
+        await Assert.That(result.Nodes).IsLessThan(nodeLimit + 4 * SearchDeadline.NodeCheckInterval);
+    }
+
+    [Test]
     public async Task FindBestMove_WithMultipleThreadsAndFixedTime_ReturnsLegalMove()
     {
         var engine = TestNetworks.MaterialEngine();

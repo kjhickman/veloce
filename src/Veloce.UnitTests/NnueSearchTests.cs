@@ -60,7 +60,8 @@ public class NnueSearchTests
     {
         var game = new Game(Fen.Parse("6kn/5ppp/8/8/8/8/PPP5/NK6 w - - 0 1"));
         var passed = Fen.Parse("6kn/5ppp/8/8/8/8/PPP5/NK6 b - - 0 1");
-        var negamax = new Negamax(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, long.MaxValue);
+        using var deadline = new SearchDeadline(CancellationToken.None);
+        var negamax = new Negamax(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, deadline);
         var scoreAfterPassing = -FreshEvaluationForRootSide(passed);
 
         var whenBetaIsReached = negamax.SearchAfterNullMove(game, 0, scoreAfterPassing, 0, CancellationToken.None);
@@ -77,8 +78,10 @@ public class NnueSearchTests
         var passed = Fen.Parse("6kn/5ppp/8/8/8/8/PPP5/NK6 b - - 0 1");
         var betaFarBelowPassedScore = -FreshEvaluationForRootSide(passed) - 1_000;
 
-        var atDepthZero = NewNegamax(game).SearchAfterNullMove(game, 0, betaFarBelowPassedScore, 0, CancellationToken.None);
-        var belowDepthZero = NewNegamax(game).SearchAfterNullMove(game, -2, betaFarBelowPassedScore, 0, CancellationToken.None);
+        using var deadline = new SearchDeadline(CancellationToken.None);
+
+        var atDepthZero = NewNegamax(game, deadline).SearchAfterNullMove(game, 0, betaFarBelowPassedScore, 0, CancellationToken.None);
+        var belowDepthZero = NewNegamax(game, deadline).SearchAfterNullMove(game, -2, betaFarBelowPassedScore, 0, CancellationToken.None);
 
         await Assert.That(belowDepthZero).IsEqualTo(atDepthZero);
     }
@@ -96,8 +99,8 @@ public class NnueSearchTests
         await Assert.That(result.Score.MateIn).IsNull();
     }
 
-    private static Negamax NewNegamax(Game game) =>
-        new(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, long.MaxValue);
+    private static Negamax NewNegamax(Game game, SearchDeadline deadline) =>
+        new(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, deadline);
 
     private static int FreshEvaluationForRootSide(Position root, params string[] line)
     {

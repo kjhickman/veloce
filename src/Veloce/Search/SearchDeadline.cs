@@ -1,22 +1,70 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Veloce.Engine;
 
 namespace Veloce.Search;
 
 internal sealed class SearchDeadline : IDisposable
 {
+    internal const long NodeCheckInterval = 1024;
+
     private static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private readonly CancellationTokenSource _stop;
+    private readonly long? _nodeLimit;
+    private readonly Lock _joinLock = new();
+    private Negamax[] _workers = [];
     private long _softLimitTimestamp = long.MaxValue;
 
-    public SearchDeadline(CancellationToken sessionStop)
+    public SearchDeadline(CancellationToken sessionStop, long? nodeLimit = null)
     {
         _stop = CancellationTokenSource.CreateLinkedTokenSource(sessionStop);
         Token = _stop.Token;
+        _nodeLimit = nodeLimit;
     }
 
     public CancellationToken Token { get; }
+
+    public long Nodes
+    {
+        get
+        {
+            var nodes = 0L;
+            foreach (var worker in Volatile.Read(ref _workers))
+            {
+                nodes += worker.Nodes;
+            }
+
+            return nodes;
+        }
+    }
+
+    public void Join(Negamax worker)
+    {
+        lock (_joinLock)
+        {
+            Volatile.Write(ref _workers, [.. _workers, worker]);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public long NextNodeCheck(long workerNodes)
+    {
+        if (_nodeLimit is not { } limit)
+        {
+            return long.MaxValue;
+        }
+
+        var workers = Volatile.Read(ref _workers);
+        var remaining = limit - Nodes;
+        if (remaining <= 0)
+        {
+            Expire();
+            Token.ThrowIfCancellationRequested();
+        }
+
+        return workerNodes + Math.Clamp(remaining / workers.Length, 1, NodeCheckInterval);
+    }
 
     public bool AllowsNewDepth => Stopwatch.GetTimestamp() < Volatile.Read(ref _softLimitTimestamp);
 
