@@ -94,7 +94,7 @@ To find where search time goes before a speed change, run `just profile` and fol
 
 ## SPRT setup
 
-Use the `just sprt*` recipes for local matches. Use `just sprt-aws` or `just sprt-dirty-aws` to stream a match from an on-demand EC2 instance in `us-east-2`. See `sprt --help` for the default instance type. After HPC quota approval, change `Ec2InstanceType.DefaultName` in `src/Veloce.Runner/Domain/AwsTypes.cs` to `hpc6a.48xlarge` to switch the default without rebuilding the AMI.
+Use the `just sprt*` recipes for local matches. Use `just sprt-aws` or `just sprt-dirty-aws` to stream a match from an on-demand EC2 instance in `us-east-2`. See `sprt --help` for the default instance type. After HPC quota approval, change `Ec2InstanceType.DefaultName` in `src/Veloce.Runner/Domain/AwsTypes.cs` to `hpc6a.48xlarge` to switch the default without rebuilding the AMI. Calibrate `hpc6a.48xlarge` with `tools/ccrl-bench/README.md` first, or gauntlets without `--tc` fail.
 
 The runner uses these settings:
 
@@ -136,7 +136,7 @@ The `v=4` reuse key hashes candidate and baseline inputs within `global.json`, r
 
 Run `just aws-build-image` once per checkout to bake and pin the runner AMI. Rebuild when the worker, the opening book catalog in `src/Veloce.Runner/Domain/OpeningBooks.cs`, or packaged engine releases change. The bake downloads and verifies every pinned book, and a run fails before leasing if the pinned AMI lacks its book. Use `just aws-status` to list runner resources and `just aws-cleanup --dry-run` to preview cleanup. Use `just aws-cleanup` to remove expired resources. `just aws-cleanup --all` also terminates active runner instances. Run AWS commands only with the intended AWS profile.
 
-Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets default to `120+1` with a 256 MB hash and Ordo loose anchors (`-y`); the result is an estimate anchored to CCRL Blitz at that time control, not an official CCRL rating. Use `--tc` and `--hash` to override either default. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/` in the main checkout. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
+Run `just gauntlet-aws` to estimate Veloce's Elo against the CCRL Blitz (2'+1") opponents pinned in `tools/runner/engines.json`. Gauntlets use a 256 MB hash and Ordo loose anchors (`-y`). On a calibrated EC2 instance type, the time control defaults to CCRL Blitz 2'+1" scaled by that instance's Stockfish 10 bench time at gauntlet load, which is `100+0.83` on `c7a.16xlarge`. Local gauntlets and uncalibrated instance types require `--tc`. To calibrate an instance type, follow `tools/ccrl-bench/README.md` and set `loadedStockfish10BenchMilliseconds` on its entry in `src/Veloce.Runner/Domain/AwsTypes.cs`. The result is an estimate anchored to CCRL Blitz, not an official CCRL rating. Use `--tc` and `--hash` to override either default. The runner writes the Ordo reports to `artifacts/results/gauntlet/<runId>/` in the main checkout. `just gauntlet` runs on the local host and needs `ordo` on `PATH` and host binaries in `artifacts/runner/opponents/<id>/`.
 
 ## Generated Files
 
