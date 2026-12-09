@@ -11,6 +11,9 @@ public class VeloceEngineTests
 {
     private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
     private const int PawnCentipawns = 100;
+    private const int LastUnscaledDepth = 7;
+    private const string StableBestMoveFen = "q3k3/8/8/8/8/8/8/R3K3 w - - 0 1";
+    private const string ChangingBestMoveFen = "3rr1k1/pp3pp1/1qn2np1/8/3p4/PP1R1P2/2P1NQPP/R1B3K1 b - - 0 1";
 
     [Test]
     public async Task FindBestMove_FromStartPosition_ReturnsLegalMove()
@@ -679,6 +682,56 @@ public class VeloceEngineTests
     }
 
     [Test]
+    [NotInParallel]
+    public async Task FindBestMove_WithFixedTimeAndStableBestMove_KeepsFullTime()
+    {
+        var time = TimeSpan.FromMilliseconds(1000);
+        var pauseUntil = TimeSpan.FromMilliseconds(850);
+        var coarseTimerSlack = TimeSpan.FromMilliseconds(20);
+
+        var search = SearchPausingOnce(StableBestMoveFen, new TimeBudget.Fixed(time), BestMoveHeldFiveDepthsPastUnscaledDepths, pauseUntil);
+
+        var paused = await Assert.That(search.Paused).IsNotNull();
+        await Assert.That(paused.Elapsed).IsLessThan(pauseUntil);
+        await Assert.That(search.Result.Nodes).IsGreaterThan(paused.Nodes);
+        await Assert.That(search.Elapsed).IsGreaterThanOrEqualTo(time - coarseTimerSlack);
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task FindBestMove_WithClockAndStableBestMove_StopsBeforeUnscaledSoftLimit()
+    {
+        var soft = TimeSpan.FromMilliseconds(1000);
+        var pauseUntil = TimeSpan.FromMilliseconds(850);
+
+        var search = SearchPausingOnce(StableBestMoveFen, new TimeBudget.Clock(soft, TimeSpan.FromMinutes(1)), BestMoveHeldFiveDepthsPastUnscaledDepths, pauseUntil);
+
+        var paused = await Assert.That(search.Paused).IsNotNull();
+        await Assert.That(paused.Elapsed).IsLessThan(pauseUntil);
+        await Assert.That(search.Result.Depth).IsEqualTo(paused.Depth);
+        await Assert.That(search.Result.Nodes).IsEqualTo(paused.Nodes);
+        await Assert.That(search.Elapsed).IsLessThan(soft);
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task FindBestMove_WithClockAndChangedBestMove_StartsDepthPastUnscaledSoftLimitUntilHardLimit()
+    {
+        var pauseUntil = TimeSpan.FromMilliseconds(1100);
+
+        var search = SearchPausingOnce(
+            ChangingBestMoveFen,
+            new TimeBudget.Clock(TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(1500)),
+            BestMoveChangedPastUnscaledDepths,
+            pauseUntil);
+
+        var paused = await Assert.That(search.Paused).IsNotNull();
+        await Assert.That(paused.Elapsed).IsLessThan(pauseUntil);
+        await Assert.That(search.Result.Nodes).IsGreaterThan(paused.Nodes);
+        await Assert.That(search.Elapsed).IsLessThan(TimeSpan.FromMilliseconds(2000));
+    }
+
+    [Test]
     public async Task FindBestMove_WhenPositionSearchedAgain_UsesTranspositionTable()
     {
         var engine = TestNetworks.MaterialEngine();
@@ -871,6 +924,45 @@ public class VeloceEngineTests
 
         return completed.Zip(completed.Skip(1)).First(pair => matches(pair.First, pair.Second));
     }
+
+    private static (SearchResult Result, SearchResult? Paused, TimeSpan Elapsed) SearchPausingOnce(
+        string fen,
+        TimeBudget budget,
+        Func<IReadOnlyList<SearchResult>, bool> pauseWhen,
+        TimeSpan pauseUntil)
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse(fen));
+        var completed = new List<SearchResult>();
+        SearchResult? paused = null;
+
+        var start = Stopwatch.GetTimestamp();
+        var result = engine.FindBestMove(new SearchLimits(Time: budget), TestReports.OnDepthCompleted(depth =>
+        {
+            completed.Add(depth);
+            if (paused is null && pauseWhen(completed))
+            {
+                paused = depth;
+                if (depth.Elapsed < pauseUntil)
+                {
+                    Thread.Sleep(pauseUntil - depth.Elapsed);
+                }
+            }
+        }));
+
+        return (result, paused, Stopwatch.GetElapsedTime(start));
+    }
+
+    private static bool BestMoveHeldFiveDepthsPastUnscaledDepths(IReadOnlyList<SearchResult> completed) =>
+        completed is [.., var latest]
+        && latest.Depth > LastUnscaledDepth
+        && completed.Count >= 5
+        && completed.TakeLast(5).All(result => result.BestMove == latest.BestMove);
+
+    private static bool BestMoveChangedPastUnscaledDepths(IReadOnlyList<SearchResult> completed) =>
+        completed is [.., var previous, var latest]
+        && latest.Depth > LastUnscaledDepth
+        && latest.BestMove != previous.BestMove;
 
     private static bool IsLegal(VeloceEngine engine, Move move)
     {
