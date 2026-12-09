@@ -8,11 +8,6 @@ namespace Veloce.Search;
 
 internal sealed record SyzygyProbing(SyzygyTablebases Tables, int ProbeDepth, int ProbeLimit, bool UseRule50)
 {
-    public const int DefaultProbeDepth = 1;
-    public const int MaxProbeDepth = 100;
-    public const int DefaultProbeLimit = 7;
-    public const int MaxProbeLimit = 7;
-
     private const int CursedWinScore = 2;
 
     public int PieceLimit => Math.Min(ProbeLimit, Tables.MaxPieces);

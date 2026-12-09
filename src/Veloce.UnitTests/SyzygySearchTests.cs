@@ -142,7 +142,7 @@ public class SyzygySearchTests
     public async Task FindBestMove_WhenAHelperSharesTheDeadline_ReportsTablebaseHitsOfEveryWorker()
     {
         using var tables = SyzygyTablebases.Load(ThreePieceTables);
-        var probing = new SyzygyProbing(tables, SyzygyProbing.DefaultProbeDepth, SyzygyProbing.DefaultProbeLimit, UseRule50: true);
+        var probing = new SyzygyProbing(tables, VeloceEngine.DefaultSyzygyProbeDepth, VeloceEngine.DefaultSyzygyProbeLimit, UseRule50: true);
         using var deadline = new SearchDeadline(CancellationToken.None);
         var helper = IterativeDeepening.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, helperNumber: 1)
             .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 4), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline);
@@ -285,7 +285,7 @@ public class SyzygySearchTests
     public async Task At_AfterThePositionRepeated_KeepsOnlyTheFastestWin()
     {
         using var tables = SyzygyTablebases.Load(ThreePieceTables);
-        var probing = new SyzygyProbing(tables, SyzygyProbing.DefaultProbeDepth, SyzygyProbing.DefaultProbeLimit, UseRule50: true);
+        var probing = new SyzygyProbing(tables, VeloceEngine.DefaultSyzygyProbeDepth, VeloceEngine.DefaultSyzygyProbeLimit, UseRule50: true);
         var fresh = new Game(Fen.Parse(PawnPushOrKingMoveWins));
         var repeated = new Game(Fen.Parse(PawnPushOrKingMoveWins));
         foreach (var move in (string[])["e6d6", "e8d8", "d6e6", "d8e8"])
@@ -312,7 +312,7 @@ public class SyzygySearchTests
     public async Task ScoreAt_FivePliesFromTheRoot_DrawsCursedWinsOnlyUnderTheFiftyMoveRule(SyzygyWdl wdl, bool useRule50, int expectedScore, string expectedBound)
     {
         using var tables = SyzygyTablebases.Load(null);
-        var probing = new SyzygyProbing(tables, SyzygyProbing.DefaultProbeDepth, SyzygyProbing.DefaultProbeLimit, useRule50);
+        var probing = new SyzygyProbing(tables, VeloceEngine.DefaultSyzygyProbeDepth, VeloceEngine.DefaultSyzygyProbeLimit, useRule50);
 
         var (score, bound) = probing.ScoreAt(wdl, ply: 5);
 

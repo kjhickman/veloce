@@ -18,6 +18,10 @@ internal sealed class UciOptions(VeloceEngine engine)
         new SpinOption("MultiPV", DefaultMultiPv, 1, 256, static (options, lines) => options.MultiPv = lines),
         new SpinOption("Move Overhead", DefaultMoveOverheadMilliseconds, 0, 5000, static (options, milliseconds) => options.MoveOverheadMilliseconds = milliseconds),
         new StringOption("EvalFile", static (options, path) => options._engine.LoadNetwork(path)),
+        new StringOption("SyzygyPath", static (options, path) => options._engine.SetSyzygyPath(path)),
+        new SpinOption("SyzygyProbeDepth", VeloceEngine.DefaultSyzygyProbeDepth, 1, VeloceEngine.MaximumSyzygyProbeDepth, static (options, depth) => options._engine.SetSyzygyProbeDepth(depth)),
+        new CheckOption("Syzygy50MoveRule", true, static (options, enabled) => options._engine.SetSyzygy50MoveRule(enabled)),
+        new SpinOption("SyzygyProbeLimit", VeloceEngine.DefaultSyzygyProbeLimit, 0, VeloceEngine.MaximumSyzygyProbeLimit, static (options, pieces) => options._engine.SetSyzygyProbeLimit(pieces)),
     ];
 
     public int MoveOverheadMilliseconds { get; private set; } = DefaultMoveOverheadMilliseconds;
@@ -61,13 +65,19 @@ internal sealed record SpinOption(string Name, int Default, int Min, int Max, Ac
     }
 }
 
-internal sealed record CheckOption(string Name, bool Default) : UciOption(Name)
+internal sealed record CheckOption(string Name, bool Default, Action<UciOptions, bool>? Set = null) : UciOption(Name)
 {
     public override string Declaration => $"option name {Name} type check default {(Default ? "true" : "false")}";
 
     public override bool Apply(UciOptions options, string value)
     {
-        return bool.TryParse(value, out _);
+        if (!bool.TryParse(value, out var parsed))
+        {
+            return false;
+        }
+
+        Set?.Invoke(options, parsed);
+        return true;
     }
 }
 

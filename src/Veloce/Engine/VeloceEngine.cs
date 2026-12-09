@@ -11,13 +11,17 @@ namespace Veloce.Engine;
 public class VeloceEngine
 {
     public const int DefaultBenchDepth = 7;
+    public const int DefaultSyzygyProbeDepth = 1;
+    public const int MaximumSyzygyProbeDepth = 100;
+    public const int DefaultSyzygyProbeLimit = 7;
+    public const int MaximumSyzygyProbeLimit = 7;
 
     private readonly LazySmpSearch _search = new();
     private Game _game = new();
     private Network _network = Network.Embedded;
     private SyzygyTablebases? _tablebases;
-    private int _syzygyProbeDepth = SyzygyProbing.DefaultProbeDepth;
-    private int _syzygyProbeLimit = SyzygyProbing.DefaultProbeLimit;
+    private int _syzygyProbeDepth = DefaultSyzygyProbeDepth;
+    private int _syzygyProbeLimit = DefaultSyzygyProbeLimit;
     private bool _syzygy50MoveRule = true;
 
     public SearchResult FindBestMove(
@@ -83,10 +87,6 @@ public class VeloceEngine
     {
         _syzygy50MoveRule = enabled;
     }
-
-    public static int MaximumSyzygyProbeDepth => SyzygyProbing.MaxProbeDepth;
-
-    public static int MaximumSyzygyProbeLimit => SyzygyProbing.MaxProbeLimit;
 
     public int Evaluate()
     {
