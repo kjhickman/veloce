@@ -72,7 +72,7 @@ internal sealed class Negamax
 
     public int RootEvaluation { get; }
 
-    public long Nodes => _nodes;
+    public long Nodes => Volatile.Read(ref _nodes);
 
     public int SelectiveDepth => _selectiveDepth;
 

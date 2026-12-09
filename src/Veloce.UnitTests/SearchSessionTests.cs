@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using ChessLite;
 using ChessLite.Parsing;
+using Microsoft.Extensions.Time.Testing;
 using Veloce.Engine;
 using Veloce.Uci;
 using Veloce.Uci.Commands;
@@ -56,6 +57,42 @@ public class SearchSessionTests
         var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         await Assert.That(lines.Any(line => Regex.IsMatch(line, "^info depth [1-8] currmove [a-h][1-8][a-h][1-8][qrbn]? currmovenumber [1-9][0-9]*$"))).IsTrue();
         await Assert.That(lines[..^2].Any(line => Regex.IsMatch(line, $"^info depth [2-8] seldepth \\d+ multipv 1 score (cp|mate) -?\\d+ {bound} nodes \\d+ .* pv "))).IsTrue();
+        await Assert.That(lines[^1]).StartsWith("bestmove ");
+    }
+
+    [Test]
+    public async Task Stop_DuringInfiniteSearch_PrintsProgressOnlyBeforeBestMove()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        var clock = new FakeTimeProvider();
+        using var writer = new StringWriter();
+        var output = new UciWriter(writer);
+        var searching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new SearchSession(output, engine, (limits, reporting, token) =>
+            engine.FindBestMove(limits, reporting with
+            {
+                ProgressDelay = TimeSpan.Zero,
+                Clock = clock,
+                OnReport = report =>
+                {
+                    reporting.OnReport(report);
+                    if (report is SearchReport.CurrentMove)
+                    {
+                        searching.TrySetResult();
+                    }
+                },
+            }, token));
+
+        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "infinite"]);
+        await searching.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await session.StopAsync();
+        var linesAtStop = writer.ToString();
+        clock.Advance(TimeSpan.FromSeconds(5));
+
+        var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        await Assert.That(lines.Count(line => line.StartsWith("info nodes ", StringComparison.Ordinal))).IsGreaterThanOrEqualTo(2);
+        await Assert.That(writer.ToString()).IsEqualTo(linesAtStop);
         await Assert.That(lines[^1]).StartsWith("bestmove ");
     }
 

@@ -1,4 +1,5 @@
 using ChessLite.Parsing;
+using Microsoft.Extensions.Time.Testing;
 using TUnit.Assertions.Enums;
 using Veloce.Engine;
 
@@ -129,6 +130,20 @@ public class SearchReportingTests
             await Assert.That(next.Number == 1 || next.Number == previous.Number + 1).IsTrue();
             await Assert.That(next.Depth).IsGreaterThanOrEqualTo(previous.Depth);
         }
+    }
+
+    [Test]
+    public async Task FindBestMove_AfterReturning_NeverReportsAgain()
+    {
+        var clock = new FakeTimeProvider();
+        var reports = new List<SearchReport>();
+
+        Engine(FailLowFen).FindBestMove(new SearchLimits(Depth: 4), new SearchReporting(reports.Add) { ProgressDelay = TimeSpan.Zero, Clock = clock });
+        var reportsAtReturn = reports.Count;
+        clock.Advance(TimeSpan.FromSeconds(10));
+
+        await Assert.That(reports.OfType<SearchReport.Progress>()).IsNotEmpty();
+        await Assert.That(reports.Count).IsEqualTo(reportsAtReturn);
     }
 
     private static VeloceEngine Engine(string fen)

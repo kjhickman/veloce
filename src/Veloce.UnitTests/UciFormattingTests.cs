@@ -126,6 +126,16 @@ public class UciFormattingTests
     }
 
     [Test]
+    [Arguments(1_500_000L, 1_500, 42, "info nodes 1500000 nps 1000000 time 1500 hashfull 42")]
+    [Arguments(10L, 0, 0, "info nodes 10 nps 10 time 0 hashfull 0")]
+    public async Task FormatReport_Progress_FormatsNodesNpsTimeAndHashFull(long nodes, int milliseconds, int hashFull, string expected)
+    {
+        var progress = new SearchReport.Progress(nodes, TimeSpan.FromMilliseconds(milliseconds), hashFull);
+
+        await Assert.That(UciFormatting.FormatReport(progress).Single()).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task FormatBestMove_WithPonderMove_AppendsPonder()
     {
         var game = new Game();
