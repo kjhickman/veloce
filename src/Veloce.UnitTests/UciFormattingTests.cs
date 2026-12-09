@@ -28,7 +28,7 @@ public class UciFormattingTests
     {
         var result = new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
 
-        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo("info depth 0 seldepth 0 multipv 1 score cp 0 nodes 0 nps 0 time 0 hashfull 0");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo("info depth 0 seldepth 0 multipv 1 score cp 0 nodes 0 nps 0 time 0 hashfull 0 tbhits 0");
     }
 
     [Test]
@@ -40,7 +40,7 @@ public class UciFormattingTests
         var principalVariation = new[] { firstMove, TestMoves.Find(game, "e7e5") };
         var result = new SearchResult(2, 3, 100, TimeSpan.FromMilliseconds(10), 0, [new SearchLine(new Score(34), principalVariation)]);
 
-        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo("info depth 2 seldepth 3 multipv 1 score cp 34 nodes 100 nps 10000 time 10 hashfull 0 pv e2e4 e7e5");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo("info depth 2 seldepth 3 multipv 1 score cp 34 nodes 100 nps 10000 time 10 hashfull 0 tbhits 0 pv e2e4 e7e5");
     }
 
     [Test]
@@ -66,7 +66,7 @@ public class UciFormattingTests
     {
         var result = new SearchResult(4, 4, 100, TimeSpan.Zero, 0, [new SearchLine(new Score(value, ScoreBound.Lower), [])]);
 
-        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo($"info depth 4 seldepth 4 multipv 1 score {expectedScore} lowerbound nodes 100 nps 100 time 0 hashfull 0");
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo($"info depth 4 seldepth 4 multipv 1 score {expectedScore} lowerbound nodes 100 nps 100 time 0 hashfull 0 tbhits 0");
     }
 
     [Test]
@@ -82,8 +82,8 @@ public class UciFormattingTests
 
         string[] expected =
         [
-            "info depth 5 seldepth 7 multipv 1 score cp 40 nodes 2000 nps 100000 time 20 hashfull 3 pv e2e4",
-            "info depth 5 seldepth 7 multipv 2 score cp 25 nodes 2000 nps 100000 time 20 hashfull 3 pv d2d4",
+            "info depth 5 seldepth 7 multipv 1 score cp 40 nodes 2000 nps 100000 time 20 hashfull 3 tbhits 0 pv e2e4",
+            "info depth 5 seldepth 7 multipv 2 score cp 25 nodes 2000 nps 100000 time 20 hashfull 3 tbhits 0 pv d2d4",
         ];
         await Assert.That(UciFormatting.FormatInfoLines(result)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
@@ -101,8 +101,8 @@ public class UciFormattingTests
 
         string[] expected =
         [
-            "info depth 5 seldepth 7 multipv 1 score cp -12 nodes 2000 nps 500000 time 4 hashfull 3 pv d2d4",
-            "info depth 5 seldepth 7 multipv 2 score cp -30 nodes 2000 nps 500000 time 4 hashfull 3 pv g1f3",
+            "info depth 5 seldepth 7 multipv 1 score cp -12 nodes 2000 nps 500000 time 4 hashfull 3 tbhits 0 pv d2d4",
+            "info depth 5 seldepth 7 multipv 2 score cp -30 nodes 2000 nps 500000 time 4 hashfull 3 tbhits 0 pv g1f3",
         ];
         await Assert.That(UciFormatting.FormatReport(new SearchReport.DepthCompleted(result))).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
@@ -122,12 +122,28 @@ public class UciFormattingTests
     {
         var result = new SearchResult(6, 9, 100, TimeSpan.Zero, 0, [new SearchLine(new Score(value, ScoreBound.Upper), [])]);
 
-        await Assert.That(UciFormatting.FormatReport(new SearchReport.WindowFailed(result)).Single()).IsEqualTo($"info depth 6 seldepth 9 multipv 1 score {expectedScore} upperbound nodes 100 nps 100 time 0 hashfull 0");
+        await Assert.That(UciFormatting.FormatReport(new SearchReport.WindowFailed(result)).Single()).IsEqualTo($"info depth 6 seldepth 9 multipv 1 score {expectedScore} upperbound nodes 100 nps 100 time 0 hashfull 0 tbhits 0");
     }
 
     [Test]
-    [Arguments(1_500_000L, 1_500, 42, "info nodes 1500000 nps 1000000 time 1500 hashfull 42")]
-    [Arguments(10L, 0, 0, "info nodes 10 nps 10 time 0 hashfull 0")]
+    public async Task FormatInfoLines_WithTablebaseHits_ReportsTbhits()
+    {
+        var result = new SearchResult(2, 3, 100, TimeSpan.FromMilliseconds(10), 0, [new SearchLine(new Score(34), [])]) { TablebaseHits = 7 };
+
+        await Assert.That(UciFormatting.FormatInfoLines(result).Single()).IsEqualTo("info depth 2 seldepth 3 multipv 1 score cp 34 nodes 100 nps 10000 time 10 hashfull 0 tbhits 7");
+    }
+
+    [Test]
+    public async Task FormatReport_ProgressWithTablebaseHits_ReportsTbhits()
+    {
+        var progress = new SearchReport.Progress(10, TimeSpan.Zero, 0) { TablebaseHits = 3 };
+
+        await Assert.That(UciFormatting.FormatReport(progress).Single()).IsEqualTo("info nodes 10 nps 10 time 0 hashfull 0 tbhits 3");
+    }
+
+    [Test]
+    [Arguments(1_500_000L, 1_500, 42, "info nodes 1500000 nps 1000000 time 1500 hashfull 42 tbhits 0")]
+    [Arguments(10L, 0, 0, "info nodes 10 nps 10 time 0 hashfull 0 tbhits 0")]
     public async Task FormatReport_Progress_FormatsNodesNpsTimeAndHashFull(long nodes, int milliseconds, int hashFull, string expected)
     {
         var progress = new SearchReport.Progress(nodes, TimeSpan.FromMilliseconds(milliseconds), hashFull);
