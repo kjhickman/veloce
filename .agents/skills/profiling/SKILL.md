@@ -10,7 +10,7 @@ Profile the `bench` workload, fix what the profile shows, and confirm the fix wi
 ## Tools
 
 - `just profile` publishes the candidate, runs `Veloce.Uci bench` under `dotnet-trace`, prints the top methods by exclusive time, and prints the trace path under `artifacts/profiles/`. `just profile <depth>` changes the bench depth.
-- `dotnet tool restore` installs `dotnet-trace` and `pvanalyze` from `dotnet-tools.json`. Run them with `dotnet tool run <tool> -- <args>`.
+- `dotnet-trace` and `pvanalyze` are not installed. Run them with `dnx dotnet-trace@10.0.750501 --yes -- <args>` and `dnx pvanalyze@0.0.1 --yes -- <args>`. The first run downloads the package.
 - `pvanalyze calltree <trace> --caller-callee <method>` shows who calls a hot method and where its time goes. Add `--format json` for output you can parse. Run `pvanalyze --help` for the other commands.
 - `bench` runs in one process, so `dotnet-trace collect -- <engine> bench` traces the search itself. There is no child process to miss.
 
