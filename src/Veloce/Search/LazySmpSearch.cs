@@ -52,7 +52,7 @@ internal sealed class LazySmpSearch
         Game game,
         Network network,
         SearchLimits limits,
-        SyzygyProbing? tablebases,
+        SyzygyProbing? probing,
         SearchReporting? reporting = null,
         CancellationToken cancellationToken = default)
     {
@@ -63,6 +63,10 @@ internal sealed class LazySmpSearch
         {
             deadline.Arm(budget.Hard);
         }
+
+        var mainGame = game.Clone();
+        var tablebases = SearchTablebases.At(mainGame, probing);
+        deadline.CountRootTablebaseHits(tablebases.RootHits);
 
         var helpers = new Task<SearchResult>[ThreadCount - 1];
         for (var i = 0; i < helpers.Length; i++)
@@ -79,7 +83,7 @@ internal sealed class LazySmpSearch
         SearchResult mainResult;
         try
         {
-            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(game.Clone(), limits, tablebases, deadline);
+            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(mainGame, limits, tablebases, deadline);
         }
         finally
         {

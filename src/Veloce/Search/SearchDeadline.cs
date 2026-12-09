@@ -12,6 +12,7 @@ internal sealed class SearchDeadline : IDisposable
     private readonly long? _nodeLimit;
     private readonly Lock _joinLock = new();
     private Negamax[] _workers = [];
+    private long _rootTablebaseHits;
 
     public SearchDeadline(CancellationToken sessionStop, long? nodeLimit = null)
     {
@@ -40,7 +41,7 @@ internal sealed class SearchDeadline : IDisposable
     {
         get
         {
-            var hits = 0L;
+            var hits = Volatile.Read(ref _rootTablebaseHits);
             foreach (var worker in Volatile.Read(ref _workers))
             {
                 hits += worker.TablebaseHits;
@@ -49,6 +50,8 @@ internal sealed class SearchDeadline : IDisposable
             return hits;
         }
     }
+
+    public void CountRootTablebaseHits(int rootMoves) => Volatile.Write(ref _rootTablebaseHits, rootMoves);
 
     public void Join(Negamax worker)
     {

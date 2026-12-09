@@ -37,10 +37,10 @@ internal sealed class IterativeDeepening
     public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber) =>
         new(transpositions, history, corrections, network, helperNumber, stopsAtSoftLimit: false, reporting: null);
 
-    public SearchResult FindBestMove(Game game, SearchLimits limits, SyzygyProbing? tablebases, SearchDeadline deadline)
+    public SearchResult FindBestMove(Game game, SearchLimits limits, SearchTablebases tablebases, SearchDeadline deadline)
     {
         var now = Stopwatch.GetTimestamp();
-        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, tablebases, deadline);
+        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, tablebases.InSearch, deadline);
         var token = deadline.Token;
 
         Span<Move> moves = stackalloc Move[218];
@@ -50,9 +50,10 @@ internal sealed class IterativeDeepening
             return new SearchResult(0, 0, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]) { TablebaseHits = deadline.TablebaseHits };
         }
 
-        using var reporter = _reporting is null ? null : new SearchReporter(_reporting, _transpositions, negamax, deadline);
+        using var reporter = _reporting is null ? null : new SearchReporter(_reporting, _transpositions, negamax, tablebases, deadline);
 
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
+        tablebases.SortBestFirst(moves[..moveCount]);
         var rootScoreIsExact = moveCount == legalMoveCount;
         var lineCount = Math.Clamp(limits.MultiPv, 1, moveCount);
         SearchLine[] lines = [new SearchLine(new Score(negamax.RootEvaluation), [moves[0]])];
@@ -80,7 +81,7 @@ internal sealed class IterativeDeepening
                     }
 
                     var lineMoves = moves[line..];
-                    var lineMoveCount = moveCount - line;
+                    var lineMoveCount = tablebases.BestRankCount(lineMoves[..(moveCount - line)]);
                     var lineTableMove = line == 0 ? rootTableMove : FirstMoveAmong(lines, lineMoves[..lineMoveCount]);
                     var previousLine = line < lines.Length ? lines[line] : null;
                     var (lineMove, lineScore) = SearchRootWithAspiration(
@@ -110,14 +111,14 @@ internal sealed class IterativeDeepening
                     depthLines.Add(new SearchLine(new Score(lineScore), BuildPrincipalVariation(_transpositions, game, lineMove)));
                 }
 
-                lines = SortedBestFirst(depthLines);
+                lines = tablebases.SortedBestFirst(depthLines);
                 reporter?.ReportDepthCompleted(completedDepth, lines);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 if (depthLines.Count > 0)
                 {
-                    lines = SortedBestFirst(depthLines);
+                    lines = tablebases.SortedBestFirst(depthLines);
                 }
                 else if (provenBest is { } proven)
                 {
@@ -128,7 +129,7 @@ internal sealed class IterativeDeepening
             }
         }
 
-        return new SearchResult(completedDepth, negamax.SelectiveDepth, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines) { TablebaseHits = deadline.TablebaseHits };
+        return new SearchResult(completedDepth, negamax.SelectiveDepth, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, tablebases.Reported(lines)) { TablebaseHits = deadline.TablebaseHits };
     }
 
     private static void MoveToFront(Span<Move> moves, Move move)
@@ -149,8 +150,6 @@ internal sealed class IterativeDeepening
 
         return Move.NullMove;
     }
-
-    private static SearchLine[] SortedBestFirst(List<SearchLine> lines) => [.. lines.OrderByDescending(line => line.Score.Value)];
 
     private static int RestrictRootMoves(Span<Move> moves, IReadOnlyList<Move> searchMoves)
     {
