@@ -41,8 +41,8 @@ public class CommandBindingTests
     [Test]
     [Arguments("sprt", 16)]
     [Arguments("sprt --hash 64", 64)]
-    [Arguments("gauntlet", 256)]
-    [Arguments("gauntlet --hash 128", 128)]
+    [Arguments("gauntlet --tc 1+0.01", 256)]
+    [Arguments("gauntlet --tc 1+0.01 --hash 128", 128)]
     public async Task HashDefaultsPerCommandAndOverridesBind(string arguments, int megabytes)
     {
         var args = arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -108,7 +108,7 @@ public class CommandBindingTests
     [Test]
     public async Task GauntletAliasDefaultsAndRosterSettingsBind()
     {
-        var defaults = (await BindAsync<GauntletCommand>("gauntlet")).BuildRequest();
+        var defaults = (await BindAsync<GauntletCommand>("gauntlet", "--tc", "120+1")).BuildRequest();
         await Assert.That(defaults.Play).IsEqualTo(PlayOptions.Create("120+1", 100, 1, null, 256));
         await Assert.That(defaults.Roster.File).IsNull();
         await Assert.That(defaults.Roster.LocalOpponentsDirectory).IsNull();
@@ -130,6 +130,34 @@ public class CommandBindingTests
         await Assert.That(custom.Roster.MaxElo).IsEqualTo(2200m);
         await Assert.That(custom.Roster.AnchorMode).IsEqualTo(AnchorMode.Fixed);
         await Assert.That(custom.Roster.Simulations).IsEqualTo(50);
+    }
+
+    [Test]
+    [Arguments("c7a.16xlarge", "100+0.83")]
+    public async Task GauntletDefaultsToTheCcrlBlitzTimeControlOfACalibratedInstance(string instanceType, string timeControl)
+    {
+        var request = (await BindAsync<GauntletCommand>("gauntlet", "--aws", "--instance-type", instanceType)).BuildRequest();
+        await Assert.That(request.Play).IsEqualTo(PlayOptions.Create(timeControl, 100, 1, null, 256));
+    }
+
+    [Test]
+    [Arguments("", "Local gauntlets have")]
+    [Arguments("--aws --instance-type hpc6a.48xlarge", "hpc6a.48xlarge has")]
+    public async Task GauntletWithoutTcRejectsUncalibratedTargets(string arguments, string subject)
+    {
+        var command = await BindAsync<GauntletCommand>(["gauntlet", .. arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)]);
+        await Assert.That(() => command.BuildRequest()).Throws<UsageException>()
+            .WithMessageContaining($"{subject} no CCRL Blitz calibration. Pass --tc");
+    }
+
+    [Test]
+    [Arguments("--tc 120+1", "120+1")]
+    [Arguments("--aws --instance-type hpc6a.48xlarge --tc 90+0.75", "90+0.75")]
+    [Arguments("--aws --instance-type c7a.16xlarge --tc 10+0.1", "10+0.1")]
+    public async Task ExplicitTcOverridesTheGauntletDefaultOnAnyTarget(string arguments, string timeControl)
+    {
+        var request = (await BindAsync<GauntletCommand>(["gauntlet", .. arguments.Split(' ')])).BuildRequest();
+        await Assert.That(request.Play.TimeControl).IsEqualTo(TimeControl.Parse(timeControl));
     }
 
     [Test]
