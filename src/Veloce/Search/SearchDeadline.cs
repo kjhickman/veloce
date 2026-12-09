@@ -36,6 +36,20 @@ internal sealed class SearchDeadline : IDisposable
         }
     }
 
+    public long TablebaseHits
+    {
+        get
+        {
+            var hits = 0L;
+            foreach (var worker in Volatile.Read(ref _workers))
+            {
+                hits += worker.TablebaseHits;
+            }
+
+            return hits;
+        }
+    }
+
     public void Join(Negamax worker)
     {
         lock (_joinLock)

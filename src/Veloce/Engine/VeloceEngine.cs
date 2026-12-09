@@ -4,6 +4,7 @@ using ChessLite.Parsing;
 using ChessLite.State;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
+using Veloce.Tablebases;
 
 namespace Veloce.Engine;
 
@@ -14,13 +15,20 @@ public class VeloceEngine
     private readonly LazySmpSearch _search = new();
     private Game _game = new();
     private Network _network = Network.Embedded;
+    private SyzygyTablebases? _tablebases;
+    private int _syzygyProbeDepth = SyzygyProbing.DefaultProbeDepth;
+    private int _syzygyProbeLimit = SyzygyProbing.DefaultProbeLimit;
+    private bool _syzygy50MoveRule = true;
 
     public SearchResult FindBestMove(
         SearchLimits limits,
         SearchReporting? reporting = null,
         CancellationToken cancellationToken = default)
     {
-        return _search.FindBestMove(_game, _network, limits, reporting, cancellationToken);
+        var probing = _tablebases is { MaxPieces: > 0 } tables && _syzygyProbeLimit > 0
+            ? new SyzygyProbing(tables, _syzygyProbeDepth, _syzygyProbeLimit, _syzygy50MoveRule)
+            : null;
+        return _search.FindBestMove(_game, _network, limits, probing, reporting, cancellationToken);
     }
 
     public void SetHashSize(int megabytes)
@@ -53,6 +61,32 @@ public class VeloceEngine
         using var file = File.OpenRead(path);
         _network = Network.Load(file);
     }
+
+    public void SetSyzygyPath(string? path)
+    {
+        var previous = _tablebases;
+        _tablebases = SyzygyTablebases.Load(path);
+        previous?.Dispose();
+    }
+
+    public void SetSyzygyProbeDepth(int depth)
+    {
+        _syzygyProbeDepth = depth;
+    }
+
+    public void SetSyzygyProbeLimit(int pieces)
+    {
+        _syzygyProbeLimit = pieces;
+    }
+
+    public void SetSyzygy50MoveRule(bool enabled)
+    {
+        _syzygy50MoveRule = enabled;
+    }
+
+    public static int MaximumSyzygyProbeDepth => SyzygyProbing.MaxProbeDepth;
+
+    public static int MaximumSyzygyProbeLimit => SyzygyProbing.MaxProbeLimit;
 
     public int Evaluate()
     {

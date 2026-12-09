@@ -37,17 +37,17 @@ internal sealed class IterativeDeepening
     public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber) =>
         new(transpositions, history, corrections, network, helperNumber, stopsAtSoftLimit: false, reporting: null);
 
-    public SearchResult FindBestMove(Game game, SearchLimits limits, SearchDeadline deadline)
+    public SearchResult FindBestMove(Game game, SearchLimits limits, SyzygyProbing? tablebases, SearchDeadline deadline)
     {
         var now = Stopwatch.GetTimestamp();
-        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, deadline);
+        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, tablebases, deadline);
         var token = deadline.Token;
 
         Span<Move> moves = stackalloc Move[218];
         var legalMoveCount = game.WriteLegalMoves(moves);
         if (legalMoveCount == 0)
         {
-            return new SearchResult(0, 0, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]);
+            return new SearchResult(0, 0, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]) { TablebaseHits = deadline.TablebaseHits };
         }
 
         using var reporter = _reporting is null ? null : new SearchReporter(_reporting, _transpositions, negamax, deadline);
@@ -128,7 +128,7 @@ internal sealed class IterativeDeepening
             }
         }
 
-        return new SearchResult(completedDepth, negamax.SelectiveDepth, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines);
+        return new SearchResult(completedDepth, negamax.SelectiveDepth, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines) { TablebaseHits = deadline.TablebaseHits };
     }
 
     private static void MoveToFront(Span<Move> moves, Move move)
