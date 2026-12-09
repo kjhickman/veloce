@@ -8,7 +8,7 @@ Veloce is a UCI chess engine written in C#. Work on it happens in small search a
 - `src/Veloce.Uci`: the UCI executable, including the `bench` command.
 - `src/Veloce.Runner`: runs SPRTs, fixed-length matches and Elo gauntlets, locally or on AWS EC2.
 - `src/Veloce.UnitTests` and `src/Veloce.Runner.UnitTests`: tests for the engine and the runner.
-- `scripts/`: the PowerShell behind the `just` recipes. Run `just` to list them.
+- `scripts/`: the C# file-based apps behind the `just` recipes. Run `just` to list them.
 - `tools/nnue/`: network training with bullet. `tools/runner/`: the AWS runner image and the gauntlet opponents.
 
 Board representation and move generation come from the ChessLite NuGet package, which we also maintain. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
