@@ -711,6 +711,76 @@ public class VeloceEngineTests
         await Assert.That(CountLegalMoves(engine)).IsEqualTo(legalMovesBefore);
     }
 
+    [Test]
+    public async Task FindBestMove_WithMultiPv_RanksQueenCaptureAboveOtherLines()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse("q3k3/8/8/8/8/8/8/R3K3 w - - 0 1"));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3, MultiPv: 3));
+
+        await Assert.That(result.Lines.Length).IsEqualTo(3);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a8");
+        await Assert.That(result.Lines.Select(line => line.PrincipalVariation[0]).Distinct().Count()).IsEqualTo(3);
+        await Assert.That(result.Lines[0].Score.Value).IsGreaterThan(result.Lines[1].Score.Value);
+        await Assert.That(result.Lines[1].Score.Value).IsGreaterThanOrEqualTo(result.Lines[2].Score.Value);
+    }
+
+    [Test]
+    public async Task FindBestMove_WithMoreLinesThanSearchMoves_ReturnsOneLinePerSearchMove()
+    {
+        var game = new Game();
+        Move[] searchMoves = [TestMoves.Find(game, "h2h3"), TestMoves.Find(game, "a2a3")];
+        var engine = TestNetworks.MaterialEngine();
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4, SearchMoves: searchMoves, MultiPv: 3));
+
+        await Assert.That(result.Lines.Select(line => line.PrincipalVariation[0])).IsEquivalentTo(searchMoves);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenNodeLimitInterruptsMultiPvDepth_ReturnsDistinctLinesBestFirst()
+    {
+        const string fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
+        const int lineCount = 4;
+        const int samples = 48;
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse(fen));
+        var full = engine.FindBestMove(new SearchLimits(Depth: 6, MultiPv: lineCount));
+        var interrupted = Enumerable.Range(1, samples)
+            .Select(i =>
+            {
+                var sampled = TestNetworks.MaterialEngine();
+                sampled.SetPosition(Fen.Parse(fen));
+                return sampled.FindBestMove(new SearchLimits(Nodes: full.Nodes * i / (samples + 1), MultiPv: lineCount));
+            })
+            .ToList();
+
+        await Assert.That(interrupted.Any(result => result.Lines.Length is > 1 and < lineCount)).IsTrue();
+        foreach (var result in interrupted)
+        {
+            var firstMoves = result.Lines.Select(line => line.PrincipalVariation[0]).ToArray();
+            await Assert.That(firstMoves.Length).IsGreaterThanOrEqualTo(1).And.IsLessThanOrEqualTo(lineCount);
+            await Assert.That(firstMoves.Distinct().Count()).IsEqualTo(firstMoves.Length);
+            await Assert.That(result.BestMove).IsEqualTo(firstMoves[0]);
+            foreach (var (better, worse) in result.Lines.Zip(result.Lines.Skip(1)))
+            {
+                await Assert.That(better.Score.Value).IsGreaterThanOrEqualTo(worse.Score.Value);
+            }
+        }
+    }
+
+    [Test]
+    public async Task FindBestMove_WithMultipleThreadsAndMultiPv_ReturnsDistinctLines()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetThreadCount(4);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 6, MultiPv: 3));
+
+        await Assert.That(result.Lines.Select(line => line.PrincipalVariation[0]).Distinct().Count()).IsEqualTo(3);
+    }
+
     [Arguments(0, 1)]
     [Arguments(1, 20)]
     [Arguments(2, 400)]
