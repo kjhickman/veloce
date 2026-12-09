@@ -214,7 +214,7 @@ internal sealed class Negamax
         int? staticEval = inCheck ? null : _corrections.Correct(game.Position, rawEval);
         StoreStaticEval(ply, staticEval ?? NoStaticEval);
         var improving = staticEval is int currentEval && IsImproving(ply, currentEval);
-        var canPrune = !isPvNode && alpha > -Score.MateThreshold && beta < Score.MateThreshold;
+        var canPrune = !isPvNode && alpha > -Score.DecisiveThreshold && beta < Score.DecisiveThreshold;
         if (canPrune
             && staticEval is int eval
             && depth <= ReverseFutilityMaxDepth
@@ -228,7 +228,7 @@ internal sealed class Negamax
             var nullScore = SearchAfterNullMove(game, depth - 1 - GetNullMoveReduction(depth, nullMoveEval - beta), beta, ply, cancellationToken);
             if (nullScore >= beta)
             {
-                return nullScore >= Score.MateThreshold ? beta : nullScore;
+                return nullScore >= Score.DecisiveThreshold ? beta : nullScore;
             }
         }
 
@@ -254,7 +254,7 @@ internal sealed class Negamax
             && tableMove != Move.NullMove
             && entry.Depth >= depth - SingularTableDepthMargin
             && entry.Bound is TranspositionBound.Lower or TranspositionBound.Exact
-            && Math.Abs(entry.Score) < Score.MateThreshold)
+            && Math.Abs(entry.Score) < Score.DecisiveThreshold)
         {
             var singularBeta = entry.Score - SingularMarginPerDepth * depth;
             var singularScore = Search(game, (depth - 1) / 2, singularBeta - 1, singularBeta, ply, false, cancellationToken, tableMove);
@@ -414,8 +414,8 @@ internal sealed class Negamax
             && !isPvNode
             && depth >= NullMoveMinDepth
             && staticEval >= beta
-            && alpha > -Score.MateThreshold
-            && beta < Score.MateThreshold
+            && alpha > -Score.DecisiveThreshold
+            && beta < Score.DecisiveThreshold
             && HasNonPawnMaterial(game);
     }
 
@@ -459,8 +459,8 @@ internal sealed class Negamax
             && !move.IsCapture
             && move != tableMove
             && !_ordering.IsKillerMove(ply, move)
-            && alpha > -Score.MateThreshold
-            && beta < Score.MateThreshold)
+            && alpha > -Score.DecisiveThreshold
+            && beta < Score.DecisiveThreshold)
         {
             var reduction = LateMoveReductions[Math.Min(depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)]
                 - (isPvNode ? 1 : 0)
@@ -623,15 +623,15 @@ internal sealed class Negamax
 
     public static int ScoreToTable(int score, int ply)
     {
-        if (score > Score.MateThreshold) return score + ply;
-        if (score < -Score.MateThreshold) return score - ply;
+        if (score > Score.DecisiveThreshold) return score + ply;
+        if (score < -Score.DecisiveThreshold) return score - ply;
         return score;
     }
 
     private static int ScoreFromTable(int score, int ply)
     {
-        if (score > Score.MateThreshold) return score - ply;
-        if (score < -Score.MateThreshold) return score + ply;
+        if (score > Score.DecisiveThreshold) return score - ply;
+        if (score < -Score.DecisiveThreshold) return score + ply;
         return score;
     }
 }

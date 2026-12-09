@@ -22,7 +22,7 @@ internal sealed class PawnCorrectionHistory
 
     public void Update(Position position, int depth, int rawEval, int bestScore, TranspositionBound bound)
     {
-        if (Math.Abs(bestScore) >= Score.MateThreshold
+        if (Math.Abs(bestScore) >= Score.DecisiveThreshold
             || (bound == TranspositionBound.Lower && bestScore <= rawEval)
             || (bound == TranspositionBound.Upper && bestScore >= rawEval))
         {

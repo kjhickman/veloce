@@ -1,5 +1,6 @@
 using ChessLite.Parsing;
 using ChessLite.State;
+using Veloce.Engine;
 using Veloce.Search;
 using Veloce.Search.Transposition;
 
@@ -62,9 +63,11 @@ public class PawnCorrectionHistoryTests
     }
 
     [Test]
-    [Arguments(99_500)]
-    [Arguments(-99_500)]
-    public async Task Update_MateScore_LeavesCorrection(int bestScore)
+    [Arguments(Score.Mate - 10)]
+    [Arguments(-Score.Mate + 10)]
+    [Arguments(Score.TablebaseWin - 10)]
+    [Arguments(-Score.TablebaseWin + 10)]
+    public async Task Update_MateOrTablebaseScore_LeavesCorrection(int bestScore)
     {
         var corrections = new PawnCorrectionHistory();
 
