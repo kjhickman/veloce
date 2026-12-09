@@ -9,4 +9,14 @@ public abstract record SearchReport
     public sealed record DepthCompleted(SearchResult Result) : SearchReport;
 
     public sealed record CurrentMove(int Depth, Move Move, int Number) : SearchReport;
+
+    public sealed record WindowFailed : SearchReport
+    {
+        internal WindowFailed(SearchResult result)
+        {
+            Result = result;
+        }
+
+        public SearchResult Result { get; }
+    }
 }

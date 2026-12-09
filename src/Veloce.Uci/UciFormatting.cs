@@ -36,6 +36,7 @@ public static class UciFormatting
         return report switch
         {
             SearchReport.DepthCompleted completed => FormatInfoLines(completed.Result),
+            SearchReport.WindowFailed failed => FormatInfoLines(failed.Result),
             SearchReport.CurrentMove(var depth, var move, var number) => [$"info depth {depth} currmove {FormatMove(move)} currmovenumber {number}"],
             _ => throw new ArgumentOutOfRangeException(nameof(report), "Unknown search report."),
         };
@@ -73,6 +74,7 @@ public static class UciFormatting
         {
             ScoreBound.Exact => formattedScore,
             ScoreBound.Lower => $"{formattedScore} lowerbound",
+            ScoreBound.Upper => $"{formattedScore} upperbound",
             _ => throw new ArgumentOutOfRangeException(nameof(score), "Unknown score bound."),
         };
     }

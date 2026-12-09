@@ -82,13 +82,15 @@ internal sealed class IterativeDeepening
                     var lineMoves = moves[line..];
                     var lineMoveCount = moveCount - line;
                     var lineTableMove = line == 0 ? rootTableMove : FirstMoveAmong(lines, lineMoves[..lineMoveCount]);
+                    var previousLine = line < lines.Length ? lines[line] : null;
                     var (lineMove, lineScore) = SearchRootWithAspiration(
                         negamax,
                         game,
                         lineMoves,
                         lineMoveCount,
                         depth,
-                        line < lines.Length ? lines[line].Score.Value : negamax.RootEvaluation,
+                        previousLine?.Score.Value ?? negamax.RootEvaluation,
+                        previousLine?.PrincipalVariation ?? [],
                         lineTableMove,
                         diversifiedRootMove,
                         line,
@@ -105,7 +107,7 @@ internal sealed class IterativeDeepening
                         }
                     }
 
-                    depthLines.Add(new SearchLine(new Score(lineScore), BuildPrincipalVariation(game, lineMove)));
+                    depthLines.Add(new SearchLine(new Score(lineScore), BuildPrincipalVariation(_transpositions, game, lineMove)));
                 }
 
                 lines = SortedBestFirst(depthLines);
@@ -120,7 +122,7 @@ internal sealed class IterativeDeepening
                 }
                 else if (provenBest is { } proven)
                 {
-                    lines = [new SearchLine(new Score(proven.LowerBound, ScoreBound.Lower), BuildPrincipalVariation(game, proven.Move))];
+                    lines = [new SearchLine(new Score(proven.LowerBound, ScoreBound.Lower), BuildPrincipalVariation(_transpositions, game, proven.Move))];
                 }
 
                 break;
@@ -178,6 +180,7 @@ internal sealed class IterativeDeepening
         int moveCount,
         int depth,
         int previousBestScore,
+        Move[] previousPrincipalVariation,
         Move rootTableMove,
         Move diversifiedRootMove,
         int line,
@@ -191,6 +194,7 @@ internal sealed class IterativeDeepening
         var window = InitialAspirationWindow;
         var alpha = useAspiration ? Math.Max(fullAlpha, previousBestScore - window) : fullAlpha;
         var beta = useAspiration ? Math.Min(fullBeta, previousBestScore + window) : fullBeta;
+        var boundReporter = line == 0 ? reporter : null;
 
         while (true)
         {
@@ -215,11 +219,13 @@ internal sealed class IterativeDeepening
 
             if (bestScore <= alpha)
             {
+                boundReporter?.ReportFailLow(depth, bestScore, previousPrincipalVariation);
                 window = Math.Min(window * 2, MaxAspirationWindow);
                 alpha = Math.Max(fullAlpha, previousBestScore - window);
             }
             else
             {
+                boundReporter?.ReportFailHigh(depth, bestScore, bestMove, game);
                 window = Math.Min(window * 2, MaxAspirationWindow);
                 beta = Math.Min(fullBeta, previousBestScore + window);
             }
@@ -233,7 +239,7 @@ internal sealed class IterativeDeepening
         }
     }
 
-    private Move[] BuildPrincipalVariation(Game game, Move bestMove)
+    internal static Move[] BuildPrincipalVariation(TranspositionTable transpositions, Game game, Move bestMove)
     {
         if (bestMove == Move.NullMove)
         {
@@ -255,7 +261,7 @@ internal sealed class IterativeDeepening
             {
                 var moveCount = game.WriteLegalMoves(moves);
                 var key = Negamax.GetTranspositionKey(game);
-                if (moveCount == 0 || !_transpositions.TryGet(key, out var entry))
+                if (moveCount == 0 || !transpositions.TryGet(key, out var entry))
                 {
                     break;
                 }
