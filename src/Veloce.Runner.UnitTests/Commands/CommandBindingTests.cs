@@ -172,9 +172,9 @@ public class CommandBindingTests
     public async Task SprtBookDefaultsToTheCatalogAndBindsByIdOrFileName()
     {
         await Assert.That((await BindAsync<SprtCommand>("sprt")).BuildRequest().Book).IsEqualTo(OpeningBooks.Sprt);
-        await Assert.That((await BindAsync<SprtCommand>("sprt", "--book", "uho")).BuildRequest().Book).IsEqualTo(OpeningBooks.UhoLichess.Book);
-        var aws = (await BindAsync<SprtCommand>("sprt", "--aws", "--book", "UHO_Lichess_4852_v1.epd")).BuildRequest();
-        await Assert.That(aws.Book).IsEqualTo(OpeningBooks.UhoLichess.Book);
+        await Assert.That((await BindAsync<SprtCommand>("sprt", "--book", "8moves")).BuildRequest().Book).IsEqualTo(OpeningBooks.EightMoves.Book);
+        var aws = (await BindAsync<SprtCommand>("sprt", "--aws", "--book", "8moves_v3.pgn")).BuildRequest();
+        await Assert.That(aws.Book).IsEqualTo(OpeningBooks.EightMoves.Book);
         await Assert.That(aws.Target is Target.Aws).IsTrue();
 
         var unknown = await BindAsync<SprtCommand>("sprt", "--book", "missing.epd");
@@ -191,11 +191,12 @@ public class CommandBindingTests
         var sprt = (await BindAsync<SprtCommand>("sprt", "--rounds", "500")).BuildRequest();
         await Assert.That(match.Sprt).IsNull();
         await Assert.That(match with { Sprt = sprt.Sprt }).IsEqualTo(sprt);
+        await Assert.That(sprt.Book.Token).IsEqualTo(OpeningBooks.UhoLichess.Book.Token);
 
-        var custom = (await BindAsync<MatchCommand>("match", "--rounds", "5000", "--book", "uho", "--aws", "--dirty",
+        var custom = (await BindAsync<MatchCommand>("match", "--rounds", "5000", "--book", "8moves", "--aws", "--dirty",
             "--instance-type", "c7a.16xlarge")).BuildRequest();
         await Assert.That(custom.Play.Rounds).IsEqualTo(5000);
-        await Assert.That(custom.Book).IsEqualTo(OpeningBooks.UhoLichess.Book);
+        await Assert.That(custom.Book).IsEqualTo(OpeningBooks.EightMoves.Book);
         await Assert.That(custom.Source).IsEqualTo(SourcePolicy.Dirty);
         await Assert.That(custom.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch("c7a.16xlarge"), null, LeaseLifetime.Default));
     }

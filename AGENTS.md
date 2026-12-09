@@ -98,7 +98,7 @@ Use the `just sprt*` recipes for local matches. Use `just sprt-aws` or `just spr
 
 The runner uses these settings:
 
-- The opening book defaults to `data/openings/8moves_v3.pgn` at 16 plies. Pass `--book uho` for `UHO_Lichess_4852_v1.epd`, for example `just sprt-dirty --book uho`. `src/Veloce.Runner/Domain/OpeningBooks.cs` pins every known book by SHA-256. Gauntlets always use `8moves_v3.pgn`. Local runs download pinned books that are not in `data/openings/` once into `artifacts/runner/books/` in the main checkout.
+- The opening book for SPRTs and matches defaults to `UHO_Lichess_4852_v1.epd`, an EPD book with no ply limit. Pass `--book 8moves` for `data/openings/8moves_v3.pgn` at 16 plies, for example `just sprt-dirty --book 8moves`. `src/Veloce.Runner/Domain/OpeningBooks.cs` pins every known book by SHA-256. Gauntlets always use `8moves_v3.pgn`. The first local run downloads the UHO book once into `artifacts/runner/books/` in the main checkout, as it does for any pinned book that is not in `data/openings/`.
 - The time control is `5+0.05`. Use `--tc` to override it. The `just sprt-tc` and `just sprt-nonreg-tc` recipes default to `10+0.1`.
 - Adjudication uses `-resign movecount=3 score=1000 twosided=true` and `-maxmoves 200`. It does not use `-draw`.
 - Default concurrency is the host core count minus one, divided by engine threads and rounded down to at least one. The runner counts performance cores on macOS, physical cores on Windows and EC2, and logical CPUs on local Linux. Use `--concurrency` to override the default. Fastchess must report that it started with the planned concurrency for the runner to accept the evidence.

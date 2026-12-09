@@ -56,8 +56,8 @@ public class RunnerImagesTests
         var hosts = new AwsHosts(aws.Leases, new RemoteJobClient(aws.Processes, aws.Clock));
         var target = new Target.Aws(Ec2InstanceType.ForMatch(type), null, LeaseLifetime.Default);
 
-        await Assert.That(() => hosts.Resolve(target, repo, OpeningBooks.Sprt)).Throws<UsageException>().WithMessageContaining("aws-build-image");
-        var host = hosts.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo, OpeningBooks.Sprt);
+        await Assert.That(() => hosts.Resolve(target, repo, OpeningBooks.EightMoves.Book)).Throws<UsageException>().WithMessageContaining("aws-build-image");
+        var host = hosts.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo, OpeningBooks.EightMoves.Book);
         await Assert.That(host.Profile.TargetKey).IsEqualTo($"aws:us-east-2:{type}");
         await Assert.That(host.Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
         await Assert.That(host.Profile.EngineRid).IsEqualTo("linux-x64");
