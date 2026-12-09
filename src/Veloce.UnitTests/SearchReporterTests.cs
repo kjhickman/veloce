@@ -98,6 +98,38 @@ public class SearchReporterTests
         await Assert.That(Fen.Format(game)).IsEqualTo(fen);
     }
 
+    [Test]
+    public async Task Progress_ReportsAtProgressDelayThenOncePerSecond()
+    {
+        var clock = new FakeTimeProvider();
+        var reports = new List<SearchReport>();
+        using var reporter = CreateReporter(clock, reports);
+        var progressCounts = new List<int>();
+
+        foreach (var milliseconds in new[] { 999, 1, 500, 499, 1 })
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(milliseconds));
+            progressCounts.Add(reports.OfType<SearchReport.Progress>().Count());
+        }
+
+        await Assert.That(string.Join(' ', progressCounts)).IsEqualTo("0 1 1 1 2");
+        await Assert.That(string.Join(' ', reports.OfType<SearchReport.Progress>().Select(progress => progress.Elapsed.TotalMilliseconds))).IsEqualTo("1000 2000");
+    }
+
+    [Test]
+    public async Task Dispose_StopsProgressReports()
+    {
+        var clock = new FakeTimeProvider();
+        var reports = new List<SearchReport>();
+        var reporter = CreateReporter(clock, reports);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        reporter.Dispose();
+        clock.Advance(TimeSpan.FromSeconds(5));
+
+        await Assert.That(reports.Count).IsEqualTo(1);
+    }
+
     private static SearchReporter CreateReporter(FakeTimeProvider clock, List<SearchReport> reports)
     {
         var transpositions = new TranspositionTable();

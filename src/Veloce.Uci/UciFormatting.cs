@@ -38,18 +38,18 @@ public static class UciFormatting
             SearchReport.DepthCompleted completed => FormatInfoLines(completed.Result),
             SearchReport.WindowFailed failed => FormatInfoLines(failed.Result),
             SearchReport.CurrentMove(var depth, var move, var number) => [$"info depth {depth} currmove {FormatMove(move)} currmovenumber {number}"],
+            SearchReport.Progress(var nodes, var elapsed, var hashFull) => [$"info {FormatNodeStatistics(nodes, elapsed, hashFull)}"],
             _ => throw new ArgumentOutOfRangeException(nameof(report), "Unknown search report."),
         };
     }
 
     public static string[] FormatInfoLines(SearchResult result)
     {
-        var elapsedMilliseconds = (long)result.Elapsed.TotalMilliseconds;
-        var nodesPerSecond = elapsedMilliseconds > 0 ? result.Nodes * 1000 / elapsedMilliseconds : result.Nodes;
+        var nodeStatistics = FormatNodeStatistics(result.Nodes, result.Elapsed, result.HashFull);
 
         return [.. result.Lines.Select((searchLine, index) =>
         {
-            var line = $"info depth {result.Depth} seldepth {result.SelectiveDepth} multipv {index + 1} score {FormatScore(searchLine.Score)} nodes {result.Nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {result.HashFull}";
+            var line = $"info depth {result.Depth} seldepth {result.SelectiveDepth} multipv {index + 1} score {FormatScore(searchLine.Score)} {nodeStatistics}";
 
             return searchLine.PrincipalVariation.Length > 0
                 ? $"{line} pv {string.Join(' ', searchLine.PrincipalVariation.Select(FormatMove))}"
@@ -65,6 +65,13 @@ public static class UciFormatting
             [var bestMove] => $"bestmove {FormatMove(bestMove)}",
             [var bestMove, var ponderMove, ..] => $"bestmove {FormatMove(bestMove)} ponder {FormatMove(ponderMove)}",
         };
+    }
+
+    private static string FormatNodeStatistics(long nodes, TimeSpan elapsed, int hashFull)
+    {
+        var elapsedMilliseconds = (long)elapsed.TotalMilliseconds;
+        var nodesPerSecond = elapsedMilliseconds > 0 ? nodes * 1000 / elapsedMilliseconds : nodes;
+        return $"nodes {nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {hashFull}";
     }
 
     private static string FormatScore(Score score)

@@ -7,6 +7,8 @@ namespace Veloce.Search;
 
 internal sealed class SearchReporter : IDisposable
 {
+    private static readonly TimeSpan ProgressPeriod = TimeSpan.FromSeconds(1);
+
     private readonly Lock _lock = new();
     private readonly Action<SearchReport> _onReport;
     private readonly TimeProvider _clock;
@@ -14,6 +16,7 @@ internal sealed class SearchReporter : IDisposable
     private readonly TranspositionTable _transpositions;
     private readonly Negamax _negamax;
     private readonly long _start;
+    private readonly ITimer _progressTimer;
     private bool _stopped;
 
     public SearchReporter(SearchReporting reporting, TranspositionTable transpositions, Negamax negamax)
@@ -24,6 +27,7 @@ internal sealed class SearchReporter : IDisposable
         _transpositions = transpositions;
         _negamax = negamax;
         _start = _clock.GetTimestamp();
+        _progressTimer = _clock.CreateTimer(_ => ReportProgress(), null, _progressDelay, ProgressPeriod);
     }
 
     private bool IsLive => _clock.GetElapsedTime(_start) >= _progressDelay;
@@ -63,6 +67,13 @@ internal sealed class SearchReporter : IDisposable
         {
             _stopped = true;
         }
+
+        _progressTimer.Dispose();
+    }
+
+    private void ReportProgress()
+    {
+        Emit(new SearchReport.Progress(ReadNodes(), _clock.GetElapsedTime(_start), _transpositions.HashFull));
     }
 
     private void EmitWindowFailed(int depth, Score bound, Move[] principalVariation)
