@@ -436,7 +436,7 @@ public class VeloceEngineTests
         jitWarmUpEngine.FindBestMove(new SearchLimits(Depth: 1));
         var engine = TestNetworks.MaterialEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.FromMilliseconds(100))));
+        var result = engine.FindBestMove(new SearchLimits(Time: new TimeBudget.Fixed(TimeSpan.FromMilliseconds(100))));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -531,7 +531,7 @@ public class VeloceEngineTests
     {
         var engine = TestNetworks.MaterialEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.MaxValue), Nodes: 2_000));
+        var result = engine.FindBestMove(new SearchLimits(Time: new TimeBudget.Fixed(TimeSpan.MaxValue), Nodes: 2_000));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -542,7 +542,7 @@ public class VeloceEngineTests
     {
         var engine = TestNetworks.MaterialEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(TimeSpan.FromMilliseconds(-5)), Depth: 1));
+        var result = engine.FindBestMove(new SearchLimits(Time: new TimeBudget.Fixed(TimeSpan.FromMilliseconds(-5)), Depth: 1));
 
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
@@ -553,7 +553,7 @@ public class VeloceEngineTests
     {
         var engine = TestNetworks.MaterialEngine();
 
-        var result = engine.FindBestMove(new SearchLimits(Time: TimeBudget.Fixed(Timeout.InfiniteTimeSpan), Depth: 1));
+        var result = engine.FindBestMove(new SearchLimits(Time: new TimeBudget.Fixed(Timeout.InfiniteTimeSpan), Depth: 1));
 
         await Assert.That(result.Depth).IsEqualTo(1);
         await Assert.That(result.BestMove.HasValue).IsTrue();
@@ -564,13 +564,21 @@ public class VeloceEngineTests
     public async Task FindBestMove_WithElapsedSoftLimit_CompletesOnlyFirstDepth()
     {
         var engine = TestNetworks.MaterialEngine();
-        var budget = new TimeBudget(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
+        var budget = new TimeBudget.Clock(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 4, Time: budget));
 
         await Assert.That(result.Depth).IsEqualTo(1);
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    [Arguments(-1L)]
+    [Arguments(-10_000L)]
+    public async Task ClockTimeBudget_WithNegativeSoftLimit_Throws(long softTicks)
+    {
+        await Assert.That(() => new TimeBudget.Clock(Soft: TimeSpan.FromTicks(softTicks), Hard: TimeSpan.FromMinutes(1))).Throws<ArgumentOutOfRangeException>();
     }
 
     [Test]
@@ -627,7 +635,7 @@ public class VeloceEngineTests
     {
         var engine = TestNetworks.MaterialEngine();
         engine.SetThreadCount(4);
-        var budget = new TimeBudget(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
+        var budget = new TimeBudget.Clock(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
 
         var start = Stopwatch.GetTimestamp();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(11));
@@ -658,7 +666,7 @@ public class VeloceEngineTests
     {
         var engine = TestNetworks.MaterialEngine();
         engine.SetThreadCount(4);
-        var budget = TimeBudget.Fixed(TimeSpan.FromMilliseconds(200));
+        var budget = new TimeBudget.Fixed(TimeSpan.FromMilliseconds(200));
 
         var start = Stopwatch.GetTimestamp();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
