@@ -39,20 +39,23 @@ public class SearchSessionTests
     }
 
     [Test]
-    public async Task Search_WithZeroProgressDelay_PrintsSearchProgressBeforeBestMove()
+    [Arguments(SearchReportingTests.FailLowFen, "upperbound")]
+    [Arguments(SearchReportingTests.FailHighFen, "lowerbound")]
+    public async Task Search_WithZeroProgressDelay_PrintsCurrentMovesAndFailedBoundBeforeBestMove(string fen, string bound)
     {
         var engine = TestNetworks.MaterialEngine();
-        engine.SetPosition(Fen.Parse(SearchReportingTests.FailLowFen));
+        engine.SetPosition(Fen.Parse(fen));
         using var writer = new StringWriter();
         var output = new UciWriter(writer);
         var session = new SearchSession(output, engine, (limits, reporting, token) =>
             engine.FindBestMove(limits, reporting with { ProgressDelay = TimeSpan.Zero }, token));
 
-        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "depth", "4"]);
+        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "depth", "8"]);
         await session.WaitForSearchAsync();
 
         var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        await Assert.That(lines.Any(line => Regex.IsMatch(line, "^info depth [1-4] currmove [a-h][1-8][a-h][1-8][qrbn]? currmovenumber [1-9][0-9]*$"))).IsTrue();
+        await Assert.That(lines.Any(line => Regex.IsMatch(line, "^info depth [1-8] currmove [a-h][1-8][a-h][1-8][qrbn]? currmovenumber [1-9][0-9]*$"))).IsTrue();
+        await Assert.That(lines[..^2].Any(line => Regex.IsMatch(line, $"^info depth [2-8] seldepth \\d+ multipv 1 score (cp|mate) -?\\d+ {bound} nodes \\d+ .* pv "))).IsTrue();
         await Assert.That(lines[^1]).StartsWith("bestmove ");
     }
 

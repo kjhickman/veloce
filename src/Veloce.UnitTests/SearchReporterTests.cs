@@ -1,5 +1,8 @@
 using ChessLite;
+using ChessLite.Movement;
+using ChessLite.Parsing;
 using Microsoft.Extensions.Time.Testing;
+using TUnit.Assertions.Enums;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
@@ -37,6 +40,62 @@ public class SearchReporterTests
 
         await Assert.That(reports.Count).IsEqualTo(1);
         await Assert.That(reports[0] is SearchReport.DepthCompleted { Result.Depth: 1 }).IsTrue();
+    }
+
+    [Test]
+    public async Task ReportWindowFailures_BeforeProgressDelay_ReportNothing()
+    {
+        var clock = new FakeTimeProvider();
+        var reports = new List<SearchReport>();
+        var game = new Game();
+        var move = TestMoves.Find(game, "e2e4");
+        using var reporter = CreateReporter(clock, reports);
+
+        clock.Advance(TimeSpan.FromMilliseconds(999));
+        reporter.ReportFailLow(4, -30, [move]);
+        reporter.ReportFailHigh(4, 30, move, game);
+
+        await Assert.That(reports).IsEmpty();
+    }
+
+    [Test]
+    public async Task ReportFailLow_ReportsUpperBoundWithThePreviousPrincipalVariationAsIs()
+    {
+        var clock = new FakeTimeProvider();
+        var reports = new List<SearchReport>();
+        var game = new Game();
+        var firstMove = TestMoves.Find(game, "d2d4");
+        game.MakeMove(firstMove);
+        Move[] previousPrincipalVariation = [firstMove, TestMoves.Find(game, "d7d5")];
+        using var reporter = CreateReporter(clock, reports);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        reporter.ReportFailLow(6, -45, previousPrincipalVariation);
+
+        var failed = reports.OfType<SearchReport.WindowFailed>().Single().Result;
+        await Assert.That(failed.Depth).IsEqualTo(6);
+        await Assert.That(failed.Score).IsEqualTo(new Score(-45, ScoreBound.Upper));
+        await Assert.That(failed.PrincipalVariation).IsEquivalentTo(previousPrincipalVariation, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ReportFailHigh_ReportsLowerBoundLedByCuttingMove()
+    {
+        var clock = new FakeTimeProvider();
+        var reports = new List<SearchReport>();
+        var game = new Game();
+        var fen = Fen.Format(game);
+        var cuttingMove = TestMoves.Find(game, "g1f3");
+        using var reporter = CreateReporter(clock, reports);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        reporter.ReportFailHigh(6, 45, cuttingMove, game);
+
+        var failed = reports.OfType<SearchReport.WindowFailed>().Single().Result;
+        await Assert.That(failed.Depth).IsEqualTo(6);
+        await Assert.That(failed.Score).IsEqualTo(new Score(45, ScoreBound.Lower));
+        await Assert.That(failed.PrincipalVariation[0]).IsEqualTo(cuttingMove);
+        await Assert.That(Fen.Format(game)).IsEqualTo(fen);
     }
 
     private static SearchReporter CreateReporter(FakeTimeProvider clock, List<SearchReport> reports)

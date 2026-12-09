@@ -1,3 +1,4 @@
+using ChessLite;
 using ChessLite.Movement;
 using Veloce.Engine;
 using Veloce.Search.Transposition;
@@ -40,12 +41,33 @@ internal sealed class SearchReporter : IDisposable
         }
     }
 
+    public void ReportFailLow(int depth, int failSoftScore, Move[] previousPrincipalVariation)
+    {
+        if (IsLive)
+        {
+            EmitWindowFailed(depth, new Score(failSoftScore, ScoreBound.Upper), previousPrincipalVariation);
+        }
+    }
+
+    public void ReportFailHigh(int depth, int failSoftScore, Move cuttingMove, Game game)
+    {
+        if (IsLive)
+        {
+            EmitWindowFailed(depth, new Score(failSoftScore, ScoreBound.Lower), IterativeDeepening.BuildPrincipalVariation(_transpositions, game, cuttingMove));
+        }
+    }
+
     public void Dispose()
     {
         lock (_lock)
         {
             _stopped = true;
         }
+    }
+
+    private void EmitWindowFailed(int depth, Score bound, Move[] principalVariation)
+    {
+        Emit(new SearchReport.WindowFailed(Measure(depth, [new SearchLine(bound, principalVariation)])));
     }
 
     private SearchResult Measure(int depth, SearchLine[] lines)

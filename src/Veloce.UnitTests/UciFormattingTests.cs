@@ -116,6 +116,16 @@ public class UciFormattingTests
     }
 
     [Test]
+    [Arguments(-57, "cp -57")]
+    [Arguments(-99_996, "mate -2")]
+    public async Task FormatReport_WindowFailedWithUpperBound_AppendsUpperBound(int value, string expectedScore)
+    {
+        var result = new SearchResult(6, 9, 100, TimeSpan.Zero, 0, [new SearchLine(new Score(value, ScoreBound.Upper), [])]);
+
+        await Assert.That(UciFormatting.FormatReport(new SearchReport.WindowFailed(result)).Single()).IsEqualTo($"info depth 6 seldepth 9 multipv 1 score {expectedScore} upperbound nodes 100 nps 100 time 0 hashfull 0");
+    }
+
+    [Test]
     public async Task FormatBestMove_WithPonderMove_AppendsPonder()
     {
         var game = new Game();

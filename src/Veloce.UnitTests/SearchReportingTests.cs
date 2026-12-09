@@ -23,6 +23,7 @@ public class SearchReportingTests
         var reported = Engine(fen).FindBestMove(limits, new SearchReporting(reports.Add) { ProgressDelay = TimeSpan.Zero });
 
         await Assert.That(reports.OfType<SearchReport.CurrentMove>()).IsNotEmpty();
+        await Assert.That(reports.OfType<SearchReport.WindowFailed>()).IsNotEmpty();
         await Assert.That(reported.Lines.Length).IsEqualTo(multiPv);
         await Assert.That(reported.Nodes).IsEqualTo(silent.Nodes);
         await Assert.That(Describe(reported.Lines)).IsEqualTo(Describe(silent.Lines));
@@ -54,6 +55,56 @@ public class SearchReportingTests
         }
 
         await Assert.That(reports.OfType<SearchReport.DepthCompleted>().Count()).IsEqualTo(6);
+    }
+
+    [Test]
+    [Arguments(FailLowFen, ScoreBound.Upper)]
+    [Arguments(FailHighFen, ScoreBound.Lower)]
+    public async Task FindBestMove_WhenRootScoreLeavesTheWindow_ReportsTheBoundBeforeCompletingThatDepth(string fen, ScoreBound expectedBound)
+    {
+        var reports = new List<SearchReport>();
+
+        Engine(fen).FindBestMove(new SearchLimits(Depth: 8), new SearchReporting(reports.Add) { ProgressDelay = TimeSpan.Zero });
+
+        var failedIndex = reports.FindIndex(report => report is SearchReport.WindowFailed failed && failed.Result.Score.Bound == expectedBound);
+        await Assert.That(failedIndex).IsGreaterThan(0);
+        var failed = ((SearchReport.WindowFailed)reports[failedIndex]).Result;
+        var previous = reports.Take(failedIndex).OfType<SearchReport.DepthCompleted>().Last().Result;
+        var next = reports.Skip(failedIndex).OfType<SearchReport.DepthCompleted>().First().Result;
+        await Assert.That(previous.Depth).IsEqualTo(failed.Depth - 1);
+        await Assert.That(next.Depth).IsEqualTo(failed.Depth);
+        await Assert.That(expectedBound == ScoreBound.Upper ? failed.Score.Value < previous.Score.Value : failed.Score.Value > previous.Score.Value).IsTrue();
+        await Assert.That(failed.PrincipalVariation).IsNotEmpty();
+        await Assert.That(reports.OfType<SearchReport.DepthCompleted>().All(completed => completed.Result.Score.Bound == ScoreBound.Exact)).IsTrue();
+    }
+
+    [Test]
+    [Arguments(FailLowFen)]
+    [Arguments(FailHighFen)]
+    public async Task FindBestMove_WithMultiPvAndZeroProgressDelay_ReportsFailedWindowsOnlyForTheFirstLine(string fen)
+    {
+        var reports = new List<SearchReport>();
+
+        Engine(fen).FindBestMove(new SearchLimits(Depth: 8, MultiPv: 3), new SearchReporting(reports.Add) { ProgressDelay = TimeSpan.Zero });
+
+        var runStart = 0;
+        var previousNumber = 0;
+        var failedRunStarts = new List<int>();
+        foreach (var report in reports)
+        {
+            if (report is SearchReport.CurrentMove currentMove)
+            {
+                runStart = currentMove.Number == previousNumber + 1 ? runStart : currentMove.Number;
+                previousNumber = currentMove.Number;
+            }
+            else if (report is SearchReport.WindowFailed)
+            {
+                failedRunStarts.Add(runStart);
+            }
+        }
+
+        await Assert.That(failedRunStarts).IsNotEmpty();
+        await Assert.That(failedRunStarts.All(start => start == 1)).IsTrue();
     }
 
     [Test]

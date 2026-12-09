@@ -4,4 +4,5 @@ public enum ScoreBound
 {
     Exact,
     Lower,
+    Upper,
 }
