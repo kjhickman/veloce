@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
 using ChessLite;
 using ChessLite.Parsing;
 using Veloce.Engine;
 using Veloce.Uci;
+using Veloce.Uci.Commands;
 
 namespace Veloce.UnitTests;
 
@@ -34,6 +36,24 @@ public class SearchSessionTests
         await Assert.That(cancellation.IsCancellationRequested).IsFalse();
         await Assert.That(lines[^1]).IsEqualTo("bestmove e2e4");
         await Assert.That(session.WaitForSearchAsync().IsCompleted).IsTrue();
+    }
+
+    [Test]
+    public async Task Search_WithZeroProgressDelay_PrintsSearchProgressBeforeBestMove()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse(SearchReportingTests.FailLowFen));
+        using var writer = new StringWriter();
+        var output = new UciWriter(writer);
+        var session = new SearchSession(output, engine, (limits, reporting, token) =>
+            engine.FindBestMove(limits, reporting with { ProgressDelay = TimeSpan.Zero }, token));
+
+        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "depth", "4"]);
+        await session.WaitForSearchAsync();
+
+        var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        await Assert.That(lines.Any(line => Regex.IsMatch(line, "^info depth [1-4] currmove [a-h][1-8][a-h][1-8][qrbn]? currmovenumber [1-9][0-9]*$"))).IsTrue();
+        await Assert.That(lines[^1]).StartsWith("bestmove ");
     }
 
     [Test]

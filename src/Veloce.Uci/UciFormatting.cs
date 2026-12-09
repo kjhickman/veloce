@@ -36,6 +36,7 @@ public static class UciFormatting
         return report switch
         {
             SearchReport.DepthCompleted completed => FormatInfoLines(completed.Result),
+            SearchReport.CurrentMove(var depth, var move, var number) => [$"info depth {depth} currmove {FormatMove(move)} currmovenumber {number}"],
             _ => throw new ArgumentOutOfRangeException(nameof(report), "Unknown search report."),
         };
     }
