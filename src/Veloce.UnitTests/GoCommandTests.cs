@@ -282,7 +282,7 @@ public class GoCommandTests
         var session = new SearchSession(output, engine, (limits, _, _) =>
         {
             searched = limits;
-            return new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []);
+            return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
         await GoCommand.HandleAsync(engine, session, output, 0, "go ponder wtime 60000 btime 60000 searchmoves h2h3".Split(' '));
@@ -299,7 +299,7 @@ public class GoCommandTests
         var engine = new VeloceEngine();
         using var transcript = new StringWriter();
         var output = new UciWriter(transcript);
-        var session = new SearchSession(output, engine, (_, _, _) => new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []));
+        var session = new SearchSession(output, engine, (_, _, _) => new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]));
 
         await GoCommand.HandleAsync(engine, session, output, 0, ["go", "ponder"]);
         var pendingBeforePerft = session.PendingPonderHit;
@@ -367,7 +367,7 @@ public class GoCommandTests
                 searched.Add(Describe(limits)!.Value);
             }
 
-            return new SearchResult(0, 0, new Score(0), 0, TimeSpan.Zero, 0, []);
+            return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
         await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds, command.Split(' '));

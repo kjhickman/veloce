@@ -14,7 +14,7 @@ public class SearchSessionTests
         var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var move = TestMoves.Find(new Game(), "e2e4");
-        var result = new SearchResult(1, 1, new Score(0), 1, TimeSpan.Zero, 0, [move]);
+        var result = new SearchResult(1, 1, 1, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [move])]);
         var session = new SearchSession(new UciWriter(writer), new VeloceEngine(), (_, _, token) =>
         {
             started.SetResult(token);

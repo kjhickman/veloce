@@ -5,11 +5,14 @@ namespace Veloce.Engine;
 public sealed record SearchResult(
     int Depth,
     int SelectiveDepth,
-    Score Score,
     long Nodes,
     TimeSpan Elapsed,
     int HashFull,
-    Move[] PrincipalVariation)
+    SearchLine[] Lines)
 {
+    public Score Score => Lines[0].Score;
+
+    public Move[] PrincipalVariation => Lines[0].PrincipalVariation;
+
     public Move? BestMove => PrincipalVariation.Length > 0 ? PrincipalVariation[0] : null;
 }
