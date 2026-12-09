@@ -38,14 +38,14 @@ public static class UciFormatting
             SearchReport.DepthCompleted completed => FormatInfoLines(completed.Result),
             SearchReport.WindowFailed failed => FormatInfoLines(failed.Result),
             SearchReport.CurrentMove(var depth, var move, var number) => [$"info depth {depth} currmove {FormatMove(move)} currmovenumber {number}"],
-            SearchReport.Progress(var nodes, var elapsed, var hashFull) => [$"info {FormatNodeStatistics(nodes, elapsed, hashFull)}"],
+            SearchReport.Progress progress => [$"info {FormatNodeStatistics(progress.Nodes, progress.Elapsed, progress.HashFull, progress.TablebaseHits)}"],
             _ => throw new ArgumentOutOfRangeException(nameof(report), "Unknown search report."),
         };
     }
 
     public static string[] FormatInfoLines(SearchResult result)
     {
-        var nodeStatistics = FormatNodeStatistics(result.Nodes, result.Elapsed, result.HashFull);
+        var nodeStatistics = FormatNodeStatistics(result.Nodes, result.Elapsed, result.HashFull, result.TablebaseHits);
 
         return [.. result.Lines.Select((searchLine, index) =>
         {
@@ -67,11 +67,11 @@ public static class UciFormatting
         };
     }
 
-    private static string FormatNodeStatistics(long nodes, TimeSpan elapsed, int hashFull)
+    private static string FormatNodeStatistics(long nodes, TimeSpan elapsed, int hashFull, long tablebaseHits)
     {
         var elapsedMilliseconds = (long)elapsed.TotalMilliseconds;
         var nodesPerSecond = elapsedMilliseconds > 0 ? nodes * 1000 / elapsedMilliseconds : nodes;
-        return $"nodes {nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {hashFull}";
+        return $"nodes {nodes} nps {nodesPerSecond} time {elapsedMilliseconds} hashfull {hashFull} tbhits {tablebaseHits}";
     }
 
     private static string FormatScore(Score score)
