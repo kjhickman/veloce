@@ -49,7 +49,7 @@ internal sealed class IterativeDeepening
         var legalMoveCount = game.WriteLegalMoves(moves);
         if (legalMoveCount == 0)
         {
-            return new SearchResult(0, 0, new Score(Negamax.EvaluateTerminal(game, 0)), negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, []);
+            return new SearchResult(0, 0, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]);
         }
 
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
@@ -93,7 +93,7 @@ internal sealed class IterativeDeepening
                 }
 
                 principalVariation = BuildPrincipalVariation(game, bestMove);
-                onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, bestScore, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation));
+                onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(bestScore, principalVariation)]));
             }
             catch (Exception ex) when (ex is Negamax.NodeLimitReachedException
                 || ex is OperationCanceledException && token.IsCancellationRequested)
@@ -109,7 +109,7 @@ internal sealed class IterativeDeepening
             }
         }
 
-        return new SearchResult(completedDepth, negamax.SelectiveDepth, bestScore, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, principalVariation);
+        return new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(bestScore, principalVariation)]);
     }
 
     private static int RestrictRootMoves(Span<Move> moves, IReadOnlyList<Move> searchMoves)
