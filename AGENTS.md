@@ -163,6 +163,10 @@ For search or evaluation changes, add at least one focused test when the behavio
 
 Conventional Commits subject line only (e.g. `fix: deterministic zobrist keys`). Aim for 50 characters, 72 at most. No body.
 
+## Merging Pull Requests
+
+Merge pull requests with a rebase merge, not a squash merge, so each commit lands on `main` as written.
+
 ## Verification Checklist
 
 Before reporting success:
