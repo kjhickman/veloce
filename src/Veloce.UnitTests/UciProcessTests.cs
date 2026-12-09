@@ -16,6 +16,8 @@ public class UciProcessTests
     private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
     private const int PawnCentipawns = 100;
 
+    private static readonly string ThreePieceTables = Path.Combine(AppContext.BaseDirectory, "TestData", "Syzygy");
+
     [Test]
     public async Task UciProcess_FirstSearch_MatchesFreshEngine()
     {
@@ -101,6 +103,10 @@ public class UciProcessTests
             "option name MultiPV type spin default 1 min 1 max 256",
             "option name Move Overhead type spin default 10 min 0 max 5000",
             "option name EvalFile type string default <empty>",
+            "option name SyzygyPath type string default <empty>",
+            "option name SyzygyProbeDepth type spin default 1 min 1 max 100",
+            "option name Syzygy50MoveRule type check default true",
+            "option name SyzygyProbeLimit type spin default 7 min 0 max 7",
         ];
         await Assert.That(Regex.IsMatch(output[0], "^id name Veloce \\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?$")).IsTrue();
         await Assert.That(output.Where(line => line.StartsWith("option ", StringComparison.Ordinal))).IsEquivalentTo(expectedOptions);
@@ -708,6 +714,47 @@ public class UciProcessTests
 
         await Assert.That(prematureBestMove).IsNull();
         await Assert.That(bestMove).IsEqualTo("bestmove 0000");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_SyzygyPathAtAWonRoot_ReportsTablebaseScoreAndHitsAndPlaysAWinningMove()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"setoption name SyzygyPath value {ThreePieceTables}");
+        await SendLine(process, "position fen 4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
+        await SendLine(process, "go depth 4");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(Regex.IsMatch(output[^2], $"^info depth 4 seldepth \\d+ multipv 1 score cp {Score.TablebaseWin} nodes \\d+ nps \\d+ time \\d+ hashfull \\d+ tbhits 6 pv e1[df]2( |$)")).IsTrue();
+        await Assert.That(Regex.IsMatch(output[^1], "^bestmove e1[df]2( |$)")).IsTrue();
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_SetOptionSyzygyPathDuringSearch_StopsTheSearchBeforeItUnloadsTheTables()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"setoption name SyzygyPath value {ThreePieceTables}");
+        await SendLine(process, "setoption name Threads value 4");
+        await SendLine(process, "position fen 4k3/8/8/8/8/4K3/8/R6n w - - 0 1");
+        await SendLine(process, "go infinite");
+        await ReadUntil(process, line => Regex.IsMatch(line, "^info depth \\d+ .* tbhits [1-9]"));
+        await SendLine(process, "setoption name SyzygyPath value <empty>");
+        var stopped = await ReadUntilBestMove(process);
+        await SendLine(process, "go depth 3");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertBestMoveLine(stopped[^1]);
+        await Assert.That(output[^2]).Contains(" tbhits 0 ");
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
