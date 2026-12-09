@@ -15,18 +15,20 @@ internal sealed class SearchReporter : IDisposable
     private readonly TimeSpan _progressDelay;
     private readonly TranspositionTable _transpositions;
     private readonly Negamax _negamax;
+    private readonly SearchTablebases _tablebases;
     private readonly SearchDeadline _deadline;
     private readonly long _start;
     private readonly ITimer _progressTimer;
     private bool _stopped;
 
-    public SearchReporter(SearchReporting reporting, TranspositionTable transpositions, Negamax negamax, SearchDeadline deadline)
+    public SearchReporter(SearchReporting reporting, TranspositionTable transpositions, Negamax negamax, SearchTablebases tablebases, SearchDeadline deadline)
     {
         _onReport = reporting.OnReport;
         _clock = reporting.Clock;
         _progressDelay = reporting.ProgressDelay;
         _transpositions = transpositions;
         _negamax = negamax;
+        _tablebases = tablebases;
         _deadline = deadline;
         _start = _clock.GetTimestamp();
         _progressTimer = _clock.CreateTimer(_ => ReportProgress(), null, _progressDelay, ProgressPeriod);
@@ -85,7 +87,7 @@ internal sealed class SearchReporter : IDisposable
 
     private SearchResult Measure(int depth, SearchLine[] lines)
     {
-        return new SearchResult(depth, _negamax.SelectiveDepth, ReadNodes(), _clock.GetElapsedTime(_start), _transpositions.HashFull, lines) { TablebaseHits = _deadline.TablebaseHits };
+        return new SearchResult(depth, _negamax.SelectiveDepth, ReadNodes(), _clock.GetElapsedTime(_start), _transpositions.HashFull, _tablebases.Reported(lines)) { TablebaseHits = _deadline.TablebaseHits };
     }
 
     private long ReadNodes() => _deadline.Nodes;

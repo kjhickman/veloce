@@ -1,4 +1,5 @@
 using ChessLite;
+using ChessLite.Movement;
 using ChessLite.Parsing;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
@@ -15,6 +16,13 @@ public class SyzygySearchTests
     private const string QueenTakesKnightWithMate = "5n1k/8/7K/8/8/8/8/5Q2 w - - 0 1";
     private const string OnlyMoveTakesKnightIntoLostTable = "6Nk/8/5K2/8/8/8/8/7R b - - 0 1";
 
+    private const string KingAndPawnWinsOnlyByKingAdvance = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+    private const string KingAndPawnDraw = "8/8/8/8/8/4k3/4P3/4K3 w - - 0 1";
+    private const string QueenLoss = "8/8/8/8/8/8/1k6/3QK3 b - - 0 1";
+    private const string QueenWinTooLateForTheFiftyMoveRule = "8/8/8/8/8/8/1k6/3QK3 w - - 98 80";
+    private const string PawnPushOrKingMoveWins = "4k3/8/4K3/8/4P3/8/8/8 w - - 0 1";
+
+    private static readonly string[] KingAdvances = ["e1d2", "e1f2"];
     private static readonly string ThreePieceTables = Path.Combine(AppContext.BaseDirectory, "TestData", "Syzygy");
 
     [Test]
@@ -137,14 +145,159 @@ public class SyzygySearchTests
         var probing = new SyzygyProbing(tables, SyzygyProbing.DefaultProbeDepth, SyzygyProbing.DefaultProbeLimit, UseRule50: true);
         using var deadline = new SearchDeadline(CancellationToken.None);
         var helper = IterativeDeepening.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, helperNumber: 1)
-            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 4), probing, deadline);
+            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 4), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline);
         var completed = new List<SearchResult>();
 
         IterativeDeepening.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, TestReports.OnDepthCompleted(completed.Add))
-            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 1), probing, deadline);
+            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 1), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline);
 
         await Assert.That(helper.TablebaseHits).IsGreaterThan(0);
         await Assert.That(completed[0].TablebaseHits).IsEqualTo(helper.TablebaseHits);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenTheRootIsAWonTable_PlaysAWinningMoveAndReportsATablebaseWin()
+    {
+        var completed = new List<SearchResult>();
+
+        var result = EngineWithTables(KingAndPawnWinsOnlyByKingAdvance).FindBestMove(new SearchLimits(Depth: 4), TestReports.OnDepthCompleted(completed.Add));
+
+        await Assert.That(KingAdvances).Contains(result.BestMove!.Value.ToString());
+        await Assert.That(result.Score).IsEqualTo(new Score(Score.TablebaseWin));
+        await Assert.That(result.Score.MateIn).IsNull();
+        await Assert.That(result.TablebaseHits).IsEqualTo(6);
+        await Assert.That(completed.Select(depth => depth.Score).Distinct()).IsEquivalentTo(new[] { new Score(Score.TablebaseWin) });
+        await Assert.That(completed.Select(depth => depth.TablebaseHits).Distinct()).IsEquivalentTo(new[] { 6L });
+    }
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    public async Task FindBestMove_WhenTheRootIsAWonTableAndTheEvaluationIsRandom_PlaysAWinningMove(int networkSeed)
+    {
+        var engine = RandomEvaluationEngineWithTables(KingAndPawnWinsOnlyByKingAdvance, networkSeed);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3));
+
+        await Assert.That(KingAdvances).Contains(result.BestMove!.Value.ToString());
+        await Assert.That(result.Score).IsEqualTo(new Score(Score.TablebaseWin));
+    }
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    public async Task FindBestMove_WithMultiPvAtAWonRootAndARandomEvaluation_ListsWinningMovesFirst(int networkSeed)
+    {
+        var engine = RandomEvaluationEngineWithTables(KingAndPawnWinsOnlyByKingAdvance, networkSeed);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3, MultiPv: 6));
+
+        await Assert.That(result.Lines.Take(2).Select(line => line.PrincipalVariation[0].ToString())).IsEquivalentTo(KingAdvances);
+        await Assert.That(result.Lines.Select(line => line.Score.Value)).IsEquivalentTo(
+            new[] { Score.TablebaseWin, Score.TablebaseWin, 0, 0, 0, 0 },
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenTheRootIsAWonTableOnFourThreads_ProbesTheRootOnce()
+    {
+        var engine = EngineWithTables(KingAndPawnWinsOnlyByKingAdvance);
+        engine.SetThreadCount(4);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 6));
+
+        await Assert.That(KingAdvances).Contains(result.BestMove!.Value.ToString());
+        await Assert.That(result.Score).IsEqualTo(new Score(Score.TablebaseWin));
+        await Assert.That(result.TablebaseHits).IsEqualTo(6);
+    }
+
+    [Test]
+    [Arguments("e2e4 e1d2", "e1d2", Score.TablebaseWin)]
+    [Arguments("e2e4 e1d1", null, 0)]
+    public async Task FindBestMove_WithSearchMovesAtAWonRoot_KeepsTheBestOutcomeAmongThem(string searchMoves, string? expectedBestMove, int expectedScore)
+    {
+        var engine = EngineWithTables(KingAndPawnWinsOnlyByKingAdvance);
+        var allowed = searchMoves.Split(' ');
+        var limits = new SearchLimits(Depth: 4, SearchMoves: [.. allowed.Select(move => TestMoves.Find(new Game(Fen.Parse(KingAndPawnWinsOnlyByKingAdvance)), move))]);
+
+        var result = engine.FindBestMove(limits);
+
+        await Assert.That(expectedBestMove is null ? allowed : [expectedBestMove]).Contains(result.BestMove!.Value.ToString());
+        await Assert.That(result.Score).IsEqualTo(new Score(expectedScore));
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenTheRootIsADrawnTable_ReportsADraw()
+    {
+        var result = EngineWithTables(KingAndPawnDraw).FindBestMove(new SearchLimits(Depth: 4));
+
+        await Assert.That(result.Score).IsEqualTo(new Score(0));
+        await Assert.That(result.TablebaseHits).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task FindBestMove_WhenTheRootIsALostTable_ReportsATablebaseLossNotAMate()
+    {
+        var result = EngineWithTables(QueenLoss).FindBestMove(new SearchLimits(Depth: 4));
+
+        await Assert.That(result.Score).IsEqualTo(new Score(-Score.TablebaseWin));
+        await Assert.That(result.Score.MateIn).IsNull();
+    }
+
+    [Test]
+    [Arguments(true, SyzygyWdl.CursedWin, 0)]
+    [Arguments(false, SyzygyWdl.Win, Score.TablebaseWin)]
+    public async Task FindBestMove_WhenTheWinComesTooLateForTheFiftyMoveRule_IsADrawOnlyUnderTheRule(bool useRule50, SyzygyWdl expectedOutcome, int expectedScore)
+    {
+        var engine = EngineWithTables(QueenWinTooLateForTheFiftyMoveRule);
+        engine.SetSyzygy50MoveRule(useRule50);
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 4));
+
+        await Assert.That(RootOutcomes(QueenWinTooLateForTheFiftyMoveRule, useRule50)[result.BestMove!.Value.ToString()]).IsEqualTo(expectedOutcome);
+        await Assert.That(result.Score).IsEqualTo(new Score(expectedScore));
+    }
+
+    [Test]
+    public async Task FindBestMove_WithOnlyWdlTablesAtAWonRoot_KeepsProbingInTheSearch()
+    {
+        using var directory = new TempDirectory();
+        foreach (var file in Directory.GetFiles(ThreePieceTables, "*.rtbw"))
+        {
+            File.Copy(file, Path.Combine(directory.Path, Path.GetFileName(file)));
+        }
+
+        var engine = new VeloceEngine();
+        engine.SetSyzygyPath(directory.Path);
+        engine.SetPosition(Fen.Parse(KingAndPawnWinsOnlyByKingAdvance));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 6));
+        engine.SetSyzygyPath(null);
+
+        await Assert.That(KingAdvances).Contains(result.BestMove!.Value.ToString());
+        await Assert.That(result.Score).IsEqualTo(new Score(Score.TablebaseWin));
+        await Assert.That(result.TablebaseHits).IsGreaterThan(6);
+    }
+
+    [Test]
+    public async Task At_AfterThePositionRepeated_KeepsOnlyTheFastestWin()
+    {
+        using var tables = SyzygyTablebases.Load(ThreePieceTables);
+        var probing = new SyzygyProbing(tables, SyzygyProbing.DefaultProbeDepth, SyzygyProbing.DefaultProbeLimit, UseRule50: true);
+        var fresh = new Game(Fen.Parse(PawnPushOrKingMoveWins));
+        var repeated = new Game(Fen.Parse(PawnPushOrKingMoveWins));
+        foreach (var move in (string[])["e6d6", "e8d8", "d6e6", "d8e8"])
+        {
+            repeated.MakeUciMove(move);
+        }
+
+        var freshBest = BestRankedMoves(SearchTablebases.At(fresh, probing), fresh);
+        var repeatedBest = BestRankedMoves(SearchTablebases.At(repeated, probing), repeated);
+
+        await Assert.That(freshBest).Contains("e4e5").And.Contains("e6d6");
+        await Assert.That(repeatedBest).IsEquivalentTo(new[] { "e4e5" });
     }
 
     [Test]
@@ -165,6 +318,30 @@ public class SyzygySearchTests
 
         await Assert.That(score).IsEqualTo(expectedScore);
         await Assert.That(bound.ToString()).IsEqualTo(expectedBound);
+    }
+
+    private static string[] BestRankedMoves(SearchTablebases tablebases, Game game)
+    {
+        var moves = new Move[SyzygyTablebases.MaxRootMoves];
+        var moveCount = game.WriteLegalMoves(moves);
+        tablebases.SortBestFirst(moves.AsSpan(0, moveCount));
+        return [.. moves[..tablebases.BestRankCount(moves.AsSpan(0, moveCount))].Select(move => move.ToString())];
+    }
+
+    private static Dictionary<string, SyzygyWdl> RootOutcomes(string fen, bool useRule50)
+    {
+        using var tables = SyzygyTablebases.Load(ThreePieceTables);
+        var rootMoves = new SyzygyRootMove[SyzygyTablebases.MaxRootMoves];
+        tables.ProbeRoot(new Game(Fen.Parse(fen)), hasRepeated: false, useRule50, rootMoves, out var count);
+        return rootMoves[..count].ToDictionary(rootMove => rootMove.Move.ToString(), rootMove => rootMove.Wdl);
+    }
+
+    private static VeloceEngine RandomEvaluationEngineWithTables(string fen, int networkSeed)
+    {
+        var engine = TestNetworks.Engine(TestNetworks.RandomFile(networkSeed));
+        engine.SetSyzygyPath(ThreePieceTables);
+        engine.SetPosition(Fen.Parse(fen));
+        return engine;
     }
 
     private static VeloceEngine EngineWithTables(string fen)
