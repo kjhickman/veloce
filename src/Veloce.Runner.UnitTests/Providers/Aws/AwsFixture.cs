@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Providers.Aws;
+using Veloce.Runner.Remote;
 
-namespace Veloce.Runner.UnitTests.Aws;
+namespace Veloce.Runner.UnitTests.Providers.Aws;
 
 internal sealed class AwsFixture : IDisposable
 {
@@ -31,11 +32,13 @@ internal sealed class AwsFixture : IDisposable
         Processes = new FakeProcesses { Capture = (start, ct, _) => Task.FromResult(Capture(start, ct)) };
         Cli = new AwsCli(Processes);
         Leases = new Ec2Leases(Cli, Processes, http, Clock);
+        Provider = new AwsProvider(Leases, new RunnerImages(Cli, Leases, Processes, Clock), new RemoteJobClient(Processes, Clock));
     }
 
     public FakeProcesses Processes { get; }
     public AwsCli Cli { get; }
     public Ec2Leases Leases { get; }
+    public AwsProvider Provider { get; }
     public TimeProvider Clock { get; } = new FixedClock();
     public List<ProcessStartInfo> Calls { get; } = [];
     public List<(string Path, string Json, CancellationToken Token)> Launches { get; } = [];

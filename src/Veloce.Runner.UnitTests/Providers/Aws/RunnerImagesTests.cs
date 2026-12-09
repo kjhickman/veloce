@@ -1,12 +1,12 @@
 using System.IO.Compression;
 using System.Text.Json;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Providers.Aws;
 using Veloce.Runner.Remote;
 using Veloce.Runner.Workspace;
 
-namespace Veloce.Runner.UnitTests.Aws;
+namespace Veloce.Runner.UnitTests.Providers.Aws;
 
 public class RunnerImagesTests
 {
@@ -20,13 +20,14 @@ public class RunnerImagesTests
         var catalog = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Domain/OpeningBooks.cs", "catalog v1");
         var worker = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Remote/RemoteJobProtocol.cs", "worker v1");
         var tools = RunnerFixture.Write(repo.Root, "tools/runner/engines.json", "engines v1");
-        var domain = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Domain/AwsTypes.cs", "c7a.16xlarge");
-        var sourceHash = RunnerImages.ComputeSourceHash(repo);
+        var commands = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Commands/RemoteCommands.cs", "commands v1");
+        var provider = RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Providers/Aws/AwsTypes.cs", "c7a.16xlarge");
+        var sourceHash = RunnerImageSource.ComputeHash(repo);
         Pin(repo, AwsFixture.Image, sourceHash!);
 
-        await File.WriteAllTextAsync(domain, "hpc6a.48xlarge");
-        RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Aws/AwsCli.cs", "orchestration change");
-        RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Commands/AwsCommands.cs", "cli-only change");
+        await File.WriteAllTextAsync(provider, "hpc6a.48xlarge");
+        RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Providers/Aws/AwsCli.cs", "orchestration change");
+        RunnerFixture.Write(repo.Root, "src/Veloce.Runner/Providers/Other/OtherProvider.cs", "another provider");
         RunnerFixture.Write(repo.Root, "src/Veloce.Runner/bin/debug/Veloce.Runner.dll", "build output");
         RunnerFixture.Write(repo.Root, "src/Veloce.Runner/obj/assets.json", "restore output");
 
@@ -39,10 +40,13 @@ public class RunnerImagesTests
         await File.WriteAllTextAsync(worker, "worker v2");
         await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsTrue();
         await File.WriteAllTextAsync(worker, "worker v1");
+        await File.WriteAllTextAsync(commands, "commands v2");
+        await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsTrue();
+        await File.WriteAllTextAsync(commands, "commands v1");
         await File.WriteAllTextAsync(tools, "engines v2");
         await Assert.That(RunnerImages.Resolve(repo, null).IsStale).IsTrue();
         RunnerFixture.Write(repo.Root, "artifacts/runner/images/aws/us-east-2.json", "not JSON");
-        await Assert.That(() => RunnerImages.Resolve(repo, null)).Throws<UsageException>().WithMessageContaining("aws-build-image");
+        await Assert.That(() => RunnerImages.Resolve(repo, null)).Throws<UsageException>().WithMessageContaining("just remote build-image");
     }
 
     [Test]
@@ -53,11 +57,11 @@ public class RunnerImagesTests
         using var sandbox = new RunnerFixture();
         using var aws = new AwsFixture();
         var repo = new Repository(sandbox.Root, sandbox.Root);
-        var hosts = new AwsHosts(aws.Leases, new RemoteJobClient(aws.Processes, aws.Clock));
-        var target = new Target.Aws(Ec2InstanceType.ForMatch(type), null, LeaseLifetime.Default);
+        var pinned = aws.Provider.ParseTarget(new RemoteTargetOptions(type, null, null, null));
+        var explicitImage = aws.Provider.ParseTarget(new RemoteTargetOptions(type, AwsFixture.Image, null, null));
 
-        await Assert.That(() => hosts.Resolve(target, repo, OpeningBooks.EightMoves.Book)).Throws<UsageException>().WithMessageContaining("aws-build-image");
-        var host = hosts.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo, OpeningBooks.EightMoves.Book);
+        await Assert.That(() => aws.Provider.Resolve(pinned, repo, OpeningBooks.EightMoves.Book)).Throws<UsageException>().WithMessageContaining("just remote build-image");
+        var host = aws.Provider.Resolve(explicitImage, repo, OpeningBooks.EightMoves.Book);
         await Assert.That(host.Profile.TargetKey).IsEqualTo($"aws:us-east-2:{type}");
         await Assert.That(host.Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
         await Assert.That(host.Profile.EngineRid).IsEqualTo("linux-x64");
@@ -133,11 +137,10 @@ public class RunnerImagesTests
             }
         };
 
-        var images = new RunnerImages(aws.Cli, aws.Leases, aws.Processes, aws.Clock);
-        var run = () => images.BuildAsync(repo, SshCidr.Parse("192.0.2.10/32"), aws.Lines.Add, default);
+        var run = () => aws.Provider.BuildImageAsync(repo, SshCidr.Parse("192.0.2.10/32"), aws.Lines.Add, default);
         if (terminated)
         {
-            await Assert.That(await run()).IsEqualTo(AmiId.Parse(AwsFixture.Image));
+            await Assert.That(await run()).IsEqualTo(AwsFixture.Image);
             var pinned = RunnerImages.Resolve(repo, null);
             await Assert.That(pinned.Image).IsEqualTo(AmiId.Parse(AwsFixture.Image));
             await Assert.That(pinned.IsStale).IsFalse();
@@ -168,22 +171,21 @@ public class RunnerImagesTests
         using var sandbox = new RunnerFixture();
         using var aws = new AwsFixture();
         var repo = new Repository(sandbox.Root, sandbox.Root);
-        var hosts = new AwsHosts(aws.Leases, new RemoteJobClient(aws.Processes, aws.Clock));
-        var target = new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default);
+        var target = new AwsSpec(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default, null);
         var eightMoves = OpeningBooks.EightMoves.Book;
         var uho = OpeningBooks.UhoLichess.Book;
 
         PinBooks(repo, eightMoves.Token);
-        await Assert.That(hosts.Resolve(target, repo, eightMoves).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
-        await Assert.That(() => hosts.Resolve(target, repo, uho)).Throws<UsageException>()
-            .WithMessageContaining($"The pinned runner AMI {AwsFixture.Image} does not contain opening book UHO_Lichess_4852_v1.epd. Run 'just aws-build-image'.");
-        await Assert.That(hosts.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo, uho).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
+        await Assert.That(aws.Provider.Resolve(target, repo, eightMoves).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
+        await Assert.That(() => aws.Provider.Resolve(target, repo, uho)).Throws<UsageException>()
+            .WithMessageContaining($"The pinned runner AMI {AwsFixture.Image} does not contain opening book UHO_Lichess_4852_v1.epd. Run 'just remote build-image'.");
+        await Assert.That(aws.Provider.Resolve(target with { Image = AmiId.Parse(AwsFixture.Image) }, repo, uho).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
 
         Pin(repo, AwsFixture.Image, "receipt from before book pins");
-        await Assert.That(() => hosts.Resolve(target, repo, eightMoves)).Throws<UsageException>()
+        await Assert.That(() => aws.Provider.Resolve(target, repo, eightMoves)).Throws<UsageException>()
             .WithMessageContaining("does not contain opening book 8moves_v3.pgn");
         PinBooks(repo, "../" + eightMoves.Token);
-        await Assert.That(() => hosts.Resolve(target, repo, eightMoves)).Throws<UsageException>().WithMessageContaining("No pinned runner AMI");
+        await Assert.That(() => aws.Provider.Resolve(target, repo, eightMoves)).Throws<UsageException>().WithMessageContaining("No pinned runner AMI");
         await Assert.That(aws.Calls.Count).IsEqualTo(0);
     }
 

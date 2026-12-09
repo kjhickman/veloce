@@ -5,7 +5,7 @@ using Veloce.Runner.Execution;
 namespace Veloce.Runner.Commands;
 
 [CliCommand(Name = "gauntlet", Alias = "elo", Parent = typeof(RootCommand), Description = "Rate Veloce against CCRL opponents")]
-internal sealed class GauntletCommand(TournamentRunner runner) : TournamentOptions
+internal sealed class GauntletCommand(TournamentRunner runner, IRemoteProvider remote) : TournamentOptions(remote)
 {
     [CliOption(Name = "--rounds", Description = "Opening pairs per opponent")]
     public int Rounds { get; set; } = 100;
@@ -37,8 +37,8 @@ internal sealed class GauntletCommand(TournamentRunner runner) : TournamentOptio
     internal RunRequest.Gauntlet BuildRequest()
     {
         var target = GetTarget();
-        if (target is Target.Aws && OpponentsDirectory is not null)
-            throw new UsageException("--opponents-dir cannot be used with --aws.");
+        if (target is Target.Remote && OpponentsDirectory is not null)
+            throw new UsageException("--opponents-dir cannot be used with --remote.");
 
         var selection = new RosterSelection(Roster, OpponentsDirectory, Engines is null ? [] : [.. Engines], MinElo, MaxElo,
             FixedAnchors ? AnchorMode.Fixed : AnchorMode.Loose, Simulations);

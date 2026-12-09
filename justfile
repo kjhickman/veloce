@@ -32,14 +32,8 @@ match *args:
 gauntlet *args:
     {{runner}} gauntlet "$@"
 
-aws-build-image *args:
-    {{runner}} aws build-image "$@"
-
-aws-status *args:
-    {{runner}} aws status "$@"
-
-aws-cleanup *args:
-    {{runner}} aws cleanup "$@"
+remote *args:
+    {{runner}} remote "$@"
 
 promote-baseline:
     @test -z "$(git status --porcelain)" || { echo "Working tree is not clean. Commit or discard changes before promoting baseline."; exit 1; }

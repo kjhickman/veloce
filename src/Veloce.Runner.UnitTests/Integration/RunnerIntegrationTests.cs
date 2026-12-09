@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using Microsoft.Extensions.DependencyInjection;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Providers.Aws;
 using Veloce.Runner.Remote;
 using Veloce.Runner.Workspace;
 
@@ -24,9 +24,7 @@ public class RunnerIntegrationTests
 
         await Assert.That(provider.GetRequiredService<TournamentRunner>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<OpeningBookStore>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<IAwsHostProvider>() is AwsHosts).IsTrue();
-        await Assert.That(provider.GetRequiredService<RunnerImages>()).IsNotNull();
-        await Assert.That(provider.GetRequiredService<Ec2Leases>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<IRemoteProvider>() is AwsProvider).IsTrue();
         var protocol = provider.GetRequiredService<RemoteJobProtocol>();
         await Assert.That(ReferenceEquals(provider.GetRequiredService<IRemoteWorkerProtocol>(), protocol)).IsTrue();
     }

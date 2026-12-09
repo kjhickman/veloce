@@ -1,9 +1,10 @@
 using DotMake.CommandLine;
 using Veloce.Runner.Domain;
+using Veloce.Runner.Execution;
 
 namespace Veloce.Runner.Commands;
 
-internal abstract class HeadToHeadOptions : TournamentOptions
+internal abstract class HeadToHeadOptions(IRemoteProvider remote) : TournamentOptions(remote)
 {
     [CliOption(Name = "--book", Required = false,
         Description = "Opening book ID or file name pinned in the runner catalog (default: " + OpeningBooks.SprtDefaultId + ")")]

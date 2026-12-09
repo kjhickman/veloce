@@ -6,7 +6,7 @@ using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
 
-namespace Veloce.Runner.Aws;
+namespace Veloce.Runner.Providers.Aws;
 
 internal abstract record AwsReply
 {

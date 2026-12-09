@@ -1,10 +1,10 @@
 using DotMake.CommandLine;
 using Microsoft.Extensions.DependencyInjection;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Commands;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Providers.Aws;
 using Veloce.Runner.Remote;
 using Veloce.Runner.Workspace;
 
@@ -66,11 +66,8 @@ internal static class Program
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
         services.AddSingleton(provider => new OpeningBookStore(new HttpClient { Timeout = Timeout.InfiniteTimeSpan },
             provider.GetRequiredService<TimeProvider>(), OpeningBooks.All));
-        services.AddSingleton<AwsCli>();
-        services.AddSingleton<Ec2Leases>();
-        services.AddSingleton<RunnerImages>();
         services.AddSingleton<RemoteJobClient>();
-        services.AddSingleton<IAwsHostProvider, AwsHosts>();
+        services.AddAwsProvider();
         services.AddSingleton<RemoteJobProtocol>();
         services.AddSingleton<IRemoteWorkerProtocol>(provider => provider.GetRequiredService<RemoteJobProtocol>());
     }

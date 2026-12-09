@@ -1,9 +1,9 @@
 using System.Text.Json;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
+using Veloce.Runner.Providers.Aws;
 using Veloce.Runner.Remote;
 
-namespace Veloce.Runner.UnitTests.Aws;
+namespace Veloce.Runner.UnitTests.Providers.Aws;
 
 public class Ec2LeaseTests
 {

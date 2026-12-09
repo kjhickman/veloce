@@ -15,17 +15,22 @@ internal interface IExecutionHost
     Task<ExecutionEvidence> ExecuteAsync(PreparedJob job, EvidenceFiles files, Action<RunLine> onLine, CancellationToken ct);
 }
 
-internal interface IAwsHostProvider
+internal interface IRemoteProvider
 {
-    IExecutionHost Resolve(Target.Aws target, Repository repo, OpeningBook book);
+    RemoteSpec ParseTarget(RemoteTargetOptions options);
+    IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book);
+    Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct);
+    Task<IReadOnlyList<RemoteResource>> StatusAsync(CancellationToken ct);
+    Task<IReadOnlyList<RemoteResource>> CleanupAsync(RemoteCleanup scope, bool dryRun, CancellationToken ct);
 }
 
-internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IAwsHostProvider aws, OpeningBookStore books)
+internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker worker, IRemoteProvider remote, OpeningBookStore books)
 {
     public Task<IExecutionHost> ResolveAsync(RunRequest request, Repository repo, OpponentRoster? opponents, Action<RunLine> onLine,
         CancellationToken ct) =>
-        request.Target is Target.Aws target ? Task.FromResult(aws.Resolve(target, repo, request.Book))
-            : ResolveLocalAsync(repo, request, opponents, onLine, ct);
+        request.Target.Match(
+            local: _ => ResolveLocalAsync(repo, request, opponents, onLine, ct),
+            remote: target => Task.FromResult(remote.Resolve(target.Spec, repo, request.Book)));
 
     private async Task<IExecutionHost> ResolveLocalAsync(Repository repo, RunRequest request, OpponentRoster? opponents,
         Action<RunLine> onLine, CancellationToken ct)

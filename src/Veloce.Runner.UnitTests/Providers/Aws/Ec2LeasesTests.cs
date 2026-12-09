@@ -1,8 +1,8 @@
 using System.Text.Json;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
+using Veloce.Runner.Providers.Aws;
 
-namespace Veloce.Runner.UnitTests.Aws;
+namespace Veloce.Runner.UnitTests.Providers.Aws;
 
 public class Ec2LeasesTests
 {
@@ -246,6 +246,35 @@ public class Ec2LeasesTests
     }
 
     [Test]
+    public async Task LeasesFromThePreRenameRunnerSurviveTheSweep()
+    {
+        using var aws = new AwsFixture();
+        const string liveId = "i-0123456789abcdef1";
+        const string name = "veloce-run-1796559330-20261206-111000-abcdef02";
+        object tags = new[]
+        {
+            new { Key = "Name", Value = name }, new { Key = "veloce:managed", Value = "true" },
+            new { Key = "veloce:run-id", Value = "20261206-111000-abcdef02" }, new { Key = "veloce:deadline", Value = "1796559330" }
+        };
+        aws.Override = (start, _) => start.FileName != "aws" ? null : start.ArgumentList[1] switch
+        {
+            "describe-instances" when start.ArgumentList.Contains("--filters") => AwsFixture.Output(AwsFixture.DescribeInstances(
+                AwsFixture.DescribedInstance(liveId, "running", tags))),
+            "list-schedules" => AwsFixture.Output($$"""{"Schedules":[{"Name":"{{name}}"}]}"""),
+            "describe-security-groups" => AwsFixture.Output(JsonSerializer.Serialize(new { SecurityGroups = new[] { new { GroupId = "sg-live", Tags = tags } } })),
+            _ => null
+        };
+
+        var removed = await aws.Provider.CleanupAsync(new RemoteCleanup.Expired(), dryRun: false, default);
+        await aws.Leases.WithInstanceAsync(AwsFixture.Request(), (_, _) => Task.FromResult(0), aws.Lines.Add, default);
+
+        await Assert.That(removed.Count).IsEqualTo(0);
+        await Assert.That(aws.Index("terminate-instances") > aws.Index("run-instances")).IsTrue();
+        await Assert.That(aws.Calls.Any(call => call.ArgumentList.Contains(liveId) || call.ArgumentList.Contains(name) || call.ArgumentList.Contains("sg-live"))).IsFalse();
+        await Assert.That(aws.Lines.Any(line => line.Text.Contains("1 other runner instance(s)", StringComparison.Ordinal))).IsTrue();
+    }
+
+    [Test]
     [Arguments(0, true)]
     [Arguments(121, false)]
     [Arguments(-121, false)]
@@ -297,14 +326,14 @@ public class Ec2LeasesTests
                   new { VolumeId = "vol-attached", State = "in-use", Attachments = new[] { new { InstanceId = liveId } }, Tags = expiredTags } } })),
             _ => null
         };
-        CleanupScope selection = scope switch
+        RemoteCleanup selection = scope switch
         {
-            "one" => new CleanupScope.One(InstanceId.Parse(liveId)),
-            "all" => new CleanupScope.All(),
-            _ => new CleanupScope.Expired()
+            "one" => new RemoteCleanup.One(liveId),
+            "all" => new RemoteCleanup.All(),
+            _ => new RemoteCleanup.Expired()
         };
 
-        var removed = (await aws.Leases.CleanupAsync(selection, dryRun, default)).Select(resource => resource.Id).ToHashSet(StringComparer.Ordinal);
+        var removed = (await aws.Provider.CleanupAsync(selection, dryRun, default)).Select(resource => resource.Id).ToHashSet(StringComparer.Ordinal);
 
         string[] expected = scope switch
         {
@@ -336,9 +365,9 @@ public class Ec2LeasesTests
             "list-schedules" => AwsFixture.Output($$"""{"Schedules":[{"Name":"{{live.Name}}"}]}"""),
             _ => null
         };
-        CleanupScope selection = scope == "all" ? new CleanupScope.All() : new CleanupScope.One(InstanceId.Parse(liveId));
+        RemoteCleanup selection = scope == "all" ? new RemoteCleanup.All() : new RemoteCleanup.One(liveId);
 
-        var removed = (await aws.Leases.CleanupAsync(selection, dryRun: false, default)).Select(resource => resource.Id).ToHashSet(StringComparer.Ordinal);
+        var removed = (await aws.Provider.CleanupAsync(selection, dryRun: false, default)).Select(resource => resource.Id).ToHashSet(StringComparer.Ordinal);
 
         await Assert.That(removed.SetEquals([liveId, live.Name])).IsTrue();
     }

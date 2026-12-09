@@ -5,19 +5,19 @@ using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
 using Veloce.Runner.Remote;
 
-namespace Veloce.Runner.Aws;
+namespace Veloce.Runner.Providers.Aws;
 
 internal enum ResourceKind { Instance, Schedule, SecurityGroup, Volume }
 
 internal sealed record ManagedResource(ResourceKind Kind, string Id, string Name, string State, string Detail, Ec2Lease? Lease);
 
-internal abstract record CleanupScope
+internal abstract record Ec2CleanupScope
 {
-    private CleanupScope() { }
+    private Ec2CleanupScope() { }
 
-    public sealed record Expired : CleanupScope;
-    public sealed record All : CleanupScope;
-    public sealed record One(InstanceId Instance) : CleanupScope;
+    public sealed record Expired : Ec2CleanupScope;
+    public sealed record All : Ec2CleanupScope;
+    public sealed record One(InstanceId Instance) : Ec2CleanupScope;
 }
 
 internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClient http, TimeProvider timeProvider)
@@ -47,7 +47,7 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
 
         var role = EnsureWatchdogRoleAsync(await account, ct);
         var placements = ResolvePlacementsAsync(request.Instance, ct);
-        var sweep = SweepAsync(new CleanupScope.Expired(), dryRun: false, timeProvider.GetUtcNow(), clockVerified: true, ct, onLine);
+        var sweep = SweepAsync(new Ec2CleanupScope.Expired(), dryRun: false, timeProvider.GetUtcNow(), clockVerified: true, ct, onLine);
         await Task.WhenAll(role, placements, sweep);
 
         using var identity = await SshIdentity.CreateAsync(processes, ct);
@@ -93,7 +93,7 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
         return [.. await instances, .. await schedules, .. await groups, .. await volumes];
     }
 
-    public async Task<IReadOnlyList<ManagedResource>> CleanupAsync(CleanupScope scope, bool dryRun, CancellationToken ct)
+    public async Task<IReadOnlyList<ManagedResource>> CleanupAsync(Ec2CleanupScope scope, bool dryRun, CancellationToken ct)
     {
         var clockVerified = false;
         try
@@ -101,14 +101,14 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
             using var _ = await CheckClockAsync(ct);
             clockVerified = true;
         }
-        catch (RunnerException) when (scope is not CleanupScope.Expired)
+        catch (RunnerException) when (scope is not Ec2CleanupScope.Expired)
         {
         }
 
         return await SweepAsync(scope, dryRun, timeProvider.GetUtcNow(), clockVerified, ct);
     }
 
-    private async Task<IReadOnlyList<ManagedResource>> SweepAsync(CleanupScope scope, bool dryRun, DateTimeOffset now, bool clockVerified,
+    private async Task<IReadOnlyList<ManagedResource>> SweepAsync(Ec2CleanupScope scope, bool dryRun, DateTimeOffset now, bool clockVerified,
         CancellationToken ct, Action<RunLine>? onLine = null)
     {
         var resources = await StatusAsync(ct);
@@ -116,14 +116,14 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
         var active = instances.Where(resource => resource.State != "shutting-down").ToArray();
         var selected = scope switch
         {
-            CleanupScope.All => active,
-            CleanupScope.One one => [instances.SingleOrDefault(resource => resource.Id == one.Instance.Value)
+            Ec2CleanupScope.All => active,
+            Ec2CleanupScope.One one => [instances.SingleOrDefault(resource => resource.Id == one.Instance.Value)
                 ?? throw new RunnerException($"Instance {one.Instance} is not a live runner-owned instance.")],
             _ => active.Where(Expired).ToArray()
         };
 
         if (onLine is not null && active.Length > selected.Length)
-            onLine(new RunLine($"Warning: {active.Length - selected.Length} other runner instance(s) may share this account's EC2 quota. Run 'just aws-status' to inspect.", true));
+            onLine(new RunLine($"Warning: {active.Length - selected.Length} other runner instance(s) may share this account's EC2 quota. Run 'just remote status' to inspect.", true));
 
         var removed = new List<ManagedResource>();
         var terminatedLeases = new HashSet<Ec2Lease>();
@@ -144,7 +144,7 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
         foreach (var resource in resources.Where(resource => resource.Kind != ResourceKind.Instance))
         {
             var ownedByTerminated = resource.Lease is { } lease && terminatedLeases.Contains(lease);
-            var eligible = ownedByTerminated || (clockVerified && scope is not CleanupScope.One && Expired(resource));
+            var eligible = ownedByTerminated || (clockVerified && scope is not Ec2CleanupScope.One && Expired(resource));
             if (!eligible)
                 continue;
             if (resource.Kind == ResourceKind.Schedule && !ownedByTerminated && (resource.Lease is null
@@ -323,9 +323,9 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
                 if (rejected.Code is "InsufficientInstanceCapacity" or "Unsupported")
                     continue;
                 if (rejected.Code == "VcpuLimitExceeded")
-                    throw new RunnerException($"EC2 vCPU quota cannot fit {request.Instance.Name}. Run 'just aws-status' to inspect active leases. {rejected.Message}");
+                    throw new RunnerException($"EC2 vCPU quota cannot fit {request.Instance.Name}. Run 'just remote status' to inspect active leases. {rejected.Message}");
                 if (rejected.Code.StartsWith("InvalidAMIID.", StringComparison.Ordinal))
-                    throw new RunnerException($"EC2 could not launch AMI {request.Image}. Run 'just aws-build-image' or pass --ami. {rejected.Message}");
+                    throw new RunnerException($"EC2 could not launch AMI {request.Image}. Run 'just remote build-image' or pass --image. {rejected.Message}");
                 throw new RunnerException($"EC2 rejected {request.Instance.Name} in {placement.Zone}. {reply.Describe()}");
             }
 
@@ -346,7 +346,7 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
 
     private static InstanceId? ReadLaunchedId(AwsReply reply) => reply is AwsReply.Ok ok
         && Items(ok.Body, "Instances").ToArray() is [var instance]
-        && Text(instance, "InstanceId") is { } id && DomainSyntax.IsEc2Id(id, "i-") ? InstanceId.Parse(id) : null;
+        && Text(instance, "InstanceId") is { } id && Ec2Syntax.IsId(id, "i-") ? InstanceId.Parse(id) : null;
 
     private async Task ArmWatchdogAsync(Ec2Lease lease, InstanceId id, WatchdogRole role, CancellationToken ct)
     {
@@ -445,7 +445,7 @@ internal sealed class Ec2Leases(AwsCli aws, IChildProcesses processes, HttpClien
             var fallback = launch.Armed
                 ? $"The EventBridge watchdog remains scheduled for {lease.Deadline:O}."
                 : "The EventBridge watchdog could not be confirmed. Check AWS immediately.";
-            var command = id is null ? "just aws-status" : $"just aws-cleanup --instance {id}";
+            var command = id is null ? "just remote status" : $"just remote cleanup --instance {id}";
             throw new RunnerException($"Could not confirm termination of {subject}. {fallback} Run '{command}'. {ex.Message} {failure?.Message}".TrimEnd(), failure ?? ex);
         }
 

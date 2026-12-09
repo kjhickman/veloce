@@ -1,7 +1,7 @@
 using System.Globalization;
 using DotMake.CommandLine;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Domain;
+using Veloce.Runner.Execution;
 using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Commands;
@@ -9,7 +9,7 @@ namespace Veloce.Runner.Commands;
 [CliCommand(Name = "veloce-runner", Description = "Run Veloce SPRT matches and CCRL Elo gauntlets")]
 internal sealed class RootCommand;
 
-internal abstract class TournamentOptions
+internal abstract class TournamentOptions(IRemoteProvider remote)
 {
     [CliOption(Name = "--dirty", Description = "Use tracked and non-ignored worktree files")]
     public bool Dirty { get; set; }
@@ -20,22 +20,22 @@ internal abstract class TournamentOptions
     [CliOption(Name = "--concurrency", Description = "Parallel games (0 selects automatically)")]
     public int Concurrency { get; set; }
 
-    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for sprt and match; for gauntlet, CCRL Blitz 2'+1\" scaled to a calibrated EC2 instance type, otherwise required)")]
+    [CliOption(Name = "--tc", Required = false, Description = "Time control in fastchess notation (default: 5+0.05 for sprt and match; for gauntlet, CCRL Blitz 2'+1\" scaled to a calibrated remote machine, otherwise required)")]
     public string? TimeControl { get; set; }
 
     [CliOption(Name = "--hash", Required = false, Description = "Hash table size in MB (default: 16 for sprt and match, 256 for gauntlet)")]
     public int? Hash { get; set; }
 
-    [CliOption(Name = "--aws", Description = "Run on an on-demand EC2 instance in " + AwsCli.Region)]
-    public bool Aws { get; set; }
+    [CliOption(Name = "--remote", Description = "Run on a leased remote machine (see docs/remote.md)")]
+    public bool Remote { get; set; }
 
-    [CliOption(Name = "--instance-type", Required = false, Description = "EC2 instance type (default: " + Ec2InstanceType.DefaultName + ")")]
-    public string? InstanceType { get; set; }
+    [CliOption(Name = "--machine", Required = false, Description = "Remote machine type (default: the provider's default)")]
+    public string? Machine { get; set; }
 
-    [CliOption(Name = "--ami", Required = false, Description = "Runner AMI ID (defaults to the image pinned by 'just aws-build-image')")]
-    public string? Ami { get; set; }
+    [CliOption(Name = "--image", Required = false, Description = "Remote runner image ID (default: the image pinned by 'just remote build-image')")]
+    public string? Image { get; set; }
 
-    [CliOption(Name = "--max-seconds", Description = "EC2 lease lifetime, 300 to 43200 seconds (default: 14400)")]
+    [CliOption(Name = "--max-seconds", Description = "Remote lease lifetime in seconds (default and limits set by the provider)")]
     public int? MaxSeconds { get; set; }
 
     [CliOption(Name = "--ssh-cidr", Required = false, Description = "IPv4 CIDR allowed to SSH (defaults to your public address with /32)")]
@@ -48,13 +48,12 @@ internal abstract class TournamentOptions
 
     protected Target GetTarget()
     {
-        if (Aws)
-            return new Target.Aws(Ec2InstanceType.ForMatch(InstanceType), Ami is null ? null : AmiId.Parse(Ami),
-                MaxSeconds is { } seconds ? LeaseLifetime.FromSeconds(seconds) : LeaseLifetime.Default,
-                SshCidr is null ? null : Domain.SshCidr.Parse(SshCidr));
+        if (Remote)
+            return new Target.Remote(remote.ParseTarget(new RemoteTargetOptions(Machine, Image, MaxSeconds,
+                SshCidr is null ? null : Domain.SshCidr.Parse(SshCidr))));
 
-        if (InstanceType is not null || Ami is not null || MaxSeconds is not null || SshCidr is not null)
-            throw new UsageException("--instance-type, --ami, --max-seconds and --ssh-cidr require --aws.");
+        if (Machine is not null || Image is not null || MaxSeconds is not null || SshCidr is not null)
+            throw new UsageException("--machine, --image, --max-seconds and --ssh-cidr require --remote.");
 
         return new Target.Local();
     }

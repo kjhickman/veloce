@@ -1,7 +1,7 @@
 using DotMake.CommandLine;
-using Veloce.Runner.Aws;
 using Veloce.Runner.Commands;
 using Veloce.Runner.Domain;
+using Veloce.Runner.Providers.Aws;
 
 namespace Veloce.Runner.UnitTests.Commands;
 
@@ -66,42 +66,42 @@ public class CommandBindingTests
     }
 
     [Test]
-    [Arguments("--instance-type", "c7a.16xlarge")]
-    [Arguments("--ami", "ami-0123456789abcdef0")]
+    [Arguments("--machine", "c7a.16xlarge")]
+    [Arguments("--image", "ami-0123456789abcdef0")]
     [Arguments("--max-seconds", "43200")]
     [Arguments("--ssh-cidr", "203.0.113.4/32")]
-    public async Task ExplicitAwsOnlyFlagsAreRejectedForLocalRuns(string option, string value)
+    public async Task ExplicitRemoteOnlyFlagsAreRejectedForLocalRuns(string option, string value)
     {
         var sprt = await BindAsync<SprtCommand>("sprt", option, value);
         var gauntlet = await BindAsync<GauntletCommand>("gauntlet", option, value);
 
-        await Assert.That(() => sprt.BuildRequest()).Throws<UsageException>();
-        await Assert.That(() => gauntlet.BuildRequest()).Throws<UsageException>();
+        await Assert.That(() => sprt.BuildRequest()).Throws<UsageException>().WithMessageContaining("require --remote");
+        await Assert.That(() => gauntlet.BuildRequest()).Throws<UsageException>().WithMessageContaining("require --remote");
     }
 
     [Test]
-    public async Task AwsDefaultsAndExplicitSettingsBind()
+    public async Task RemoteDefaultsAndExplicitSettingsBind()
     {
-        var defaults = (await BindAsync<SprtCommand>("sprt", "--aws")).BuildRequest();
-        await Assert.That(defaults.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default));
+        var defaults = (await BindAsync<SprtCommand>("sprt", "--remote")).BuildRequest();
+        await Assert.That(defaults.Target).IsEqualTo(new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default, null)));
 
         const string image = "ami-0123456789abcdef0";
         const string cidr = "203.0.113.0/24";
-        var custom = (await BindAsync<SprtCommand>("sprt", "--aws", "--instance-type", "hpc6a.48xlarge", "--ami", image,
+        var custom = (await BindAsync<SprtCommand>("sprt", "--remote", "--machine", "hpc6a.48xlarge", "--image", image,
             "--max-seconds", "301", "--ssh-cidr", cidr, "--elo1", "5")).BuildRequest();
-        await Assert.That(custom.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch("hpc6a.48xlarge"), AmiId.Parse(image),
-            LeaseLifetime.FromSeconds(301), SshCidr.Parse(cidr)));
+        await Assert.That(custom.Target).IsEqualTo(new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch("hpc6a.48xlarge"), AmiId.Parse(image),
+            LeaseLifetime.FromSeconds(301), SshCidr.Parse(cidr))));
         await Assert.That(custom.Sprt).IsEqualTo(new SprtRequest(SprtBounds.Create(SprtMode.Gain, 0, 5), Reuse: true));
     }
 
     [Test]
-    [Arguments("--instance-type", "t3.medium")]
-    [Arguments("--ami", "ami-invalid")]
+    [Arguments("--machine", "t3.medium")]
+    [Arguments("--image", "ami-invalid")]
     [Arguments("--max-seconds", "43201")]
     [Arguments("--ssh-cidr", "0.0.0.0/0")]
-    public async Task RejectsInvalidAwsOptions(string option, string value)
+    public async Task RejectsInvalidRemoteOptions(string option, string value)
     {
-        var sprt = await BindAsync<SprtCommand>("sprt", "--aws", option, value);
+        var sprt = await BindAsync<SprtCommand>("sprt", "--remote", option, value);
         await Assert.That(() => sprt.BuildRequest()).Throws<UsageException>();
     }
 
@@ -134,15 +134,15 @@ public class CommandBindingTests
 
     [Test]
     [Arguments("c7a.16xlarge", "100+0.83")]
-    public async Task GauntletDefaultsToTheCcrlBlitzTimeControlOfACalibratedInstance(string instanceType, string timeControl)
+    public async Task GauntletDefaultsToTheCcrlBlitzTimeControlOfACalibratedMachine(string machine, string timeControl)
     {
-        var request = (await BindAsync<GauntletCommand>("gauntlet", "--aws", "--instance-type", instanceType)).BuildRequest();
+        var request = (await BindAsync<GauntletCommand>("gauntlet", "--remote", "--machine", machine)).BuildRequest();
         await Assert.That(request.Play).IsEqualTo(PlayOptions.Create(timeControl, 100, 1, null, 256));
     }
 
     [Test]
     [Arguments("", "Local gauntlets have")]
-    [Arguments("--aws --instance-type hpc6a.48xlarge", "hpc6a.48xlarge has")]
+    [Arguments("--remote --machine hpc6a.48xlarge", "hpc6a.48xlarge has")]
     public async Task GauntletWithoutTcRejectsUncalibratedTargets(string arguments, string subject)
     {
         var command = await BindAsync<GauntletCommand>(["gauntlet", .. arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries)]);
@@ -152,8 +152,8 @@ public class CommandBindingTests
 
     [Test]
     [Arguments("--tc 120+1", "120+1")]
-    [Arguments("--aws --instance-type hpc6a.48xlarge --tc 90+0.75", "90+0.75")]
-    [Arguments("--aws --instance-type c7a.16xlarge --tc 10+0.1", "10+0.1")]
+    [Arguments("--remote --machine hpc6a.48xlarge --tc 90+0.75", "90+0.75")]
+    [Arguments("--remote --machine c7a.16xlarge --tc 10+0.1", "10+0.1")]
     public async Task ExplicitTcOverridesTheGauntletDefaultOnAnyTarget(string arguments, string timeControl)
     {
         var request = (await BindAsync<GauntletCommand>(["gauntlet", .. arguments.Split(' ')])).BuildRequest();
@@ -161,32 +161,38 @@ public class CommandBindingTests
     }
 
     [Test]
-    public async Task AwsGauntletRejectsLocalOpponents()
+    public async Task RemoteGauntletRejectsLocalOpponentsBeforeAskingForACalibration()
     {
-        var command = await BindAsync<GauntletCommand>("gauntlet", "--aws", "--opponents-dir", "local");
-        await Assert.That(() => command.BuildRequest()).Throws<UsageException>();
+        var command = await BindAsync<GauntletCommand>("gauntlet", "--remote", "--machine", "hpc6a.48xlarge", "--opponents-dir", "local");
+        await Assert.That(() => command.BuildRequest()).Throws<UsageException>().WithMessage("--opponents-dir cannot be used with --remote.");
     }
+
+    [Test]
+    [Arguments("sprt", "--aws")]
+    [Arguments("aws", "status")]
+    public async Task AwsSpellingIsGone(string command, string argument) =>
+        await Assert.That(Cli.Parse<RootCommand>([command, argument]).ParseResult.Errors.Count).IsGreaterThan(0);
 
     [Test]
     public async Task AdminCommandsAndHiddenWorkerBind()
     {
         await BindAsync<RootCommand>();
-        await BindAsync<AwsCommand>("aws");
-        var defaultBuild = await BindAsync<AwsBuildImageCommand>("aws", "build-image");
+        await BindAsync<RemoteCommand>("remote");
+        var defaultBuild = await BindAsync<RemoteBuildImageCommand>("remote", "build-image");
         await Assert.That(defaultBuild.SshCidr).IsNull();
-        var build = await BindAsync<AwsBuildImageCommand>("aws", "build-image", "--ssh-cidr", "203.0.113.4/32");
+        var build = await BindAsync<RemoteBuildImageCommand>("remote", "build-image", "--ssh-cidr", "203.0.113.4/32");
         await Assert.That(build.SshCidr).IsEqualTo("203.0.113.4/32");
-        await BindAsync<AwsStatusCommand>("aws", "status");
-        var defaultCleanup = await BindAsync<AwsCleanupCommand>("aws", "cleanup");
-        await Assert.That(defaultCleanup.GetScope()).IsEqualTo(new CleanupScope.Expired());
+        await BindAsync<RemoteStatusCommand>("remote", "status");
+        var defaultCleanup = await BindAsync<RemoteCleanupCommand>("remote", "cleanup");
+        await Assert.That(defaultCleanup.GetScope()).IsEqualTo(new RemoteCleanup.Expired());
         await Assert.That(defaultCleanup.DryRun).IsFalse();
         const string instance = "i-0123456789abcdef0";
-        var cleanup = await BindAsync<AwsCleanupCommand>("aws", "cleanup", "--instance", instance, "--dry-run");
-        await Assert.That(cleanup.GetScope()).IsEqualTo(new CleanupScope.One(InstanceId.Parse(instance)));
+        var cleanup = await BindAsync<RemoteCleanupCommand>("remote", "cleanup", "--instance", instance, "--dry-run");
+        await Assert.That(cleanup.GetScope()).IsEqualTo(new RemoteCleanup.One(instance));
         await Assert.That(cleanup.DryRun).IsTrue();
-        var cleanupAll = await BindAsync<AwsCleanupCommand>("aws", "cleanup", "--all");
-        await Assert.That(cleanupAll.GetScope()).IsEqualTo(new CleanupScope.All());
-        var conflict = await BindAsync<AwsCleanupCommand>("aws", "cleanup", "--all", "--instance", instance);
+        var cleanupAll = await BindAsync<RemoteCleanupCommand>("remote", "cleanup", "--all");
+        await Assert.That(cleanupAll.GetScope()).IsEqualTo(new RemoteCleanup.All());
+        var conflict = await BindAsync<RemoteCleanupCommand>("remote", "cleanup", "--all", "--instance", instance);
         await Assert.That(() => conflict.GetScope()).Throws<UsageException>();
         const string runId = "20261204-121212-abcdef01";
         var worker = await BindAsync<ImageWorkerCommand>("__execute", runId);
@@ -201,9 +207,9 @@ public class CommandBindingTests
     {
         await Assert.That((await BindAsync<SprtCommand>("sprt")).BuildRequest().Book).IsEqualTo(OpeningBooks.Sprt);
         await Assert.That((await BindAsync<SprtCommand>("sprt", "--book", "8moves")).BuildRequest().Book).IsEqualTo(OpeningBooks.EightMoves.Book);
-        var aws = (await BindAsync<SprtCommand>("sprt", "--aws", "--book", "8moves_v3.pgn")).BuildRequest();
-        await Assert.That(aws.Book).IsEqualTo(OpeningBooks.EightMoves.Book);
-        await Assert.That(aws.Target is Target.Aws).IsTrue();
+        var remote = (await BindAsync<SprtCommand>("sprt", "--remote", "--book", "8moves_v3.pgn")).BuildRequest();
+        await Assert.That(remote.Book).IsEqualTo(OpeningBooks.EightMoves.Book);
+        await Assert.That(remote.Target is Target.Remote).IsTrue();
 
         var unknown = await BindAsync<SprtCommand>("sprt", "--book", "missing.epd");
         await Assert.That(() => unknown.BuildRequest()).Throws<UsageException>()
@@ -221,12 +227,12 @@ public class CommandBindingTests
         await Assert.That(match with { Sprt = sprt.Sprt }).IsEqualTo(sprt);
         await Assert.That(sprt.Book.Token).IsEqualTo(OpeningBooks.UhoLichess.Book.Token);
 
-        var custom = (await BindAsync<MatchCommand>("match", "--rounds", "5000", "--book", "8moves", "--aws", "--dirty",
-            "--instance-type", "c7a.16xlarge")).BuildRequest();
+        var custom = (await BindAsync<MatchCommand>("match", "--rounds", "5000", "--book", "8moves", "--remote", "--dirty",
+            "--machine", "c7a.16xlarge")).BuildRequest();
         await Assert.That(custom.Play.Rounds).IsEqualTo(5000);
         await Assert.That(custom.Book).IsEqualTo(OpeningBooks.EightMoves.Book);
         await Assert.That(custom.Source).IsEqualTo(SourcePolicy.Dirty);
-        await Assert.That(custom.Target).IsEqualTo(new Target.Aws(Ec2InstanceType.ForMatch("c7a.16xlarge"), null, LeaseLifetime.Default));
+        await Assert.That(custom.Target).IsEqualTo(new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch("c7a.16xlarge"), null, LeaseLifetime.Default, null)));
     }
 
     [Test]
@@ -237,14 +243,6 @@ public class CommandBindingTests
     public async Task MatchRejectsSprtOnlyOptions(string option, string? value) =>
         await Assert.That(Cli.Parse<RootCommand>(value is null ? ["match", "--rounds", "10", option] : ["match", "--rounds", "10", option, value])
             .ParseResult.Errors.Count).IsGreaterThan(0);
-
-    [Test]
-    public async Task LeaseLifetimeHelpMatchesTheBoundDefault()
-    {
-        var result = Cli.Parse<RootCommand>(["sprt", "--help"]);
-        var option = result.ParseResult.CommandResult.Command.Options.Single(option => option.Name == "--max-seconds");
-        await Assert.That(option.Description).Contains($"default: {LeaseLifetime.Default.Seconds}");
-    }
 
     private static async Task<T> BindAsync<T>(params string[] args) where T : class
     {

@@ -1,7 +1,6 @@
-using System.Net;
-using System.Net.Sockets;
+using Veloce.Runner.Domain;
 
-namespace Veloce.Runner.Domain;
+namespace Veloce.Runner.Providers.Aws;
 
 internal sealed record Ec2InstanceType
 {
@@ -28,7 +27,7 @@ internal sealed record Ec2InstanceType
     {
         "c7a.16xlarge" => C7a16XLarge,
         "hpc6a.48xlarge" => Hpc6a48XLarge,
-        _ => throw new UsageException($"Unsupported EC2 match instance type '{name}'. Use one of: c7a.16xlarge, hpc6a.48xlarge.")
+        _ => throw new UsageException($"Unsupported EC2 instance type '{name}' for --machine. Use one of: c7a.16xlarge, hpc6a.48xlarge.")
     };
 
     public decimal WorstCaseUsd(LeaseLifetime lifetime) =>
@@ -48,7 +47,7 @@ internal sealed record LeaseLifetime
     public int Seconds { get; }
 
     public static LeaseLifetime FromSeconds(int seconds) => seconds is < MinSeconds or > MaxSeconds
-        ? throw new UsageException($"The EC2 lifetime must be between {MinSeconds} and {MaxSeconds} seconds.")
+        ? throw new UsageException($"The remote lease lifetime must be between {MinSeconds} and {MaxSeconds} seconds.")
         : new LeaseLifetime(seconds);
 }
 
@@ -58,7 +57,7 @@ internal sealed record AmiId
 
     public string Value { get; }
 
-    public static AmiId Parse(string value) => DomainSyntax.IsEc2Id(value, "ami-")
+    public static AmiId Parse(string value) => Ec2Syntax.IsId(value, "ami-")
         ? new AmiId(value)
         : throw new UsageException($"Invalid AMI ID '{value}'. Use ami- followed by 8 or 17 lowercase hex digits.");
 
@@ -71,24 +70,16 @@ internal sealed record InstanceId
 
     public string Value { get; }
 
-    public static InstanceId Parse(string value) => DomainSyntax.IsEc2Id(value, "i-")
+    public static InstanceId Parse(string value) => Ec2Syntax.IsId(value, "i-")
         ? new InstanceId(value)
         : throw new UsageException($"Invalid EC2 instance ID '{value}'. Use i- followed by 8 or 17 lowercase hex digits.");
 
     public override string ToString() => Value;
 }
 
-internal sealed record SshCidr
+internal static class Ec2Syntax
 {
-    private SshCidr(string value) => Value = value;
-
-    public string Value { get; }
-
-    public static SshCidr Parse(string value) =>
-        IPNetwork.TryParse(value, out var network) && network.BaseAddress.AddressFamily == AddressFamily.InterNetwork
-            && network.PrefixLength > 0 && network.ToString() == value
-            ? new SshCidr(value)
-            : throw new UsageException($"Invalid SSH CIDR '{value}'. Use a canonical IPv4 network with prefix length 1 to 32 and no host bits set.");
-
-    public override string ToString() => Value;
+    public static bool IsId(string? value, string prefix) => value is not null
+        && value.StartsWith(prefix, StringComparison.Ordinal)
+        && (DomainSyntax.IsLowerHex(value.AsSpan(prefix.Length), 8) || DomainSyntax.IsLowerHex(value.AsSpan(prefix.Length), 17));
 }

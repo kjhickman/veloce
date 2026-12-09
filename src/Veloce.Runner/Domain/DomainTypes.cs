@@ -158,9 +158,17 @@ internal abstract record Target
 {
     private Target() { }
 
-    public sealed record Local : Target;
+    public abstract T Match<T>(Func<Local, T> local, Func<Remote, T> remote);
 
-    public sealed record Aws(Ec2InstanceType Instance, AmiId? Image, LeaseLifetime Lifetime, SshCidr? SshCidr = null) : Target;
+    public sealed record Local : Target
+    {
+        public override T Match<T>(Func<Local, T> local, Func<Remote, T> remote) => local(this);
+    }
+
+    public sealed record Remote(RemoteSpec Spec) : Target
+    {
+        public override T Match<T>(Func<Local, T> local, Func<Remote, T> remote) => remote(this);
+    }
 }
 
 internal sealed record SprtRequest(SprtBounds Bounds, bool Reuse);
@@ -305,10 +313,6 @@ internal sealed record OrdoReport(ImmutableArray<EngineRating> Rows, EngineRatin
 
 internal static class DomainSyntax
 {
-    public static bool IsEc2Id(string? value, string prefix) => value is not null
-        && value.StartsWith(prefix, StringComparison.Ordinal)
-        && (IsLowerHex(value.AsSpan(prefix.Length), 8) || IsLowerHex(value.AsSpan(prefix.Length), 17));
-
     public static bool IsSlug(string? value) => value is { Length: > 0 }
         && char.IsAsciiLetterOrDigit(value[0]) && char.IsAsciiLetterOrDigit(value[^1])
         && value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');

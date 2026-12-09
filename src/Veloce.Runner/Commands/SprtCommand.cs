@@ -5,7 +5,7 @@ using Veloce.Runner.Execution;
 namespace Veloce.Runner.Commands;
 
 [CliCommand(Name = "sprt", Parent = typeof(RootCommand), Description = "Run an SPRT against the baseline branch")]
-internal sealed class SprtCommand(TournamentRunner runner) : HeadToHeadOptions
+internal sealed class SprtCommand(TournamentRunner runner, IRemoteProvider remote) : HeadToHeadOptions(remote)
 {
     [CliOption(Name = "--rounds", Description = "Maximum opening pairs")]
     public int Rounds { get; set; } = 10_000;

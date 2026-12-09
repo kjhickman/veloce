@@ -127,43 +127,24 @@ public class DomainTypesTests
     }
 
     [Test]
-    [Arguments("c7a.16xlarge", 64)]
-    [Arguments("hpc6a.48xlarge", 96)]
-    public async Task MatchCapacityUsesPhysicalCores(string name, int cores)
+    public async Task TargetMatchRoutesEachKindToItsOwnArm()
     {
-        var instance = Ec2InstanceType.ForMatch(name);
-        await Assert.That(instance.Name).IsEqualTo(name);
-        await Assert.That(instance.PhysicalCores).IsEqualTo(cores);
+        var remote = new Target.Remote(new TestRemoteSpec("remote-machine"));
+
+        await Assert.That(new Target.Local().Match(local: _ => "local", remote: target => target.Spec.MachineName)).IsEqualTo("local");
+        await Assert.That(remote.Match(local: _ => "local", remote: target => target.Spec.MachineName)).IsEqualTo("remote-machine");
     }
 
     [Test]
-    public async Task DefaultAndBuilderAreSeparateRegistryEntries()
+    public async Task RemoteResourcesDescribeThemselvesWithoutEmptyOrRepeatedParts()
     {
-        await Assert.That(Ec2InstanceType.ForMatch(null).Name).IsEqualTo(Ec2InstanceType.DefaultName);
-        await Assert.That(Ec2InstanceType.Builder.Name).IsEqualTo("t3.medium");
-        await Assert.That(() => Ec2InstanceType.ForMatch("t3.medium")).Throws<UsageException>();
-        await Assert.That(() => Ec2InstanceType.ForMatch("c7a.32xlarge")).Throws<UsageException>();
-    }
+        var deadline = new DateTimeOffset(2026, 12, 6, 15, 15, 30, TimeSpan.Zero);
 
-    [Test]
-    public async Task LeaseLifetimeDefaultsToFourHoursAndCapsAtTwelve()
-    {
-        await Assert.That(LeaseLifetime.Default.Seconds).IsEqualTo(14_400);
-        await Assert.That(LeaseLifetime.FromSeconds(300).Seconds).IsEqualTo(300);
-        await Assert.That(LeaseLifetime.FromSeconds(43_200).Seconds).IsEqualTo(43_200);
-        await Assert.That(() => LeaseLifetime.FromSeconds(299)).Throws<UsageException>();
-        await Assert.That(() => LeaseLifetime.FromSeconds(43_201)).Throws<UsageException>();
-    }
-
-    [Test]
-    public async Task Ec2IdsRequireTheCorrectPrefixAndLowercaseHex()
-    {
-        await Assert.That(AmiId.Parse("ami-0123456789abcdef0").Value).IsEqualTo("ami-0123456789abcdef0");
-        await Assert.That(InstanceId.Parse("i-0123abcd").Value).IsEqualTo("i-0123abcd");
-        await Assert.That(() => AmiId.Parse("ami-0123ABCd")).Throws<UsageException>();
-        await Assert.That(() => AmiId.Parse("i-0123abcd")).Throws<UsageException>();
-        await Assert.That(() => InstanceId.Parse("i-0123abcde")).Throws<UsageException>();
-        await Assert.That(() => InstanceId.Parse("--help")).Throws<UsageException>();
+        await Assert.That(new RemoteResource("Instance", "i-1", "lease-name", "running", "big us-east-2a", deadline).Describe())
+            .IsEqualTo("Instance i-1 lease-name running big us-east-2a 2026-12-06T15:15:30.0000000+00:00");
+        await Assert.That(new RemoteResource("Schedule", "lease-name", "lease-name", "", "", deadline).Describe())
+            .IsEqualTo("Schedule lease-name 2026-12-06T15:15:30.0000000+00:00");
+        await Assert.That(new RemoteResource("Volume", "vol-1", "", "available", "", null).Describe()).IsEqualTo("Volume vol-1 available unknown-deadline");
     }
 
     [Test]

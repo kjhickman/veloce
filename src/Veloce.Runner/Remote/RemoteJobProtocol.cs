@@ -105,7 +105,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             var protocolVersion = ReadVersion(root, "protocolVersion");
             var rulesVersion = ReadVersion(root, "rulesVersion");
             if (protocolVersion is not (null or ProtocolVersion) || rulesVersion is not (null or MatchPlan.RulesVersion))
-                throw new RunnerException($"Incompatible remote job protocol/rules version {protocolVersion}/{rulesVersion}. Rebuild the runner image with `just aws-build-image`.");
+                throw new RunnerException($"Incompatible remote job protocol/rules version {protocolVersion}/{rulesVersion}. Rebuild the runner image with `just remote build-image`.");
 
             var job = root.Deserialize<WireJob>(JsonOptions) ?? throw new RunnerException("Remote job is empty.");
             if (job.RunId != id.Value)
@@ -149,11 +149,11 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         {
             if (opponent is null || opponent.Id is null || !packaged.Remove(opponent.Id, out var engine)
                 || opponent.PgnName != engine.PgnName || opponent.ReleaseIdentity != engine.ReleaseIdentity)
-                throw new RunnerException($"Remote opponent '{opponent?.Id}' does not match a unique packaged ID, PGN name and release identity. Rebuild the runner image with `just aws-build-image` if the roster changed.");
+                throw new RunnerException($"Remote opponent '{opponent?.Id}' does not match a unique packaged ID, PGN name and release identity. Rebuild the runner image with `just remote build-image` if the roster changed.");
 
             var executable = TournamentWorker.OpponentExecutable(directory, engine.Id, RemoteLayout.EngineRid);
             if (!File.Exists(executable))
-                throw new RunnerException($"Packaged opponent '{engine.Id}' is missing '{executable}'. Rebuild the runner image with `just aws-build-image`.");
+                throw new RunnerException($"Packaged opponent '{engine.Id}' is missing '{executable}'. Rebuild the runner image with `just remote build-image`.");
             if (opponent.Rating <= 0 || opponent.Uncertainty is <= 0 || opponent.UciOptions.Any(option =>
                 !OpponentRoster.IsText(option.Key) || option.Key.Contains('=') || !OpponentRoster.IsText(option.Value)))
                 throw new RunnerException($"Remote opponent '{engine.Id}' has invalid rating, uncertainty or UCI options.");

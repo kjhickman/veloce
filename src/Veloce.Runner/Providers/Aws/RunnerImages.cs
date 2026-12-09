@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
@@ -10,14 +8,14 @@ using Veloce.Runner.Processes;
 using Veloce.Runner.Remote;
 using Veloce.Runner.Workspace;
 
-namespace Veloce.Runner.Aws;
+namespace Veloce.Runner.Providers.Aws;
 
 internal sealed record PinnedImage(AmiId Image, bool IsStale, ImmutableHashSet<OpeningBook>? Books)
 {
     public void RequireBook(OpeningBook book)
     {
         if (Books is not null && !Books.Contains(book))
-            throw new UsageException($"The pinned runner AMI {Image.Value} does not contain opening book {book.File}. Run 'just aws-build-image'.");
+            throw new UsageException($"The pinned runner AMI {Image.Value} does not contain opening book {book.File}. Run 'just remote build-image'.");
     }
 }
 
@@ -34,7 +32,7 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
 
     public async Task<AmiId> BuildAsync(Repository repo, SshCidr? cidr, Action<RunLine> onLine, CancellationToken ct)
     {
-        var sourceHash = ComputeSourceHash(repo) ?? throw new RunnerException("No runner image inputs found.");
+        var sourceHash = RunnerImageSource.ComputeHash(repo) ?? throw new RunnerException("No runner image inputs found.");
         var scratch = Directory.CreateTempSubdirectory("veloce-ami-");
         try
         {
@@ -98,8 +96,8 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
             try
             {
                 var receipt = JsonSerializer.Deserialize<ImageReceipt>(File.ReadAllText(path), ReceiptJson);
-                if (receipt is not null && DomainSyntax.IsEc2Id(receipt.Image, "ami-"))
-                    return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != ComputeSourceHash(repo),
+                if (receipt is not null && Ec2Syntax.IsId(receipt.Image, "ami-"))
+                    return new PinnedImage(AmiId.Parse(receipt.Image), receipt.SourceHash != RunnerImageSource.ComputeHash(repo),
                         [.. (receipt.Books ?? []).Select(OpeningBook.ParseToken)]);
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException)
@@ -107,46 +105,7 @@ internal sealed class RunnerImages(AwsCli aws, Ec2Leases leases, IChildProcesses
             }
         }
 
-        throw new UsageException($"No pinned runner AMI in {AwsCli.Region}. Run 'just aws-build-image' or pass --ami.");
-    }
-
-    internal static string? ComputeSourceHash(Repository repo)
-    {
-        var files = new List<string>();
-        if (File.Exists(Path.Combine(repo.Root, "global.json")))
-            files.Add("global.json");
-
-        foreach (var folder in new[] { "src/Veloce.Runner", "tools/runner" })
-        {
-            var full = Path.Combine(repo.Root, folder);
-            if (!Directory.Exists(full))
-                continue;
-
-            foreach (var file in Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(repo.Root, file).Replace(Path.DirectorySeparatorChar, '/');
-                if (!relative.Split('/').Any(part => part is "bin" or "obj")
-                    && !relative.StartsWith("src/Veloce.Runner/Aws/", StringComparison.Ordinal)
-                    && relative is not ("src/Veloce.Runner/Commands/AwsCommands.cs" or "src/Veloce.Runner/Domain/AwsTypes.cs"))
-                    files.Add(relative);
-            }
-        }
-
-        if (files.Count == 0)
-            return null;
-
-        files.Sort(StringComparer.Ordinal);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] separator = [0];
-        foreach (var path in files)
-        {
-            hash.AppendData(Encoding.UTF8.GetBytes(path));
-            hash.AppendData(separator);
-            hash.AppendData(File.ReadAllBytes(Path.Combine(repo.Root, path)));
-            hash.AppendData(separator);
-        }
-
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
+        throw new UsageException($"No pinned runner AMI in {AwsCli.Region}. Run 'just remote build-image' or pass --image.");
     }
 
     private async Task<string> BuildPayloadAsync(Repository repo, string directory, Action<RunLine> onLine, CancellationToken ct)

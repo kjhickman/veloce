@@ -96,6 +96,12 @@ internal sealed class RunnerFixture : IDisposable
     }
 }
 
+internal sealed record TestRemoteSpec(string Machine = "test-machine", int? BenchMilliseconds = null) : RemoteSpec
+{
+    public override string MachineName => Machine;
+    public override int? CcrlBenchMilliseconds => BenchMilliseconds;
+}
+
 internal sealed class FakeProcesses : IChildProcesses
 {
     public Func<ProcessStartInfo, CancellationToken, string?, Task<CapturedChild>>? Capture { get; init; }
