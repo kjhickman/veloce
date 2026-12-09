@@ -91,6 +91,8 @@ internal sealed class IterativeDeepening
                         line < lines.Length ? lines[line].Score.Value : negamax.RootEvaluation,
                         lineTableMove,
                         diversifiedRootMove,
+                        line,
+                        reporter,
                         ref provenBest,
                         token);
 
@@ -178,6 +180,8 @@ internal sealed class IterativeDeepening
         int previousBestScore,
         Move rootTableMove,
         Move diversifiedRootMove,
+        int line,
+        SearchReporter? reporter,
         ref Negamax.ProvenRootMove? provenBest,
         CancellationToken cancellationToken)
     {
@@ -199,6 +203,8 @@ internal sealed class IterativeDeepening
                 diversifiedRootMove,
                 alpha,
                 beta,
+                reporter,
+                line,
                 ref provenBest,
                 cancellationToken);
 

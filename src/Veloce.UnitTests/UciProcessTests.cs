@@ -127,6 +127,25 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_GoMoveTime200_PrintsOnlyCompletedDepthsBeforeBestMove()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "position startpos");
+        await SendLine(process, "go movetime 200");
+        var output = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(output.Count(line => Regex.IsMatch(line, "^info depth \\d+ seldepth "))).IsGreaterThan(1);
+        await Assert.That(output.Any(line => line.Contains(" currmove ", StringComparison.Ordinal) || line.StartsWith("info nodes ", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(output[..^2].Any(line => line.Contains("bound", StringComparison.Ordinal))).IsFalse();
+        await AssertBestMoveLine(output[^1]);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_GoMoveTimeAboveTimerMax_SearchesWithoutError()
     {
         using var process = StartUciProcess();

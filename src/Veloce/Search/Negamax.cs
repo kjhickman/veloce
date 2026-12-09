@@ -87,6 +87,8 @@ internal sealed class Negamax
         Move diversifiedRootMove,
         int alpha,
         int beta,
+        SearchReporter? reporter,
+        int moveNumberOffset,
         ref ProvenRootMove? provenBest,
         CancellationToken cancellationToken)
     {
@@ -102,6 +104,7 @@ internal sealed class Negamax
             cancellationToken.ThrowIfCancellationRequested();
 
             var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
+            reporter?.ReportCurrentMove(depth, move, moveNumberOffset + i + 1);
             game.MakeMoveUnchecked(move, out var delta);
             _ordering.SetMoveLeadingTo(1, PieceTo.Of(move));
             var searchedPvWindow = searchedMoves == 0;

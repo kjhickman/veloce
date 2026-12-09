@@ -108,6 +108,14 @@ public class UciFormattingTests
     }
 
     [Test]
+    public async Task FormatReport_CurrentMove_FormatsDepthMoveAndNumber()
+    {
+        var move = Move.CreatePromotion(Square.a7, Square.a8, PieceType.WhitePawn, PromotedPieceType.Queen);
+
+        await Assert.That(UciFormatting.FormatReport(new SearchReport.CurrentMove(12, move, 3)).Single()).IsEqualTo("info depth 12 currmove a7a8q currmovenumber 3");
+    }
+
+    [Test]
     public async Task FormatBestMove_WithPonderMove_AppendsPonder()
     {
         var game = new Game();
