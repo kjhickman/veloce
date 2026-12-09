@@ -193,7 +193,7 @@ internal sealed class IterativeDeepening
     {
         const int fullAlpha = int.MinValue + 1;
         const int fullBeta = int.MaxValue;
-        var useAspiration = depth > 1 && Math.Abs(previousBestScore) < Score.MateThreshold;
+        var useAspiration = depth > 1 && Math.Abs(previousBestScore) < Score.DecisiveThreshold;
         var window = InitialAspirationWindow;
         var alpha = useAspiration ? Math.Max(fullAlpha, previousBestScore - window) : fullAlpha;
         var beta = useAspiration ? Math.Min(fullBeta, previousBestScore + window) : fullBeta;
