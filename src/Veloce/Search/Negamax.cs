@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Primitives;
@@ -7,6 +8,7 @@ using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
 
+[SkipLocalsInit]
 internal sealed class Negamax
 {
     internal const int MaxSearchPly = 128;
