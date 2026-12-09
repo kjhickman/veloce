@@ -32,7 +32,7 @@ public class VeloceEngineTests
         engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
         var completedDepths = new List<int>();
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 200), onDepthCompleted: completed => completedDepths.Add(completed.Depth));
+        var result = engine.FindBestMove(new SearchLimits(Depth: 200), TestReports.OnDepthCompleted(completed => completedDepths.Add(completed.Depth)));
 
         await Assert.That(completedDepths.SequenceEqual(Enumerable.Range(1, Negamax.MaxSearchPly))).IsTrue();
         await Assert.That(result.Depth).IsEqualTo(Negamax.MaxSearchPly);
@@ -273,13 +273,13 @@ public class VeloceEngineTests
         engine.SetPosition(Fen.Parse("3rr1k1/pp3pp1/1qn2np1/8/3p4/PP1R1P2/2P1NQPP/R1B3K1 b - - 0 1"));
         using var knightJumpFound = new CancellationTokenSource();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: 3_000_000), onDepthCompleted: completed =>
+        var result = engine.FindBestMove(new SearchLimits(Nodes: 3_000_000), TestReports.OnDepthCompleted(completed =>
         {
             if (completed.BestMove?.ToString() == "c6e5" && completed.Score.Value > 200)
             {
                 knightJumpFound.Cancel();
             }
-        }, cancellationToken: knightJumpFound.Token);
+        }), cancellationToken: knightJumpFound.Token);
 
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("c6e5");
         await Assert.That(result.Score.Value).IsGreaterThan(200);
@@ -466,7 +466,7 @@ public class VeloceEngineTests
         engine.SetPosition(Fen.Parse(fen));
         var completed = new List<SearchResult>();
 
-        var result = engine.FindBestMove(new SearchLimits(Nodes: failHigh.Nodes), onDepthCompleted: completed.Add);
+        var result = engine.FindBestMove(new SearchLimits(Nodes: failHigh.Nodes), TestReports.OnDepthCompleted(completed.Add));
 
         await Assert.That(result.Depth).IsEqualTo(lastCompleted.Depth);
         await Assert.That(result.BestMove).IsEqualTo(failHigh.BestMove);
@@ -513,14 +513,14 @@ public class VeloceEngineTests
         var engine = TestNetworks.MaterialEngine();
         using var cancellation = new CancellationTokenSource();
 
-        var result = engine.FindBestMove(new SearchLimits(Depth: 3), onDepthCompleted: completed =>
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3), TestReports.OnDepthCompleted(completed =>
         {
             if (completed.Depth == 1)
             {
                 cancellation.Cancel();
                 cancellation.Token.ThrowIfCancellationRequested();
             }
-        }, cancellationToken: cancellation.Token);
+        }), cancellationToken: cancellation.Token);
 
         await Assert.That(result.Depth).IsEqualTo(1);
         await Assert.That(result.Score.Bound).IsEqualTo(ScoreBound.Exact);
@@ -839,14 +839,14 @@ public class VeloceEngineTests
         var completed = new List<SearchResult>();
         using var found = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        engine.FindBestMove(new SearchLimits(), onDepthCompleted: result =>
+        engine.FindBestMove(new SearchLimits(), TestReports.OnDepthCompleted(result =>
         {
             completed.Add(result);
             if (completed.Count > 1 && matches(completed[^2], result))
             {
                 found.Cancel();
             }
-        }, cancellationToken: found.Token);
+        }), cancellationToken: found.Token);
 
         return completed.Zip(completed.Skip(1)).First(pair => matches(pair.First, pair.Second));
     }

@@ -89,6 +89,25 @@ public class UciFormattingTests
     }
 
     [Test]
+    public async Task FormatReport_DepthCompleted_FormatsOneInfoLinePerLine()
+    {
+        var game = new Game();
+        SearchLine[] lines =
+        [
+            new SearchLine(new Score(-12), [TestMoves.Find(game, "d2d4")]),
+            new SearchLine(new Score(-30), [TestMoves.Find(game, "g1f3")]),
+        ];
+        var result = new SearchResult(5, 7, 2_000, TimeSpan.FromMilliseconds(4), 3, lines);
+
+        string[] expected =
+        [
+            "info depth 5 seldepth 7 multipv 1 score cp -12 nodes 2000 nps 500000 time 4 hashfull 3 pv d2d4",
+            "info depth 5 seldepth 7 multipv 2 score cp -30 nodes 2000 nps 500000 time 4 hashfull 3 pv g1f3",
+        ];
+        await Assert.That(UciFormatting.FormatReport(new SearchReport.DepthCompleted(result))).IsEquivalentTo(expected, CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task FormatBestMove_WithPonderMove_AppendsPonder()
     {
         var game = new Game();

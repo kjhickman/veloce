@@ -83,12 +83,19 @@ public class GoCommandTests
         var output = new UciWriter(transcript);
         var completedDepths = new List<int>();
         var searchCompleted = new TaskCompletionSource<SearchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var session = new SearchSession(output, engine, (limits, onDepthCompleted, cancellationToken) =>
+        var session = new SearchSession(output, engine, (limits, reporting, cancellationToken) =>
         {
-            var searched = engine.FindBestMove(limits, completed =>
+            var searched = engine.FindBestMove(limits, reporting with
             {
-                completedDepths.Add(completed.Depth);
-                onDepthCompleted(completed);
+                OnReport = report =>
+                {
+                    if (report is SearchReport.DepthCompleted completed)
+                    {
+                        completedDepths.Add(completed.Result.Depth);
+                    }
+
+                    reporting.OnReport(report);
+                },
             }, cancellationToken);
             searchCompleted.SetResult(searched);
             return searched;

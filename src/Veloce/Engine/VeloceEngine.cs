@@ -17,10 +17,10 @@ public class VeloceEngine
 
     public SearchResult FindBestMove(
         SearchLimits limits,
-        Action<SearchResult>? onDepthCompleted = null,
+        SearchReporting? reporting = null,
         CancellationToken cancellationToken = default)
     {
-        return _search.FindBestMove(_game, _network, limits, onDepthCompleted, cancellationToken);
+        return _search.FindBestMove(_game, _network, limits, reporting, cancellationToken);
     }
 
     public void SetHashSize(int megabytes)
