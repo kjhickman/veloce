@@ -8,22 +8,22 @@ test:
     dotnet test
 
 compliance:
-    pwsh scripts/compliance.ps1
+    scripts/compliance.sh
 
 bench:
-    pwsh scripts/bench.ps1
+    scripts/bench.sh
 
 bench-check:
-    pwsh scripts/bench-check.ps1
+    scripts/bench-check.sh
 
 bench-speed runs="9":
-    pwsh scripts/bench-speed.ps1 -Runs {{runs}}
+    scripts/bench-speed.sh {{runs}}
 
 bench-speed-threads threads="4" runs="9":
-    pwsh scripts/bench-speed.ps1 -Threads {{threads}} -Runs {{runs}}
+    scripts/bench-speed.sh {{runs}} {{threads}}
 
-profile depth="0":
-    pwsh scripts/profile.ps1 -Depth {{depth}}
+profile depth="":
+    scripts/profile.sh {{depth}}
 
 sprt *args:
     {{runner}} sprt {{args}}

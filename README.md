@@ -17,7 +17,7 @@ Prebuilt binaries for Windows, macOS and Linux are attached to each [release](..
 
 - .NET 11 SDK
 - [just](https://github.com/casey/just) to run the recipes in `justfile`
-- PowerShell 7 (`pwsh`) for the scripts behind the recipes
+- Bash for the scripts behind the recipes
 - [fastchess](https://github.com/Disservin/fastchess) on `PATH` for `just compliance`, SPRTs and matches
 
 Optional:
