@@ -81,7 +81,7 @@ public static class Program
                         break;
 
                     case "go":
-                        await GoCommand.HandleAsync(engine, session, output, options.MoveOverheadMilliseconds, parts);
+                        await GoCommand.HandleAsync(engine, session, output, options.MoveOverheadMilliseconds, options.MultiPv, parts);
                         break;
 
                     case "ponderhit":
@@ -140,7 +140,7 @@ public static class Program
         PositionCommand.Handle(engine, output, WarmUpPosition.Split(' '));
         foreach (var go in WarmUpSearches)
         {
-            await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds: 0, go);
+            await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds: 0, multiPv: 1, go);
             await session.WaitForSearchAsync();
         }
     }
