@@ -96,7 +96,6 @@ public class UciProcessTests
             $"option name Threads type spin default 1 min 1 max {VeloceEngine.MaximumThreadCount}",
             "option name Hash type spin default 16 min 1 max 16384",
             "option name Clear Hash type button",
-            "option name UCI_AnalyseMode type check default false",
             "option name Ponder type check default false",
             "option name Move Overhead type spin default 10 min 0 max 5000",
             "option name EvalFile type string default <empty>",
@@ -383,13 +382,40 @@ public class UciProcessTests
 
         await SendLine(process, "setoption name Hash value 2048");
         await SendLine(process, "setoption name Clear Hash");
-        await SendLine(process, "setoption name UCI_AnalyseMode value true");
+        await SendLine(process, "setoption name Ponder value true");
         await SendLine(process, "isready");
-        await ReadUntil(process, line => line == "readyok");
+        var output = await ReadUntilOutput(process, line => line == "readyok");
 
         await SendLine(process, "quit");
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
+        await Assert.That(output).IsEquivalentTo(new[] { "readyok" });
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UciProcess_SetOptionUnapplied_ReportsEachBeforeReadyOk()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "setoption name Hsh value 256");
+        await SendLine(process, "setoption name Hash value lots");
+        await SendLine(process, "isready");
+        var output = await ReadUntilOutput(process, line => line == "readyok");
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        string[] expected =
+        [
+            "info string unknown option: Hsh",
+            "info string invalid value for Hash: lots",
+            "readyok",
+        ];
+        await Assert.That(output).IsEquivalentTo(expected);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 

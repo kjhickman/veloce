@@ -63,7 +63,7 @@ public static class Program
 
                     case "setoption":
                         await session.StopAsync();
-                        SetOptionCommand.Handle(options, parts);
+                        SetOptionCommand.Handle(options, output, parts);
                         break;
 
                     case "isready":
