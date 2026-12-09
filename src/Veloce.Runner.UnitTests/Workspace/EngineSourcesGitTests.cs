@@ -164,7 +164,7 @@ public class EngineSourcesGitTests
     }
 
     private static RunRequest.HeadToHead Request(SourcePolicy policy) => new(policy, PlayOptions.Create("5+0.05", 100),
-        new Target.Local(), OpeningBooks.Sprt, new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
+        new Target.Local(), OpeningBooks.EightMoves.Book, new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
 
     private static string[] ObjectFiles(LinkedGitFixture fixture) =>
         [.. Directory.EnumerateFiles(Path.Combine(fixture.Main, ".git", "objects"), "*", SearchOption.AllDirectories)];

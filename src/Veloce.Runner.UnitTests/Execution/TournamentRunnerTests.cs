@@ -98,7 +98,7 @@ public class TournamentRunnerTests
     }
 
     private static RunRequest.HeadToHead Request(OpeningBook? book = null) => new(SourcePolicy.Clean, PlayOptions.Create("5+0.05", 100),
-        new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default), book ?? OpeningBooks.Sprt,
+        new Target.Aws(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.Default), book ?? OpeningBooks.EightMoves.Book,
         new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
 
     private static (TournamentRunner Runner, TestHost Host, List<ProcessStartInfo> Publishes) CreateRunner(LinkedGitFixture fixture,

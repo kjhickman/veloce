@@ -8,7 +8,7 @@ internal sealed record PinnedBook(string Id, OpeningBook Book, BookDownload? Dow
 
 internal static class OpeningBooks
 {
-    public const string SprtDefaultId = "8moves";
+    public const string SprtDefaultId = "uho";
 
     public static PinnedBook EightMoves { get; } = new("8moves",
         new OpeningBook.Pgn("8moves_v3.pgn", "04fcce1488a94f3b7795cef6f74d89016eb278328897c1018e6162c5967273f5", 16),

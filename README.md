@@ -15,11 +15,11 @@ A *temporarily* low-performance chess engine written in C# for GUIs that support
 
 ## Run a local SPRT
 
-Install fastchess and put it on `PATH`. Use `just sprt` to compare committed `HEAD` with the `baseline` branch, or `just sprt-dirty` to test uncommitted engine changes. Use `just sprt-nonreg` for a non-regression test. These recipes accept runner options, for example `just sprt-dirty --book uho` to play from the UHO book instead of `8moves_v3.pgn`.
+Install fastchess and put it on `PATH`. Use `just sprt` to compare committed `HEAD` with the `baseline` branch, or `just sprt-dirty` to test uncommitted engine changes. Use `just sprt-nonreg` for a non-regression test. These recipes accept runner options, for example `just sprt-dirty --book 8moves` to play from `8moves_v3.pgn` instead of the default UHO book.
 
 The runner writes evidence to `artifacts/results/sprt/<runId>/` in the main checkout, even when run from a linked worktree. Pass the raw `fastchess.log` from that directory to `just check-log`. The `v=4` reuse key hashes scoped engine inputs and includes the opening book file, PGN ply limit and SHA-256, match settings, concurrency, hash size, and execution target and runtime, so AWS and local runs do not reuse each other's decisions. Use `dotnet run --project src/Veloce.Runner -- sprt --no-reuse` to skip reuse.
 
-Use `just match --rounds <pairs>` to play a fixed number of opening pairs against `baseline` with the SPRT settings and no SPRT stop, for example to compare opening books with `just match-aws --rounds 5000 --book uho`. It reports nElo with its error bar, the draw rate and the pentanomial, writes evidence to `artifacts/results/match/<runId>/`, and never records or reuses an SPRT decision.
+Use `just match --rounds <pairs>` to play a fixed number of opening pairs against `baseline` with the SPRT settings and no SPRT stop, for example to compare opening books with `just match-aws --rounds 5000 --book 8moves`. It reports nElo with its error bar, the draw rate and the pentanomial, writes evidence to `artifacts/results/match/<runId>/`, and never records or reuses an SPRT decision.
 
 The runner knows only the opening books pinned by SHA-256 in `src/Veloce.Runner/Domain/OpeningBooks.cs`. Local runs read committed books from `data/openings/` and download any other pinned book once into `artifacts/runner/books/` in the main checkout.
 
