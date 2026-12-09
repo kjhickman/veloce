@@ -7,12 +7,16 @@ namespace Veloce.Tablebases;
 
 public sealed class SyzygyTablebases : IDisposable
 {
+    public const int MaxRootMoves = MaxMoves;
+
     private const int MaxMoves = 218;
     private const string NoPath = "<empty>";
     private const string WdlSuffix = ".rtbw";
     private const string DtzSuffix = ".rtbz";
     private const int CompleteFileSizeRemainder = 16;
     private const int NoCapture = -3;
+    private const int CertainWinRank = 100_000;
+    private const int WinRankUnderRule50 = CertainWinRank - 100;
 
     private readonly Dictionary<ulong, SyzygyTableSet> _tables = [];
     private readonly List<SyzygyTableSet> _tableSets = [];
@@ -97,6 +101,29 @@ public sealed class SyzygyTablebases : IDisposable
         return true;
     }
 
+    public SyzygyRootTables ProbeRoot(Game game, bool hasRepeated, bool useRule50, Span<SyzygyRootMove> rootMoves, out int rootMoveCount)
+    {
+        rootMoveCount = 0;
+        if (!Covers(game.Position))
+        {
+            return SyzygyRootTables.None;
+        }
+
+        Span<Move> moves = stackalloc Move[MaxMoves];
+        var moveCount = game.WriteLegalMoves(moves);
+        if (moveCount == 0)
+        {
+            return SyzygyRootTables.None;
+        }
+
+        moves = moves[..moveCount];
+        var tables = TryRankByDtz(game, moves, hasRepeated, useRule50, rootMoves) ? SyzygyRootTables.Dtz
+            : TryRankByWdl(game, moves, useRule50, rootMoves) ? SyzygyRootTables.Wdl
+            : SyzygyRootTables.None;
+        rootMoveCount = tables == SyzygyRootTables.None ? 0 : moveCount;
+        return tables;
+    }
+
     public void Dispose()
     {
         foreach (var tables in _tableSets)
@@ -122,6 +149,92 @@ public sealed class SyzygyTablebases : IDisposable
     private bool Covers(Position position)
     {
         return position.CastlingRights == CastlingRights.None && position.AllPieces.Count() <= MaxPieces;
+    }
+
+    private bool TryRankByDtz(Game game, ReadOnlySpan<Move> moves, bool hasRepeated, bool useRule50, Span<SyzygyRootMove> rootMoves)
+    {
+        var halfmoveClock = game.Position.HalfmoveClock;
+        for (var i = 0; i < moves.Length; i++)
+        {
+            var state = ProbeState.Ok;
+            int dtz;
+            game.MakeMoveUnchecked(moves[i]);
+            if (game.Position.HalfmoveClock == 0)
+            {
+                dtz = DtzBeforeZeroing[-ProbeWdl(game, ref state) + 2];
+            }
+            else if (game.IsSearchRepetition(1))
+            {
+                dtz = 0;
+            }
+            else
+            {
+                dtz = -ProbeDtz(game, ref state);
+                dtz += Math.Sign(dtz);
+            }
+
+            if (dtz == 2 && IsMate(game))
+            {
+                dtz = 1;
+            }
+
+            game.UndoMove();
+            if (state == ProbeState.Failed)
+            {
+                return false;
+            }
+
+            var rank = Rank(dtz, halfmoveClock, hasRepeated);
+            rootMoves[i] = new SyzygyRootMove(moves[i], Classify(rank, useRule50), dtz, rank);
+        }
+
+        return true;
+    }
+
+    private bool TryRankByWdl(Game game, ReadOnlySpan<Move> moves, bool useRule50, Span<SyzygyRootMove> rootMoves)
+    {
+        for (var i = 0; i < moves.Length; i++)
+        {
+            var state = ProbeState.Ok;
+            game.MakeMoveUnchecked(moves[i]);
+            var isRuleDraw = useRule50 ? game.IsSearchDraw(1) : game.IsSearchRepetition(1);
+            var wdl = isRuleDraw ? 0 : -ProbeWdl(game, ref state);
+            game.UndoMove();
+            if (state == ProbeState.Failed)
+            {
+                return false;
+            }
+
+            var rank = Rank(DtzBeforeZeroing[wdl + 2], halfmoveClock: 0, hasRepeated: false);
+            rootMoves[i] = new SyzygyRootMove(moves[i], Classify(rank, useRule50), Dtz: null, rank);
+        }
+
+        return true;
+    }
+
+    private static int Rank(int dtz, int halfmoveClock, bool hasRepeated)
+    {
+        if (dtz > 0)
+        {
+            return dtz + halfmoveClock <= 99 && !hasRepeated ? CertainWinRank : CertainWinRank - (dtz + halfmoveClock);
+        }
+
+        if (dtz < 0)
+        {
+            return -dtz * 2 + halfmoveClock < 100 ? -CertainWinRank : -CertainWinRank + (-dtz + halfmoveClock);
+        }
+
+        return 0;
+    }
+
+    private static SyzygyWdl Classify(int rank, bool useRule50)
+    {
+        var winRank = useRule50 ? WinRankUnderRule50 : 1;
+        return rank >= winRank ? SyzygyWdl.Win
+            : rank > 0 ? SyzygyWdl.CursedWin
+            : rank == 0 ? SyzygyWdl.Draw
+            : rank > -winRank ? SyzygyWdl.BlessedLoss
+            : SyzygyWdl.Loss;
     }
 
     private int ProbeDtz(Game game, ref ProbeState state)
