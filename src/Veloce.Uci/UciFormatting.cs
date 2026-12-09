@@ -31,6 +31,15 @@ public static class UciFormatting
         return $"info string {message.ReplaceLineEndings(" ")}";
     }
 
+    public static string[] FormatReport(SearchReport report)
+    {
+        return report switch
+        {
+            SearchReport.DepthCompleted completed => FormatInfoLines(completed.Result),
+            _ => throw new ArgumentOutOfRangeException(nameof(report), "Unknown search report."),
+        };
+    }
+
     public static string[] FormatInfoLines(SearchResult result)
     {
         var elapsedMilliseconds = (long)result.Elapsed.TotalMilliseconds;

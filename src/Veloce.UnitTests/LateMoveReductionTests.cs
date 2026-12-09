@@ -34,8 +34,8 @@ public class LateMoveReductionTests
         }
 
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var search = IterativeDeepening.Main(new TranspositionTable(), history, new PawnCorrectionHistory(), Network.Load(new MemoryStream(TestNetworks.MaterialFile())));
-        return search.FindBestMove(game, new SearchLimits(Depth: SearchDepth), null, deadline).Nodes;
+        var search = IterativeDeepening.Main(new TranspositionTable(), history, new PawnCorrectionHistory(), Network.Load(new MemoryStream(TestNetworks.MaterialFile())), reporting: null);
+        return search.FindBestMove(game, new SearchLimits(Depth: SearchDepth), deadline).Nodes;
     }
 
     private static HashSet<Move> QuietMovesWithinTwoPlies(Game game)

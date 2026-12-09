@@ -27,7 +27,7 @@ public class NnueSearchTests
         engine.SetPosition(root);
         var completed = new List<SearchResult>();
 
-        engine.FindBestMove(new SearchLimits(Depth: QuietHorizon), onDepthCompleted: completed.Add);
+        engine.FindBestMove(new SearchLimits(Depth: QuietHorizon), TestReports.OnDepthCompleted(completed.Add));
 
         await Assert.That(HasCaptureOrCheckWithin(new Game(root), QuietHorizon)).IsFalse();
         await Assert.That(completed.Select(result => result.Depth)).IsEquivalentTo(Enumerable.Range(1, QuietHorizon));

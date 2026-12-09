@@ -52,7 +52,7 @@ internal sealed class LazySmpSearch
         Game game,
         Network network,
         SearchLimits limits,
-        Action<SearchResult>? onDepthCompleted = null,
+        SearchReporting? reporting = null,
         CancellationToken cancellationToken = default)
     {
         _transpositions.NewSearch();
@@ -71,14 +71,14 @@ internal sealed class LazySmpSearch
             var helperHistory = GetHistory(helperNumber);
             var helperCorrections = GetCorrections(helperNumber);
             helpers[i] = Task.Run(
-                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, null, deadline),
+                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, deadline),
                 CancellationToken.None);
         }
 
         SearchResult mainResult;
         try
         {
-            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network).FindBestMove(game.Clone(), limits, onDepthCompleted, deadline);
+            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(game.Clone(), limits, deadline);
         }
         finally
         {

@@ -18,8 +18,9 @@ internal sealed class IterativeDeepening
     private readonly Network _network;
     private readonly int _helperNumber;
     private readonly bool _stopsAtSoftLimit;
+    private readonly SearchReporting? _reporting;
 
-    private IterativeDeepening(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber, bool stopsAtSoftLimit)
+    private IterativeDeepening(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber, bool stopsAtSoftLimit, SearchReporting? reporting)
     {
         _transpositions = transpositions;
         _history = history;
@@ -27,19 +28,16 @@ internal sealed class IterativeDeepening
         _network = network;
         _helperNumber = helperNumber;
         _stopsAtSoftLimit = stopsAtSoftLimit;
+        _reporting = reporting;
     }
 
-    public static IterativeDeepening Main(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network) =>
-        new(transpositions, history, corrections, network, 0, stopsAtSoftLimit: true);
+    public static IterativeDeepening Main(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, SearchReporting? reporting) =>
+        new(transpositions, history, corrections, network, 0, stopsAtSoftLimit: true, reporting);
 
     public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber) =>
-        new(transpositions, history, corrections, network, helperNumber, stopsAtSoftLimit: false);
+        new(transpositions, history, corrections, network, helperNumber, stopsAtSoftLimit: false, reporting: null);
 
-    public SearchResult FindBestMove(
-        Game game,
-        SearchLimits limits,
-        Action<SearchResult>? onDepthCompleted,
-        SearchDeadline deadline)
+    public SearchResult FindBestMove(Game game, SearchLimits limits, SearchDeadline deadline)
     {
         var now = Stopwatch.GetTimestamp();
         var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, limits.Nodes ?? long.MaxValue);
@@ -51,6 +49,8 @@ internal sealed class IterativeDeepening
         {
             return new SearchResult(0, 0, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]);
         }
+
+        using var reporter = _reporting is null ? null : new SearchReporter(_reporting, _transpositions, negamax);
 
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
         var rootScoreIsExact = moveCount == legalMoveCount;
@@ -107,7 +107,7 @@ internal sealed class IterativeDeepening
                 }
 
                 lines = SortedBestFirst(depthLines);
-                onDepthCompleted?.Invoke(new SearchResult(completedDepth, negamax.SelectiveDepth, negamax.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, lines));
+                reporter?.ReportDepthCompleted(completedDepth, lines);
             }
             catch (Exception ex) when (ex is Negamax.NodeLimitReachedException
                 || ex is OperationCanceledException && token.IsCancellationRequested)
