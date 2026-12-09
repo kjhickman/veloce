@@ -99,6 +99,28 @@ public class NnueSearchTests
         await Assert.That(result.Score.MateIn).IsNull();
     }
 
+    [Test]
+    public async Task SearchRoot_AcrossDepthsAndAspirationWindows_ChargesEveryNodeToSomeRootMove()
+    {
+        var game = new Game(Fen.Parse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"));
+        using var deadline = new SearchDeadline(CancellationToken.None);
+        var negamax = NewNegamax(game, deadline);
+        var moves = new Move[218];
+        var moveCount = game.WriteLegalMoves(moves);
+        Negamax.ProvenRootMove? provenBest = null;
+
+        var (_, previousScore) = negamax.SearchRoot(game, moves, moveCount, 1, Move.NullMove, Move.NullMove, int.MinValue + 1, int.MaxValue, null, 0, ref provenBest, CancellationToken.None);
+        for (var depth = 2; depth <= 4; depth++)
+        {
+            negamax.SearchRoot(game, moves, moveCount, depth, Move.NullMove, Move.NullMove, previousScore - 1, previousScore + 1, null, 0, ref provenBest, CancellationToken.None);
+            (_, previousScore) = negamax.SearchRoot(game, moves, moveCount, depth, Move.NullMove, Move.NullMove, int.MinValue + 1, int.MaxValue, null, 0, ref provenBest, CancellationToken.None);
+        }
+
+        var chargedNodes = moves[..moveCount].Sum(negamax.RootMoveNodes);
+        await Assert.That(negamax.Nodes).IsGreaterThan(0);
+        await Assert.That(chargedNodes).IsEqualTo(negamax.Nodes);
+    }
+
     private static Negamax NewNegamax(Game game, SearchDeadline deadline) =>
         new(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, deadline);
 

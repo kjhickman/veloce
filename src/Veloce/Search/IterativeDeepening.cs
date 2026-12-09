@@ -12,6 +12,8 @@ internal sealed class IterativeDeepening
     private const int InitialAspirationWindow = 25;
     private const int MaxAspirationWindow = Score.Mate * 2;
     private const int LastUnscaledDepth = 7;
+    private const double NodeShareScaleBase = 1.53;
+    private const double NodeShareScaleMultiplier = 1.74;
 
     private static ReadOnlySpan<double> BestMoveStabilityScales => [2.38, 1.29, 1.07, 0.91, 0.71];
 
@@ -62,12 +64,13 @@ internal sealed class IterativeDeepening
         var completedDepth = 0;
         var previousBestMove = Move.NullMove;
         var bestMoveStability = 0;
+        var softLimitScale = 1.0;
         var rootKey = Negamax.GetTranspositionKey(game);
         var diversifiedRootMove = _helperNumber == 0 ? Move.NullMove : moves[_helperNumber % moveCount];
 
         var maxDepth = Math.Clamp(limits.Depth ?? Negamax.MaxSearchPly, 1, Negamax.MaxSearchPly);
         var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
-        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits, now, SoftLimitScale(completedDepth, bestMoveStability)); depth++)
+        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits, now, softLimitScale); depth++)
         {
             Negamax.ProvenRootMove? provenBest = null;
             var depthLines = new List<SearchLine>(lineCount);
@@ -119,6 +122,7 @@ internal sealed class IterativeDeepening
                 var bestMove = lines[0].PrincipalVariation[0];
                 bestMoveStability = bestMove == previousBestMove ? Math.Min(bestMoveStability + 1, BestMoveStabilityScales.Length - 1) : 0;
                 previousBestMove = bestMove;
+                softLimitScale = SoftLimitScale(completedDepth, bestMoveStability, (double)negamax.RootMoveNodes(bestMove) / negamax.Nodes);
                 reporter?.ReportDepthCompleted(completedDepth, lines);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -181,8 +185,10 @@ internal sealed class IterativeDeepening
                 || limits.Time is not TimeBudget.Clock clock
                 || Stopwatch.GetElapsedTime(searchStart).Ticks < clock.Soft.Ticks * softLimitScale));
 
-    private static double SoftLimitScale(int completedDepth, int bestMoveStability) =>
-        completedDepth > LastUnscaledDepth ? BestMoveStabilityScales[bestMoveStability] : 1;
+    private static double SoftLimitScale(int completedDepth, int bestMoveStability, double bestMoveNodeShare) =>
+        completedDepth > LastUnscaledDepth
+            ? BestMoveStabilityScales[bestMoveStability] * (NodeShareScaleBase - bestMoveNodeShare) * NodeShareScaleMultiplier
+            : 1;
 
     private static bool FoundMateWithin(Score score, int? mate) =>
         mate is { } limit && score.MateIn is int moves && moves > 0 && moves <= limit;

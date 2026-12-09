@@ -12,6 +12,7 @@ public class VeloceEngineTests
     private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
     private const int PawnCentipawns = 100;
     private const int LastUnscaledDepth = 7;
+    private const string StartPositionFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     private const string StableBestMoveFen = "q3k3/8/8/8/8/8/8/R3K3 w - - 0 1";
     private const string ChangingBestMoveFen = "3rr1k1/pp3pp1/1qn2np1/8/3p4/PP1R1P2/2P1NQPP/R1B3K1 b - - 0 1";
 
@@ -732,6 +733,26 @@ public class VeloceEngineTests
     }
 
     [Test]
+    [NotInParallel]
+    public async Task FindBestMove_WithClockAndStableBestMove_StopsSoonerWhenBestMoveTakesAllNodes()
+    {
+        var budget = new TimeBudget.Clock(TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(1200));
+        var pauseUntil = TimeSpan.FromMilliseconds(850);
+
+        var shared = SearchPausingOnce(StartPositionFen, budget, BestMoveHeldFiveDepthsPastUnscaledDepths, pauseUntil);
+        var sharedPaused = await Assert.That(shared.Paused).IsNotNull();
+        var allNodes = SearchPausingOnce(StartPositionFen, budget, BestMoveHeldFiveDepthsPastUnscaledDepths, pauseUntil, [sharedPaused.BestMove!.Value]);
+
+        var allNodesPaused = await Assert.That(allNodes.Paused).IsNotNull();
+        await Assert.That(sharedPaused.Elapsed).IsLessThan(pauseUntil);
+        await Assert.That(allNodesPaused.Elapsed).IsLessThan(pauseUntil);
+        await Assert.That(allNodesPaused.BestMove).IsEqualTo(sharedPaused.BestMove);
+        await Assert.That(allNodes.Result.Depth).IsEqualTo(allNodesPaused.Depth);
+        await Assert.That(allNodes.Result.Nodes).IsEqualTo(allNodesPaused.Nodes);
+        await Assert.That(shared.Result.Nodes).IsGreaterThan(sharedPaused.Nodes);
+    }
+
+    [Test]
     public async Task FindBestMove_WhenPositionSearchedAgain_UsesTranspositionTable()
     {
         var engine = TestNetworks.MaterialEngine();
@@ -929,7 +950,8 @@ public class VeloceEngineTests
         string fen,
         TimeBudget budget,
         Func<IReadOnlyList<SearchResult>, bool> pauseWhen,
-        TimeSpan pauseUntil)
+        TimeSpan pauseUntil,
+        IReadOnlyList<Move>? searchMoves = null)
     {
         var engine = TestNetworks.MaterialEngine();
         engine.SetPosition(Fen.Parse(fen));
@@ -937,7 +959,7 @@ public class VeloceEngineTests
         SearchResult? paused = null;
 
         var start = Stopwatch.GetTimestamp();
-        var result = engine.FindBestMove(new SearchLimits(Time: budget), TestReports.OnDepthCompleted(depth =>
+        var result = engine.FindBestMove(new SearchLimits(Time: budget, SearchMoves: searchMoves), TestReports.OnDepthCompleted(depth =>
         {
             completed.Add(depth);
             if (paused is null && pauseWhen(completed))

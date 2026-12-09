@@ -56,6 +56,7 @@ internal sealed class Negamax
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
     private readonly SearchDeadline _deadline;
     private readonly int[] _staticEvals = new int[MaxSearchPly + StaticEvalStackMargin];
+    private readonly Dictionary<Move, long> _rootMoveNodes = [];
     private long _nodes;
     private long _nextNodeCheck;
     private int _selectiveDepth;
@@ -75,6 +76,8 @@ internal sealed class Negamax
     public int RootEvaluation { get; }
 
     public long Nodes => Volatile.Read(ref _nodes);
+
+    public long RootMoveNodes(Move move) => _rootMoveNodes.GetValueOrDefault(move);
 
     public int SelectiveDepth => _selectiveDepth;
 
@@ -107,6 +110,7 @@ internal sealed class Negamax
 
             var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
             reporter?.ReportCurrentMove(depth, move, moveNumberOffset + i + 1);
+            var nodesBeforeMove = _nodes;
             game.MakeMoveUnchecked(move, out var delta);
             _ordering.SetMoveLeadingTo(1, PieceTo.Of(move));
             var searchedPvWindow = searchedMoves == 0;
@@ -132,6 +136,7 @@ internal sealed class Negamax
             finally
             {
                 game.UndoMove();
+                _rootMoveNodes[move] = RootMoveNodes(move) + _nodes - nodesBeforeMove;
             }
 
             searchedMoves++;
