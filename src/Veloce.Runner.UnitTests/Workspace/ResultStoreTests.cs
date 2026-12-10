@@ -166,7 +166,7 @@ public class ResultStoreTests
         var id = RunId.New();
         var plan = RunnerFixture.Gauntlet(Book);
         var launch = Launch(id, plan, Snapshots(repo), dirty: true);
-        await using var run = new ResultStore().Begin(repo, launch, plan, null);
+        await using var run = new ResultStore(TimeProvider.System).Begin(repo, launch, plan, null);
         var evidence = await WriteEvidenceAsync(run.Files, id, plan, "completed", termination: termination);
 
         await Assert.That(await run.FinalizeAsync(evidence, default)).IsEqualTo(
@@ -230,11 +230,37 @@ public class ResultStoreTests
         await Assert.That(log.Contains("Match result:", StringComparison.Ordinal)).IsFalse();
     }
 
+    [Test]
+    public async Task TheRunnerStampsTheGamesStartTimeOnceJustBeforeTheFirstStartedGame()
+    {
+        using var sandbox = new RunnerFixture();
+        var repo = new Repository(sandbox.Root, sandbox.Root);
+        var id = RunId.New();
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, Sprt: null);
+        var startedAt = new DateTimeOffset(2026, 12, 10, 17, 14, 4, TimeSpan.Zero);
+        var store = new ResultStore(new FixedClock(startedAt));
+        await using var run = store.Begin(repo, Launch(id, plan, Snapshots(repo), dirty: false), plan, null);
+
+        run.Append(new RunLine("  Veloce.Uci -> /tmp/engines/candidate/", false));
+        run.Append(new RunLine("Started game 1 of 4 (candidate vs baseline)", true));
+        run.Append(new RunLine("[runner] Games started at 2001-01-01T00:00:00.0000000+00:00", false));
+        run.Append(new RunLine("Started game 1 of 4 (candidate vs baseline)", false));
+        run.Append(new RunLine("Started game 2 of 4 (baseline vs candidate)", false));
+        var status = await store.ReadStatusAsync(repo, id, default);
+
+        var log = await File.ReadAllLinesAsync(run.Files.RunLog + ".partial");
+        var stamps = log.Select((line, index) => (line, index)).Where(entry => entry.line.StartsWith("[runner] Games started at ", StringComparison.Ordinal)).ToArray();
+        await Assert.That(stamps.Length).IsEqualTo(1);
+        await Assert.That(log[stamps[0].index + 1]).IsEqualTo("[out] Started game 1 of 4 (candidate vs baseline)");
+        await Assert.That(status.Log.GamesStartedAt).IsEqualTo(startedAt);
+        await Assert.That(status.Log.GameCap).IsEqualTo(4);
+    }
+
     private static (Repository, ResultStore, RunId, MatchPlan.HeadToHead, SourceSnapshots, ResultRun) BeginMatch(RunnerFixture sandbox)
     {
         var repo = new Repository(sandbox.Root, sandbox.Root);
         var id = RunId.New();
-        var store = new ResultStore();
+        var store = new ResultStore(TimeProvider.System);
         var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, Sprt: null);
         var snapshots = Snapshots(repo);
         return (repo, store, id, plan, snapshots, store.Begin(repo, Launch(id, plan, snapshots, dirty: false), plan, null));
@@ -254,7 +280,7 @@ public class ResultStoreTests
     private static (Repository, ResultStore, RunId, ReuseKey, MatchPlan.HeadToHead, ResultRun) BeginSprt(Repository repo)
     {
         var id = RunId.New();
-        var store = new ResultStore();
+        var store = new ResultStore(TimeProvider.System);
         var bounds = SprtBounds.Create(SprtMode.Gain);
         var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, bounds);
         var snapshots = Snapshots(repo);

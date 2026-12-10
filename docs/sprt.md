@@ -16,6 +16,12 @@ Only run `just promote-baseline` when explicitly instructed.
 
 Run locally only when the user asks. A local run omits `--remote`.
 
+## Watching a run
+
+Every fresh `sprt`, `match` or `gauntlet` prints a launch plan before it publishes engines or leases a machine. The plan shows the candidate and baseline commits, the commits between them that change engine inputs, the SPRT bounds, the game cap, threads, hash, time control, concurrency, opening book and target. A remote run also shows its lease limit and worst-case cost. Read the plan before games start, and stop the run with Ctrl-C if a setting is wrong. The same block heads `run.log`, and `plan.json` in the run folder records it. A reused SPRT result prints no plan.
+
+To see how far a run has got, run `just status`. It reports the newest run across `sprt`, `match` and `gauntlet`. To report one run, pass its ID, for example `just status 20261210-171204-5be1a9c2`. The status shows whether the run is preparing, playing, finished, failed or stopped. It also shows games played against the game cap, the latest Elo and LLR lines, an estimate of the time to the game cap while games play, and a `tail -f` command for the log. A remote run streams its output into the local `run.log.partial`, so `just status` never connects to the remote machine. If the runner of a remote run exited before the machine was terminated, the status warns you to check `just remote status`.
+
 ## Reading the result
 
 A finished SPRT ends `run.log` with `SPRT result: H1 accepted` or `SPRT result: H0 accepted`.

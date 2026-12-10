@@ -244,6 +244,27 @@ public class CommandBindingTests
         await Assert.That(Cli.Parse<RootCommand>(value is null ? ["match", "--rounds", "10", option] : ["match", "--rounds", "10", option, value])
             .ParseResult.Errors.Count).IsGreaterThan(0);
 
+    [Test]
+    [Arguments(null)]
+    [Arguments("20261210-171204-5be1a9c2")]
+    public async Task StatusTakesAnOptionalRunId(string? runId)
+    {
+        var command = await BindAsync<StatusCommand>(runId is null ? ["status"] : ["status", runId]);
+
+        await Assert.That(command.RunId).IsEqualTo(runId);
+    }
+
+    [Test]
+    public async Task StatusHelpShowsTheRunIdAsOptional()
+    {
+        var output = new StringWriter();
+
+        await Cli.RunAsync<RootCommand>(["status", "--help"], new CliSettings { Output = output });
+
+        var row = output.ToString().Split('\n').Single(line => line.TrimStart().StartsWith("<run-id>", StringComparison.Ordinal));
+        await Assert.That(row).DoesNotContain("[required]");
+    }
+
     private static async Task<T> BindAsync<T>(params string[] args) where T : class
     {
         var result = Cli.Parse<RootCommand>(args);

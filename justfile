@@ -36,6 +36,9 @@ match *args:
 gauntlet *args:
     {{runner}} gauntlet "$@"
 
+status *args:
+    {{runner}} status "$@"
+
 remote *args:
     {{runner}} remote "$@"
 

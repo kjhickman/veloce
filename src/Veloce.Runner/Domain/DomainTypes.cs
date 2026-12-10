@@ -287,17 +287,16 @@ internal sealed record RunId
     public static RunId New() => new(string.Create(CultureInfo.InvariantCulture,
         $"{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}")[..24]);
 
-    public static RunId Parse(string value)
-    {
-        if (value is not { Length: 24 } || value[15] != '-'
-            || !DomainSyntax.IsLowerHex(value.AsSpan(16), 8)
-            || !DateTime.TryParseExact(value.AsSpan(0, 15), TimestampFormat, CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var timestamp)
-            || !value.AsSpan(0, 15).SequenceEqual(timestamp.ToString(TimestampFormat, CultureInfo.InvariantCulture)))
-            throw new UsageException($"Invalid run ID: '{value}'.");
+    public static RunId Parse(string value) => TryParse(value) ?? throw new UsageException($"Invalid run ID: '{value}'.");
 
-        return new RunId(value);
-    }
+    public static RunId? TryParse(string? value) =>
+        value is { Length: 24 } && value[15] == '-'
+        && DomainSyntax.IsLowerHex(value.AsSpan(16), 8)
+        && DateTime.TryParseExact(value.AsSpan(0, 15), TimestampFormat, CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var timestamp)
+        && value.AsSpan(0, 15).SequenceEqual(timestamp.ToString(TimestampFormat, CultureInfo.InvariantCulture))
+            ? new RunId(value)
+            : null;
 
     public override string ToString() => Value;
 }
