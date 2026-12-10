@@ -1,30 +1,11 @@
 using ChessLite.Movement;
-using ChessLite.Primitives;
 using Veloce.Engine;
 
 namespace Veloce.Uci;
 
 public static class UciFormatting
 {
-    public static string FormatMove(Move move)
-    {
-        if (move == Move.NullMove)
-        {
-            return "0000";
-        }
-
-        var promotion = move.PromotedPieceType switch
-        {
-            PromotedPieceType.None => string.Empty,
-            PromotedPieceType.Knight => "n",
-            PromotedPieceType.Bishop => "b",
-            PromotedPieceType.Rook => "r",
-            PromotedPieceType.Queen => "q",
-            _ => throw new ArgumentOutOfRangeException(nameof(move), "Unknown promotion piece."),
-        };
-
-        return $"{move.From}{move.To}{promotion}";
-    }
+    public static string FormatMove(Move move) => move == Move.NullMove ? "0000" : move.ToString();
 
     public static string FormatInfoString(string message)
     {
