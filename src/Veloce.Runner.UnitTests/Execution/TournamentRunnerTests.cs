@@ -223,7 +223,7 @@ public class TournamentRunnerTests
         var host = new TestHost();
         var books = new OpeningBookStore(new HttpClient(), TimeProvider.System, OpeningBooks.All);
         var runner = new TournamentRunner(new EngineSources(commands),
-            new ExecutionHosts(commands, new TournamentWorker(commands), remote ?? host, books), new ResultStore(), TimeProvider.System);
+            new ExecutionHosts(commands, new TournamentWorker(commands), remote ?? host, books), new ResultStore(TimeProvider.System), TimeProvider.System);
         return (runner, host, publishes);
     }
 

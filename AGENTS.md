@@ -6,7 +6,7 @@ Veloce is a UCI chess engine written in C#. Work on it happens in small search a
 
 - `src/Veloce`: the engine. `Search/` has the search, move ordering, Lazy SMP and transposition table, `Evaluation/Nnue/` has the network and SIMD kernels, and `Engine/` has the public API.
 - `src/Veloce.Uci`: the UCI executable, including the `bench` command. `just uci 'position startpos' 'go depth 12'` drives it and waits for each reply.
-- `src/Veloce.Runner`: runs SPRTs, fixed-length matches and Elo gauntlets, locally or on a leased remote machine. `Providers/` has the remote provider, which is AWS EC2 today.
+- `src/Veloce.Runner`: runs SPRTs, fixed-length matches and Elo gauntlets, locally or on a leased remote machine. `just status` reports the progress of the newest run, or of a run ID you pass. `Providers/` has the remote provider, which is AWS EC2 today.
 - `src/Veloce.UnitTests` and `src/Veloce.Runner.UnitTests`: tests for the engine and the runner.
 - `scripts/`: the C# file-based apps behind the `just` recipes. Run `just` to list them.
 - `tools/nnue/`: network training with bullet. `tools/runner/`: the remote runner image and the gauntlet opponents.

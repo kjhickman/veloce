@@ -105,6 +105,11 @@ internal sealed record TestRemoteSpec(string Machine = "test-machine", int? Benc
     public override decimal WorstCaseUsd => Cost;
 }
 
+internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+}
+
 internal sealed class FakeProcesses : IChildProcesses
 {
     public Func<ProcessStartInfo, CancellationToken, string?, Task<CapturedChild>>? Capture { get; init; }
