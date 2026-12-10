@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ChessLite.Movement;
 using ChessLite.Parsing;
+using TUnit.Assertions.Enums;
 using Veloce.Engine;
 using Veloce.Uci;
 using Veloce.Uci.Commands;
@@ -47,7 +48,7 @@ public class GoCommandTests
     [Arguments(OnlyMove, "go depth 200", 200, null, null, null)]
     public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
     {
-        var (searched, _) = await RunGo(fen, command);
+        var searched = await RunGo(fen, command);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(depth, softMicroseconds, hardMilliseconds, nodes) });
     }
@@ -60,7 +61,7 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go movetime 250 wtime 1500", 1000, null, 250L)]
     public async Task Go_SubtractsMoveOverheadFromClock(string fen, string command, int moveOverhead, long? softMicroseconds, long hardMilliseconds)
     {
-        var (searched, _) = await RunGo(fen, command, moveOverhead);
+        var searched = await RunGo(fen, command, moveOverhead);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, softMicroseconds, hardMilliseconds, null) });
     }
@@ -68,7 +69,7 @@ public class GoCommandTests
     [Test]
     public async Task Go_AppliesDefaultMoveOverhead()
     {
-        var (searched, _) = await RunGo(WhiteToMove, "go wtime 8000 movestogo 4", new UciOptions(new VeloceEngine()).MoveOverheadMilliseconds);
+        var searched = await RunGo(WhiteToMove, "go wtime 8000 movestogo 4", new UciOptions(new VeloceEngine()).MoveOverheadMilliseconds);
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, 948_500, 1897, null) });
     }
@@ -255,28 +256,25 @@ public class GoCommandTests
     [Test]
     public async Task GoPonder_SearchesWithoutTimeAndKeepsClockLimitsForPonderHit()
     {
-        var (searched, pending) = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700");
+        var searched = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700");
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
-        await Assert.That(pending).IsEqualTo(Limits(null, 1_475_000, 2950, 700));
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700), Limits(null, 1_475_000, 2950, 700) }, CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task GoPonder_OnOnlyMove_PondersWithoutDepthAndLimitsPonderHitToDepthOne()
     {
-        var (searched, pending) = await RunGo(OnlyMove, "go ponder wtime 60000 btime 60000");
+        var searched = await RunGo(OnlyMove, "go ponder wtime 60000 btime 60000");
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, null) });
-        await Assert.That(pending).IsEqualTo(Limits(1, 1_475_000, 2950, null));
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, null), Limits(1, 1_475_000, 2950, null) }, CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task GoPonder_KeepsMoveOverheadAdjustedBudgetForPonderHit()
     {
-        var (searched, pending) = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700", 1000);
+        var searched = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700", 1000);
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700) });
-        await Assert.That(pending).IsEqualTo(Limits(null, 1_450_000, 2900, 700));
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700), Limits(null, 1_450_000, 2900, 700) }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -285,19 +283,24 @@ public class GoCommandTests
         var engine = new VeloceEngine();
         using var transcript = new StringWriter();
         var output = new UciWriter(transcript);
-        SearchLimits? searched = null;
+        var searched = new List<SearchLimits>();
         var session = new SearchSession(output, engine, (limits, _, _) =>
         {
-            searched = limits;
+            lock (searched)
+            {
+                searched.Add(limits);
+            }
+
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
         await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, "go ponder wtime 60000 btime 60000 searchmoves h2h3".Split(' '));
-        var pending = session.PendingPonderHit?.Limits;
+        await session.PonderHitAsync();
         await session.StopAsync();
 
-        await Assert.That(searched?.SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(new[] { "h2h3" });
-        await Assert.That(pending?.SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(new[] { "h2h3" });
+        await Assert.That(searched.Count).IsEqualTo(2);
+        await Assert.That(searched[0].SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(new[] { "h2h3" });
+        await Assert.That(searched[1].SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(new[] { "h2h3" });
     }
 
     [Test]
@@ -317,19 +320,22 @@ public class GoCommandTests
         var engine = new VeloceEngine();
         using var transcript = new StringWriter();
         var output = new UciWriter(transcript);
-        SearchLimits? searched = null;
+        var searched = new List<SearchLimits>();
         var session = new SearchSession(output, engine, (limits, _, _) =>
         {
-            searched = limits;
+            lock (searched)
+            {
+                searched.Add(limits);
+            }
+
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
         await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 3, "go ponder wtime 60000 btime 60000".Split(' '));
-        var pending = session.PendingPonderHit?.Limits;
+        await session.PonderHitAsync();
         await session.StopAsync();
 
-        await Assert.That(searched?.MultiPv).IsEqualTo(3);
-        await Assert.That(pending?.MultiPv).IsEqualTo(3);
+        await Assert.That(searched.Select(limits => limits.MultiPv)).IsEquivalentTo(new[] { 3, 3 }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -338,19 +344,23 @@ public class GoCommandTests
         var engine = new VeloceEngine();
         using var transcript = new StringWriter();
         var output = new UciWriter(transcript);
-        var session = new SearchSession(output, engine, (_, _, _) => new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]));
+        var searches = 0;
+        var session = new SearchSession(output, engine, (_, _, _) =>
+        {
+            Interlocked.Increment(ref searches);
+            return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
+        });
 
         await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "ponder"]);
-        var pendingBeforePerft = session.PendingPonderHit;
         await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "perft", "1"]);
-        var pendingAfterPerft = session.PendingPonderHit;
-        var lines = transcript.ToString().Split(Environment.NewLine);
+        await session.PonderHitAsync();
         await session.StopAsync();
 
+        var lines = transcript.ToString().Split(Environment.NewLine);
         var bestMoveIndex = Array.IndexOf(lines, "bestmove 0000");
         var firstRootCountIndex = Array.FindIndex(lines, line => line.EndsWith(": 1", StringComparison.Ordinal));
-        await Assert.That(pendingBeforePerft.HasValue).IsTrue();
-        await Assert.That(pendingAfterPerft.HasValue).IsFalse();
+        await Assert.That(searches).IsEqualTo(1);
+        await Assert.That(lines.Count(line => line.StartsWith("bestmove ", StringComparison.Ordinal))).IsEqualTo(1);
         await Assert.That(bestMoveIndex).IsGreaterThanOrEqualTo(0);
         await Assert.That(bestMoveIndex).IsLessThan(firstRootCountIndex);
         await Assert.That(lines).Contains("Nodes searched: 20");
@@ -387,17 +397,7 @@ public class GoCommandTests
         return (depth, time, nodes);
     }
 
-    private static (int? Depth, TimeBudget? Time, long? Nodes)? Describe(SearchLimits? limits)
-    {
-        if (limits is null)
-        {
-            return null;
-        }
-
-        return (limits.Depth, limits.Time, limits.Nodes);
-    }
-
-    private static async Task<(List<(int? Depth, TimeBudget? Time, long? Nodes)> Searched, (int? Depth, TimeBudget? Time, long? Nodes)? Pending)> RunGo(string fen, string command, int moveOverheadMilliseconds = 0)
+    private static async Task<List<(int? Depth, TimeBudget? Time, long? Nodes)>> RunGo(string fen, string command, int moveOverheadMilliseconds = 0)
     {
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse(fen));
@@ -407,16 +407,16 @@ public class GoCommandTests
         {
             lock (searched)
             {
-                searched.Add(Describe(limits)!.Value);
+                searched.Add((limits.Depth, limits.Time, limits.Nodes));
             }
 
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
         await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds, multiPv: 1, command.Split(' '));
-        var pending = Describe(session.PendingPonderHit?.Limits);
+        await session.PonderHitAsync();
         await session.StopAsync();
 
-        return (searched, pending);
+        return searched;
     }
 }

@@ -85,15 +85,7 @@ public static class Program
                         break;
 
                     case "ponderhit":
-                        {
-                            if (session.PendingPonderHit is { } ponderHit)
-                            {
-                                session.PendingPonderHit = null;
-                                await session.StopAsync(emitBestMove: false);
-                                await session.StartAsync(ponderHit.Limits, ponderHit.WaitForStop);
-                            }
-                        }
-
+                        await session.PonderHitAsync();
                         break;
 
                     case "bench":
@@ -143,5 +135,7 @@ public static class Program
             await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds: 0, multiPv: 1, go);
             await session.WaitForSearchAsync();
         }
+
+        await session.StopAsync();
     }
 }

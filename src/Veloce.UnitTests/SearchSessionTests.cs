@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using ChessLite;
 using ChessLite.Parsing;
 using Microsoft.Extensions.Time.Testing;
+using TUnit.Assertions.Enums;
 using Veloce.Engine;
 using Veloce.Uci;
 using Veloce.Uci.Commands;
@@ -25,7 +26,7 @@ public class SearchSessionTests
             return result;
         });
 
-        await session.StartAsync(new SearchLimits(Depth: 1));
+        await session.StartAsync(new SearchLimits(Depth: 1), BestMoveDelivery.OnCompletion);
         var cancellation = await started.Task;
         var join = session.WaitForSearchAsync();
         var completedBeforeRelease = join.IsCompleted;
@@ -106,11 +107,93 @@ public class SearchSessionTests
         var writer = new StringWriter();
         var session = new SearchSession(new UciWriter(writer), engine, (_, _, _) => throw new InvalidOperationException("search exploded"));
 
-        await session.StartAsync(new SearchLimits(Depth: 1));
+        await session.StartAsync(new SearchLimits(Depth: 1), BestMoveDelivery.OnCompletion);
         await session.StopAsync();
 
         var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         await Assert.That(lines).Contains("info string search exploded");
         await Assert.That(lines[^1]).IsEqualTo(expectedBestMove);
+    }
+
+    [Test]
+    public async Task PonderHit_ReplacesThePonderSearchAndPrintsOneBestMove()
+    {
+        using var writer = new StringWriter();
+        var game = new Game();
+        var ponderMove = TestMoves.Find(game, "e2e4");
+        var ponderHitMove = TestMoves.Find(game, "d2d4");
+        var searched = new List<SearchLimits>();
+        var session = new SearchSession(new UciWriter(writer), new VeloceEngine(), (limits, _, _) =>
+        {
+            lock (searched)
+            {
+                searched.Add(limits);
+            }
+
+            return new SearchResult(1, 1, 1, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [limits.Depth is null ? ponderMove : ponderHitMove])]);
+        });
+        var onPonderHit = new SearchLimits(Depth: 3, Time: new TimeBudget.Fixed(TimeSpan.FromSeconds(1)), Nodes: 50);
+
+        await session.StartPonderAsync(onPonderHit, BestMoveDelivery.OnCompletion);
+        await session.PonderHitAsync();
+        await session.WaitForSearchAsync();
+        await session.PonderHitAsync();
+        await session.StopAsync();
+
+        await Assert.That(searched).IsEquivalentTo(new[] { new SearchLimits(Nodes: 50), onPonderHit }, CollectionOrdering.Matching);
+        await Assert.That(BestMoveLines(writer)).IsEquivalentTo(new[] { "bestmove d2d4" });
+    }
+
+    [Test]
+    public async Task PonderHit_AfterStop_StartsNoSearch()
+    {
+        using var writer = new StringWriter();
+        var move = TestMoves.Find(new Game(), "e2e4");
+        var searches = 0;
+        var session = new SearchSession(new UciWriter(writer), new VeloceEngine(), (_, _, _) =>
+        {
+            Interlocked.Increment(ref searches);
+            return new SearchResult(1, 1, 1, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [move])]);
+        });
+
+        await session.StartPonderAsync(new SearchLimits(Depth: 3), BestMoveDelivery.OnCompletion);
+        await session.StopAsync();
+        await session.PonderHitAsync();
+        await session.StopAsync();
+
+        await Assert.That(searches).IsEqualTo(1);
+        await Assert.That(BestMoveLines(writer)).IsEquivalentTo(new[] { "bestmove e2e4" });
+    }
+
+    [Test]
+    public async Task PonderHit_WithoutPonderSearch_LeavesTheRunningSearchAlone()
+    {
+        using var writer = new StringWriter();
+        var move = TestMoves.Find(new Game(), "e2e4");
+        var searches = 0;
+        var session = new SearchSession(new UciWriter(writer), new VeloceEngine(), (_, _, _) =>
+        {
+            Interlocked.Increment(ref searches);
+            return new SearchResult(1, 1, 1, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [move])]);
+        });
+
+        await session.PonderHitAsync();
+        var searchesBeforeAnyGo = searches;
+        await session.StartAsync(new SearchLimits(), BestMoveDelivery.OnStop);
+        await session.PonderHitAsync();
+        var bestMovesWhileSearching = BestMoveLines(writer);
+        await session.StopAsync();
+
+        await Assert.That(searchesBeforeAnyGo).IsEqualTo(0);
+        await Assert.That(bestMovesWhileSearching).IsEmpty();
+        await Assert.That(searches).IsEqualTo(1);
+        await Assert.That(BestMoveLines(writer)).IsEquivalentTo(new[] { "bestmove e2e4" });
+    }
+
+    private static string[] BestMoveLines(StringWriter writer)
+    {
+        return [.. writer.ToString()
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => line.StartsWith("bestmove ", StringComparison.Ordinal))];
     }
 }

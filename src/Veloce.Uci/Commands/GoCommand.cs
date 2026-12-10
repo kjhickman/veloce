@@ -4,12 +4,6 @@ using Veloce.Engine;
 
 namespace Veloce.Uci.Commands;
 
-internal enum BestMoveDelivery
-{
-    OnCompletion,
-    OnStop,
-}
-
 internal abstract record GoRequest
 {
     private GoRequest() { }
@@ -47,12 +41,11 @@ internal static class GoCommand
                 break;
 
             case GoRequest.Ponder(var onPonderHit):
-                await session.StartAsync(onPonderHit.Limits with { Depth = null, Time = null }, waitForStop: true);
-                session.PendingPonderHit = (onPonderHit.Limits, onPonderHit.Delivery == BestMoveDelivery.OnStop);
+                await session.StartPonderAsync(onPonderHit.Limits, onPonderHit.Delivery);
                 break;
 
             case GoRequest.Search(var limits, var delivery, _):
-                await session.StartAsync(limits, waitForStop: delivery == BestMoveDelivery.OnStop);
+                await session.StartAsync(limits, delivery);
                 break;
         }
     }

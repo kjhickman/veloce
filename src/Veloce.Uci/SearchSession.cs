@@ -1,111 +1,86 @@
+using System.Diagnostics.CodeAnalysis;
 using ChessLite.Movement;
 using Veloce.Engine;
 
 namespace Veloce.Uci;
+
+internal enum BestMoveDelivery
+{
+    OnCompletion,
+    OnStop,
+}
 
 internal sealed class SearchSession(
     UciWriter output,
     VeloceEngine engine,
     Func<SearchLimits, SearchReporting, CancellationToken, SearchResult>? search = null)
 {
-    private readonly Lock _stateLock = new();
     private readonly UciWriter _output = output;
     private readonly Func<SearchLimits, SearchReporting, CancellationToken, SearchResult> _search = search ?? engine.FindBestMove;
-    private Task? _activeSearch;
-    private CancellationTokenSource? _activeSearchCancellation;
-    private int _activeSearchId;
-    private bool _suppressBestMove;
+    private RunningSearch? _current;
 
-    public (SearchLimits Limits, bool WaitForStop)? PendingPonderHit { get; set; }
-
-    public async ValueTask StartAsync(SearchLimits limits, bool waitForStop = false)
+    public async ValueTask StartAsync(SearchLimits limits, BestMoveDelivery delivery)
     {
         await StopAsync();
-
-        lock (_stateLock)
-        {
-            _activeSearchCancellation = new CancellationTokenSource();
-            var searchCancellation = _activeSearchCancellation;
-            var searchId = ++_activeSearchId;
-            _activeSearch = Task.Run(() => CompleteSearch(limits, waitForStop, searchCancellation, searchId), CancellationToken.None);
-        }
+        _current = RunningSearch.Start(limits, delivery, onPonderHit: null, Complete);
     }
 
-    public Task WaitForSearchAsync()
+    public async ValueTask StartPonderAsync(SearchLimits onPonderHit, BestMoveDelivery deliveryAfterPonderHit)
     {
-        lock (_stateLock)
-        {
-            return _activeSearch ?? Task.CompletedTask;
-        }
+        await StopAsync();
+        _current = RunningSearch.Start(
+            onPonderHit with { Depth = null, Time = null },
+            BestMoveDelivery.OnStop,
+            new PonderHit(onPonderHit, deliveryAfterPonderHit),
+            Complete);
     }
 
-    public async ValueTask StopAsync(bool emitBestMove = true)
+    public async ValueTask PonderHitAsync()
     {
-        Task? activeSearch;
-        lock (_stateLock)
-        {
-            PendingPonderHit = null;
-
-            if (!emitBestMove)
-            {
-                _suppressBestMove = true;
-            }
-
-            _activeSearchCancellation?.Cancel();
-            activeSearch = _activeSearch;
-        }
-
-        if (activeSearch is null)
+        if (_current is not { } pondering || !pondering.TryTakePonderHit(out var hit))
         {
             return;
         }
 
-        await activeSearch;
+        await StopAsync();
+        _current = RunningSearch.Start(hit.Limits, hit.Delivery, onPonderHit: null, Complete);
     }
 
-    private void CompleteSearch(
-        SearchLimits limits,
-        bool waitForStop,
-        CancellationTokenSource searchCancellation,
-        int searchId)
+    public async ValueTask StopAsync()
     {
-        try
+        if (_current is not { } current)
         {
-            var resultLines = RunSearch(limits, searchCancellation.Token);
-            if (waitForStop)
-            {
-                searchCancellation.Token.WaitHandle.WaitOne();
-            }
-
-            bool suppressBestMove;
-            lock (_stateLock)
-            {
-                suppressBestMove = _suppressBestMove;
-                _suppressBestMove = false;
-            }
-
-            if (!suppressBestMove)
-            {
-                foreach (var line in resultLines)
-                {
-                    _output.WriteLine(line);
-                }
-
-                _output.Flush();
-            }
+            return;
         }
-        finally
+
+        _current = null;
+        await current.StopAsync();
+    }
+
+    public Task WaitForSearchAsync()
+    {
+        return _current?.Completion ?? Task.CompletedTask;
+    }
+
+    private void Complete(RunningSearch search)
+    {
+        var resultLines = RunSearch(search.Limits, search.Token);
+        if (search.Delivery == BestMoveDelivery.OnStop)
         {
-            lock (_stateLock)
-            {
-                if (searchId == _activeSearchId && ReferenceEquals(searchCancellation, _activeSearchCancellation))
-                {
-                    _activeSearch = null;
-                    _activeSearchCancellation = null;
-                    searchCancellation.Dispose();
-                }
-            }
+            search.Token.WaitHandle.WaitOne();
         }
+
+        if (search.SupersededByPonderHit)
+        {
+            return;
+        }
+
+        foreach (var line in resultLines)
+        {
+            _output.WriteLine(line);
+        }
+
+        _output.Flush();
     }
 
     private string[] RunSearch(SearchLimits limits, CancellationToken cancellationToken)
@@ -135,5 +110,63 @@ internal sealed class SearchSession(
     {
         Span<Move> moves = stackalloc Move[218];
         return engine.WriteLegalMoves(moves) > 0 ? UciFormatting.FormatMove(moves[0]) : "0000";
+    }
+
+    private sealed record PonderHit(SearchLimits Limits, BestMoveDelivery Delivery);
+
+    private sealed class RunningSearch
+    {
+        private readonly CancellationTokenSource _stop = new();
+        private readonly PonderHit? _onPonderHit;
+        private volatile bool _supersededByPonderHit;
+
+        private RunningSearch(SearchLimits limits, BestMoveDelivery delivery, PonderHit? onPonderHit)
+        {
+            Limits = limits;
+            Delivery = delivery;
+            _onPonderHit = onPonderHit;
+        }
+
+        public SearchLimits Limits { get; }
+
+        public BestMoveDelivery Delivery { get; }
+
+        public Task Completion { get; private set; } = Task.CompletedTask;
+
+        public CancellationToken Token => _stop.Token;
+
+        public bool SupersededByPonderHit => _supersededByPonderHit;
+
+        public static RunningSearch Start(SearchLimits limits, BestMoveDelivery delivery, PonderHit? onPonderHit, Action<RunningSearch> complete)
+        {
+            var search = new RunningSearch(limits, delivery, onPonderHit);
+            search.Completion = Task.Run(() => complete(search), CancellationToken.None);
+            return search;
+        }
+
+        public bool TryTakePonderHit([NotNullWhen(true)] out PonderHit? hit)
+        {
+            hit = _onPonderHit;
+            if (hit is null)
+            {
+                return false;
+            }
+
+            _supersededByPonderHit = true;
+            return true;
+        }
+
+        public async ValueTask StopAsync()
+        {
+            _stop.Cancel();
+            try
+            {
+                await Completion;
+            }
+            finally
+            {
+                _stop.Dispose();
+            }
+        }
     }
 }
