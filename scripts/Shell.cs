@@ -1,8 +1,16 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 static class Shell
 {
     public static readonly string Root = Path.GetFullPath(Path.Combine((string)AppContext.GetData("EntryPointFileDirectoryPath")!, ".."));
+
+    [ModuleInitializer]
+    internal static void ClearInheritedGitEnvironment()
+    {
+        foreach (var variable in Run("git", "rev-parse", "--local-env-vars").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            Environment.SetEnvironmentVariable(variable, null);
+    }
 
     public static string Publish(string kind, params string[] options)
     {
