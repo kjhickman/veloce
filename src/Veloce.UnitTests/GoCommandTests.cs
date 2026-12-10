@@ -16,55 +16,49 @@ public class GoCommandTests
     private const string OnlyMove = "R6k/8/5K2/8/8/8/8/8 b - - 0 1";
 
     [Test]
-    [Arguments(WhiteToMove, "go", null, null, null, null)]
-    [Arguments(WhiteToMove, "go depth 5 nodes 300", 5, null, null, 300L)]
-    [Arguments(WhiteToMove, "go depth 0", 1, null, null, null)]
-    [Arguments(WhiteToMove, "go movetime 250", null, null, 250L, null)]
-    [Arguments(WhiteToMove, "go movetime 250 depth 4 nodes 900", 4, null, 250L, 900L)]
-    [Arguments(WhiteToMove, "go wtime 8000 movestogo 4", null, 950_000L, 1900L, null)]
-    [Arguments(WhiteToMove, "go wtime 8000 movestogo 4 movetime 1900", null, null, 1900L, null)]
-    [Arguments(WhiteToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 1_850_000L, 3700L, null)]
-    [Arguments(BlackToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, 912_500L, 1825L, null)]
-    [Arguments(WhiteToMove, "go wtime 10000 btime 10000 movestogo 5 depth 6", 6, 950_000L, 1900L, null)]
-    [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000", null, 74_999_975_000L, 149_999_950L, null)]
-    [Arguments(WhiteToMove, "go wtime 30000000000 btime 30000000000", null, 749_999_975_000L, 1_499_999_950L, null)]
-    [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000 movestogo 1", null, 1_499_999_500_000L, 2_999_999_000L, null)]
-    [Arguments(WhiteToMove, "go movetime 3000000000", null, null, 3_000_000_000L, null)]
-    [Arguments(WhiteToMove, "go movetime 9223372036854775807", null, null, 922_337_203_685_477L, null)]
-    [Arguments(WhiteToMove, "go wtime 9223372036854775807 winc 9223372036854775807 movestogo 1", null, 461_168_601_842_738_500L, 922_337_203_685_477L, null)]
-    [Arguments(WhiteToMove, "go wtime 1000 btime 1000 winc 9223372036854775807", null, 475_000L, 950L, null)]
-    [Arguments(BlackToMove, "go btime 60000 binc 9223372036854775807", null, 29_500_000L, 59_000L, null)]
-    [Arguments(WhiteToMove, "go wtime 0 btime 60000", null, 500L, 1L, null)]
-    [Arguments(WhiteToMove, "go btime 60000", null, null, null, null)]
-    [Arguments(WhiteToMove, "go nodes 300", null, null, null, 300L)]
-    [Arguments(WhiteToMove, "go perft invalid depth 2", 2, null, null, null)]
-    [Arguments(WhiteToMove, "go infinite nodes 400", null, null, null, 400L)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000", 1, 1_475_000L, 2950L, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 depth 10", 1, 1_475_000L, 2950L, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 nodes 5000", 1, 1_475_000L, 2950L, 5000L)]
-    [Arguments(OnlyMove, "go movetime 250", null, null, 250L, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 movetime 250", null, null, 250L, null)]
-    [Arguments(OnlyMove, "go wtime 60000", null, null, null, null)]
-    [Arguments(OnlyMove, "go infinite", null, null, null, null)]
-    [Arguments(OnlyMove, "go depth 200", 200, null, null, null)]
-    public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
+    [Arguments(WhiteToMove, "go", null, null, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go depth 5 nodes 300", 5, null, null, 0L, null, 300L)]
+    [Arguments(WhiteToMove, "go depth 0", 1, null, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go movetime 250", null, 250L, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go movetime 250 depth 4 nodes 900", 4, 250L, null, 0L, null, 900L)]
+    [Arguments(WhiteToMove, "go wtime 8000 movestogo 4", null, null, 8_000L, 0L, 4, null)]
+    [Arguments(WhiteToMove, "go wtime 8000 movestogo 4 movetime 1900", null, 1_900L, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, null, 60_000L, 1_000L, null, null)]
+    [Arguments(BlackToMove, "go wtime 60000 btime 30000 winc 1000 binc 500", null, null, 30_000L, 500L, null, null)]
+    [Arguments(WhiteToMove, "go wtime 10000 btime 10000 movestogo 5 depth 6", 6, null, 10_000L, 0L, 5, null)]
+    [Arguments(WhiteToMove, "go wtime 3000000000 btime 3000000000", null, null, 3_000_000_000L, 0L, null, null)]
+    [Arguments(WhiteToMove, "go movetime 9223372036854775807", null, long.MaxValue, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go wtime 9223372036854775807 winc 9223372036854775807 movestogo 1", null, null, long.MaxValue, long.MaxValue, 1, null)]
+    [Arguments(WhiteToMove, "go wtime 0 btime 60000", null, null, 0L, 0L, null, null)]
+    [Arguments(WhiteToMove, "go btime 60000", null, null, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go nodes 300", null, null, null, 0L, null, 300L)]
+    [Arguments(WhiteToMove, "go perft invalid depth 2", 2, null, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go infinite nodes 400", null, null, null, 0L, null, 400L)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000", 1, null, 60_000L, 0L, null, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 depth 10", 1, null, 60_000L, 0L, null, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 nodes 5000", 1, null, 60_000L, 0L, null, 5000L)]
+    [Arguments(OnlyMove, "go movetime 250", null, 250L, null, 0L, null, null)]
+    [Arguments(OnlyMove, "go wtime 60000 btime 60000 movetime 250", null, 250L, null, 0L, null, null)]
+    [Arguments(OnlyMove, "go wtime 60000", null, null, null, 0L, null, null)]
+    [Arguments(OnlyMove, "go infinite", null, null, null, 0L, null, null)]
+    [Arguments(OnlyMove, "go depth 200", 200, null, null, 0L, null, null)]
+    public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? moveTime, long? clockRemaining, long clockIncrement, int? movesToGo, long? nodes)
     {
+        TimeBudget? time = moveTime is { } fixedMilliseconds
+            ? TimeBudget.Fixed.FromMilliseconds(fixedMilliseconds)
+            : clockRemaining is { } remaining ? TimeBudget.Clock.Allocate(remaining, clockIncrement, movesToGo, 0) : null;
+
         var searched = await RunGo(fen, command);
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(depth, softMicroseconds, hardMilliseconds, nodes) });
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(depth, time, nodes) });
     }
 
     [Test]
-    [Arguments(WhiteToMove, "go wtime 1500 btime 1500", 1000, 11_500L, 23L)]
-    [Arguments(WhiteToMove, "go wtime 2000 winc 100000", 1000, 475_000L, 950L)]
-    [Arguments(WhiteToMove, "go wtime 800 btime 800", 1000, 500L, 1L)]
-    [Arguments(BlackToMove, "go wtime 60000 btime 3000", 5000, 500L, 1L)]
-    [Arguments(WhiteToMove, "go movetime 250 wtime 1500", 1000, null, 250L)]
-    public async Task Go_SubtractsMoveOverheadFromClock(string fen, string command, int moveOverhead, long? softMicroseconds, long hardMilliseconds)
+    public async Task GoMoveTime_IgnoresMoveOverhead()
     {
-        var searched = await RunGo(fen, command, moveOverhead);
+        var searched = await RunGo(WhiteToMove, "go movetime 250 wtime 1500", 1000);
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, softMicroseconds, hardMilliseconds, null) });
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, new TimeBudget.Fixed(TimeSpan.FromMilliseconds(250)), null) });
     }
 
     [Test]
@@ -72,7 +66,7 @@ public class GoCommandTests
     {
         var searched = await RunGo(WhiteToMove, "go wtime 8000 movestogo 4", moveOverheadMilliseconds: null);
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, 948_500, 1897, null) });
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, TimeBudget.Clock.Allocate(8_000, 0, 4, 10), null) });
     }
 
     [Test]
@@ -192,7 +186,7 @@ public class GoCommandTests
     public async Task GoParse_PonderWithClock_DeliversBestMoveOnCompletionAfterPonderHit()
     {
         var request = Parse("go wtime 60000 btime 60000 ponder");
-        var limits = new SearchLimits(Time: new TimeBudget.Clock(TimeSpan.FromMilliseconds(1475), TimeSpan.FromMilliseconds(2950)));
+        var limits = new SearchLimits(Time: TimeBudget.Clock.Allocate(60_000, 0, null, 0));
         GoRequest expected = new GoRequest.Ponder(new GoRequest.Search(limits, BestMoveDelivery.OnCompletion));
 
         await Assert.That(request).IsEqualTo(expected);
@@ -259,7 +253,7 @@ public class GoCommandTests
     {
         var searched = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700");
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700), Limits(null, 1_475_000, 2950, 700) }, CollectionOrdering.Matching);
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, 700), Limits(null, TimeBudget.Clock.Allocate(60_000, 0, null, 0), 700) }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -267,7 +261,7 @@ public class GoCommandTests
     {
         var searched = await RunGo(OnlyMove, "go ponder wtime 60000 btime 60000");
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, null), Limits(1, 1_475_000, 2950, null) }, CollectionOrdering.Matching);
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null), Limits(1, TimeBudget.Clock.Allocate(60_000, 0, null, 0), null) }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -275,7 +269,7 @@ public class GoCommandTests
     {
         var searched = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700", 1000);
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null, 700), Limits(null, 1_450_000, 2900, 700) }, CollectionOrdering.Matching);
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, 700), Limits(null, TimeBudget.Clock.Allocate(60_000, 0, null, 1_000), 700) }, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -395,15 +389,8 @@ public class GoCommandTests
         return generated;
     }
 
-    private static (int? Depth, TimeBudget? Time, long? Nodes) Limits(int? depth, long? softMicroseconds, long? hardMilliseconds, long? nodes)
+    private static (int? Depth, TimeBudget? Time, long? Nodes) Limits(int? depth, TimeBudget? time, long? nodes)
     {
-        TimeBudget? time = (softMicroseconds, hardMilliseconds) switch
-        {
-            (null, { } hard) => new TimeBudget.Fixed(TimeSpan.FromMilliseconds(hard)),
-            ({ } soft, { } hard) => new TimeBudget.Clock(TimeSpan.FromMicroseconds(soft), TimeSpan.FromMilliseconds(hard)),
-            _ => null,
-        };
-
         return (depth, time, nodes);
     }
 

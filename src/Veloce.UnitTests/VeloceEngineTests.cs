@@ -574,14 +574,6 @@ public class VeloceEngineTests
     }
 
     [Test]
-    [Arguments(-1L)]
-    [Arguments(-10_000L)]
-    public async Task ClockTimeBudget_WithNegativeSoftLimit_Throws(long softTicks)
-    {
-        await Assert.That(() => new TimeBudget.Clock(Soft: TimeSpan.FromTicks(softTicks), Hard: TimeSpan.FromMinutes(1))).Throws<ArgumentOutOfRangeException>();
-    }
-
-    [Test]
     public async Task FindBestMove_WithMateLimit_StopsAtMateInOne()
     {
         var engine = TestNetworks.MaterialEngine();

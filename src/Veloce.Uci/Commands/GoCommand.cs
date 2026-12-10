@@ -15,11 +15,6 @@ internal abstract record GoRequest
 
 internal static class GoCommand
 {
-    private const int DefaultMovesToGo = 20;
-    private const long MaxTimeSpanMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
-
-    private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
-
     public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, UciOptions options, string[] commandParts)
     {
         var request = Parse(commandParts, engine, options);
@@ -56,7 +51,7 @@ internal static class GoCommand
         long whiteIncrement = 0;
         long blackIncrement = 0;
         long? moveTime = null;
-        var movesToGo = DefaultMovesToGo;
+        int? movesToGo = null;
         long? nodeLimit = null;
         var collectingSearchMoves = false;
         var hasSearchMoveTokens = false;
@@ -94,16 +89,16 @@ internal static class GoCommand
                     moveTime = ReadLong(value, min: 1) ?? moveTime;
                     break;
                 case "wtime":
-                    whiteTime = ReadLong(value, min: 0) ?? whiteTime;
+                    whiteTime = ReadLong(value) ?? whiteTime;
                     break;
                 case "btime":
-                    blackTime = ReadLong(value, min: 0) ?? blackTime;
+                    blackTime = ReadLong(value) ?? blackTime;
                     break;
                 case "winc":
-                    whiteIncrement = ReadLong(value, min: 0) ?? whiteIncrement;
+                    whiteIncrement = ReadLong(value) ?? whiteIncrement;
                     break;
                 case "binc":
-                    blackIncrement = ReadLong(value, min: 0) ?? blackIncrement;
+                    blackIncrement = ReadLong(value) ?? blackIncrement;
                     break;
                 case "movestogo":
                     movesToGo = ReadInt(value, min: 1) ?? movesToGo;
@@ -129,8 +124,12 @@ internal static class GoCommand
 
         Span<Move> legalMoves = stackalloc Move[218];
         var hasOnlyMove = engine.WriteLegalMoves(legalMoves) == 1;
-        var clock = engine.WhiteToMove ? new Clock(whiteTime, whiteIncrement) : new Clock(blackTime, blackIncrement);
-        var time = ResolveTime(moveTime, clock, movesToGo, options.MoveOverheadMilliseconds);
+        var (remaining, increment) = engine.WhiteToMove ? (whiteTime, whiteIncrement) : (blackTime, blackIncrement);
+        TimeBudget? time = moveTime is { } fixedMilliseconds
+            ? TimeBudget.Fixed.FromMilliseconds(fixedMilliseconds)
+            : remaining is { } remainingMilliseconds
+                ? TimeBudget.Clock.Allocate(remainingMilliseconds, increment, movesToGo, options.MoveOverheadMilliseconds)
+                : null;
         var effectiveDepth = time is TimeBudget.Clock && hasOnlyMove ? 1 : depth;
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: options.MultiPv)
@@ -153,37 +152,6 @@ internal static class GoCommand
         output.WriteLine($"Nodes searched: {nodes}");
     }
 
-    private static TimeBudget? ResolveTime(long? moveTimeMilliseconds, Clock clock, int movesToGo, int moveOverheadMilliseconds)
-    {
-        if (moveTimeMilliseconds is { } explicitMoveTime)
-        {
-            return new TimeBudget.Fixed(ToTimeSpan(explicitMoveTime));
-        }
-
-        if (clock.RemainingMilliseconds is { } remaining)
-        {
-            var hard = ToTimeSpan(CalculateMoveTimeMilliseconds(remaining, clock.IncrementMilliseconds, movesToGo, moveOverheadMilliseconds));
-            return new TimeBudget.Clock(TimeSpan.FromTicks(hard.Ticks / 2), hard);
-        }
-
-        return null;
-    }
-
-    private static TimeSpan ToTimeSpan(long milliseconds)
-    {
-        return TimeSpan.FromMilliseconds(Math.Min(milliseconds, MaxTimeSpanMilliseconds));
-    }
-
-    private static long CalculateMoveTimeMilliseconds(long remainingMilliseconds, long incrementMilliseconds, int movesToGo, int moveOverheadMilliseconds)
-    {
-        var available = Math.Max(0L, remainingMilliseconds - moveOverheadMilliseconds);
-        var reserve = Math.Min(1000L, available / 20);
-        var usable = Math.Max(1L, available - reserve);
-        var baseTime = usable / Math.Max(1, movesToGo);
-        var timeWithIncrement = baseTime + (Int128)incrementMilliseconds * 3 / 4;
-        return (long)Int128.Clamp(timeWithIncrement, 1, usable);
-    }
-
     private static int? ReadInt(string? token, int min)
     {
         return int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? Math.Max(min, value) : null;
@@ -191,6 +159,11 @@ internal static class GoCommand
 
     private static long? ReadLong(string? token, long min)
     {
-        return long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? Math.Max(min, value) : null;
+        return ReadLong(token) is { } value ? Math.Max(min, value) : null;
+    }
+
+    private static long? ReadLong(string? token)
+    {
+        return long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 }
