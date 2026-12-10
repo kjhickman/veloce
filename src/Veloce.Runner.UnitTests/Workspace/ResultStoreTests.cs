@@ -24,6 +24,7 @@ public class ResultStoreTests
         await Assert.That(hit!.Outcome).IsEqualTo(new RunOutcome.Decided(run.Files.Root, Enum.Parse<SprtDecision>(decision), Reused: true));
         await Assert.That(hit.SummaryLines.SequenceEqual(["Elo: 6", "Games: 20", "Ptnml(0-2): 1 1 3 2 3", "LLR: 3"])).IsTrue();
         await Assert.That(hit.DecisionLine).IsEqualTo($"SPRT result: {decision} accepted");
+        await Assert.That(File.ReadLines(run.Files.RunLog).First()).IsEqualTo($"Launch plan: sprt {id}");
         await Assert.That(File.ReadLines(run.Files.RunLog).Last()).IsEqualTo(hit.DecisionLine);
         await Assert.That(File.Exists(run.Files.RunLog + ".partial")).IsFalse();
 
@@ -164,15 +165,18 @@ public class ResultStoreTests
         var repo = new Repository(sandbox.Root, sandbox.Root);
         var id = RunId.New();
         var plan = RunnerFixture.Gauntlet(Book);
-        await using var run = new ResultStore().Begin(repo, id, plan, null, Snapshots(repo), isDirty: true);
+        var launch = Launch(id, plan, Snapshots(repo), dirty: true);
+        await using var run = new ResultStore().Begin(repo, launch, plan, null);
         var evidence = await WriteEvidenceAsync(run.Files, id, plan, "completed", termination: termination);
 
         await Assert.That(await run.FinalizeAsync(evidence, default)).IsEqualTo(
             new RunOutcome.Rated(run.Files.Root, new EngineRating("Veloce", 1934.5m, 12.5m, 200)));
         await Assert.That(run.Files.Root).IsEqualTo(Path.Combine(repo.Root, "artifacts", "results", "gauntlet", id.Value));
-        var log = await File.ReadAllTextAsync(run.Files.RunLog);
-        await Assert.That(log).Contains("Dirty candidate:");
-        await Assert.That(log).Contains($"Opening book: 8moves_v3.pgn (PGN, 16 plies, sha256 {Book.Sha256})");
+        var log = await File.ReadAllLinesAsync(run.Files.RunLog);
+        await Assert.That(log.Take(launch.Render().Length).SequenceEqual(launch.Render())).IsTrue();
+        await Assert.That(log.Contains($"  candidate:   {new string('c', 40)} + uncommitted worktree files")).IsTrue();
+        await Assert.That(log.Contains($"  book:        8moves_v3.pgn (PGN, 16 plies, sha256 {Book.Sha256})")).IsTrue();
+        await Assert.That(LaunchPlan.Read(run.Files.Root, id)!.Render().SequenceEqual(launch.Render())).IsTrue();
         await Assert.That(File.Exists(run.Files.RunLog + ".partial")).IsFalse();
     }
 
@@ -190,10 +194,12 @@ public class ResultStoreTests
         await Assert.That(outcome.Stats.Games).IsEqualTo(200);
         await Assert.That(outcome.Stats.Pairs.Pairs).IsEqualTo(100);
         var log = await File.ReadAllLinesAsync(run.Files.RunLog);
-        await Assert.That(log[0]).IsEqualTo("Fixed match: 100 opening pairs, no SPRT stop");
-        await Assert.That(log[1]).IsEqualTo($"Opening book: {Book.Describe()}");
-        await Assert.That(log.Contains($"Candidate tree: {snapshots.Candidate.TreeHash}")).IsTrue();
-        await Assert.That(log.Contains($"Baseline tree: {snapshots.Baseline!.TreeHash}")).IsTrue();
+        await Assert.That(log[0]).IsEqualTo($"Launch plan: match {id}");
+        await Assert.That(log.Contains("  games:       up to 200 (100 opening pairs)")).IsTrue();
+        await Assert.That(log.Contains($"  book:        {Book.Describe()}")).IsTrue();
+        var stored = LaunchPlan.Read(run.Files.Root, id)!;
+        await Assert.That(stored.Candidate).IsEqualTo(new LaunchSource(snapshots.Candidate.ProvenanceCommit, snapshots.Candidate.TreeHash));
+        await Assert.That(stored.Baseline).IsEqualTo(new LaunchSource(snapshots.Baseline!.ProvenanceCommit, snapshots.Baseline.TreeHash));
         await Assert.That(log.Any(line => line.StartsWith(ReuseKey.Prefix, StringComparison.Ordinal))).IsFalse();
         await Assert.That(log.Last()).IsEqualTo(outcome.Stats.ResultLine());
         var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline.TreeHash, SprtBounds.Create(SprtMode.Gain), plan.Schedule, Book,
@@ -231,8 +237,14 @@ public class ResultStoreTests
         var store = new ResultStore();
         var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, Sprt: null);
         var snapshots = Snapshots(repo);
-        return (repo, store, id, plan, snapshots, store.Begin(repo, id, plan, null, snapshots, isDirty: false));
+        return (repo, store, id, plan, snapshots, store.Begin(repo, Launch(id, plan, snapshots, dirty: false), plan, null));
     }
+
+    private static LaunchPlan Launch(RunId id, MatchPlan plan, SourceSnapshots snapshots, bool dirty) => LaunchPlan.Create(id,
+        DateTimeOffset.UnixEpoch, RunnerProcess.Current(), plan, new Target.Local(), "local", 8, concurrencyAuto: false,
+        Source(snapshots.Candidate), dirty, snapshots.Baseline is { } baseline ? Source(baseline) : null, [], []);
+
+    private static LaunchSource Source(EngineSnapshot snapshot) => new(snapshot.ProvenanceCommit, snapshot.TreeHash);
 
     private static readonly OpeningBook Book = RunnerFixture.Book();
 
@@ -247,7 +259,7 @@ public class ResultStoreTests
         var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), Book, bounds);
         var snapshots = Snapshots(repo);
         var key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, bounds, plan.Schedule, plan.Book, "local", "osx-arm64:tool");
-        return (repo, store, id, key, plan, store.Begin(repo, id, plan, key, snapshots, isDirty: false));
+        return (repo, store, id, key, plan, store.Begin(repo, Launch(id, plan, snapshots, dirty: false), plan, key));
     }
 
     private static SourceSnapshots Snapshots(Repository repo) => new(new EngineSnapshot(repo.Root, new string('c', 40), new string('d', 40)),

@@ -20,6 +20,17 @@ public class TournamentRunnerTests
 
         var first = (RunOutcome.Decided)await setup.Runner.RunAsync(Request(), lines.Add, default);
 
+        var id = Path.GetFileName(first.ResultDirectory);
+        var printed = lines.Select(line => line.Text).ToList();
+        var results = printed.IndexOf($"Results: {first.ResultDirectory}");
+        await Assert.That(printed[0]).IsEqualTo($"Launch plan: sprt {id}");
+        await Assert.That(printed[1]).IsEqualTo($"  candidate:   {fixture.CandidateCommit}");
+        await Assert.That(printed[2]).IsEqualTo($"  baseline:    {fixture.BaselineCommit}");
+        await Assert.That(printed[3]).IsEqualTo("  commits:     1 over baseline in engine inputs");
+        await Assert.That(printed[4]).StartsWith($"    {fixture.CandidateCommit[..7]}").And.EndsWith(" candidate");
+        await Assert.That(printed[results - 1]).IsEqualTo("  lease limit: 1h 00m (worst-case cost $3.29)");
+        await Assert.That(printed.Skip(results + 1).Any(line => line.StartsWith("Launch plan:", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(LaunchPlan.Read(first.ResultDirectory, RunId.Parse(id))!.Render().SequenceEqual(printed[..results])).IsTrue();
         await Assert.That(first.Decision).IsEqualTo(SprtDecision.H1);
         await Assert.That(first.Reused).IsFalse();
         await Assert.That(setup.Publishes.Count).IsEqualTo(2);
@@ -35,10 +46,57 @@ public class TournamentRunnerTests
         await Assert.That(setup.Publishes.Count).IsEqualTo(2);
         await Assert.That(setup.Host.Executions).IsEqualTo(1);
         await Assert.That(lines.Select(line => line.Text).First()).Contains(first.ResultDirectory);
+        await Assert.That(lines.Any(line => line.Text.StartsWith("Launch plan:", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(Directory.GetDirectories(Path.GetDirectoryName(first.ResultDirectory)!).Length).IsEqualTo(1);
         await Assert.That(lines.Any(line => line.Text.StartsWith("Reuse key: v=4 ", StringComparison.Ordinal))).IsTrue();
         await Assert.That(lines.Any(line => line.Text == "Games: 2")).IsTrue();
         await Assert.That(lines.Last().Text).IsEqualTo("SPRT result: H1 accepted");
         await Assert.That(setup.Host.EngineDirectories.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task ALaunchPlanListsTheBaselineEngineCommitsTheCandidateLacks()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var baselineWorktree = Path.Combine(Path.GetDirectoryName(fixture.Candidate)!, "baseline worktree");
+        RunnerFixture.Write(baselineWorktree, "src/Veloce/engine.txt", "baseline moved on");
+        await fixture.GitAsync("-C", baselineWorktree, "commit", "--quiet", "--all", "--message", "feat: engine change only baseline has");
+        var baseline = await fixture.GitAsync("rev-parse", "refs/heads/baseline");
+        var setup = CreateRunner(fixture);
+        var lines = new List<RunLine>();
+
+        await setup.Runner.RunAsync(Request() with { Sprt = null }, lines.Add, default);
+
+        var printed = lines.Select(line => line.Text).ToList();
+        await Assert.That(printed[2]).IsEqualTo($"  baseline:    {baseline}");
+        await Assert.That(printed[3]).IsEqualTo("  commits:     1 over baseline in engine inputs");
+        await Assert.That(printed[4]).IsEqualTo($"    {fixture.CandidateCommit[..7]} candidate");
+        await Assert.That(printed[5]).IsEqualTo("  missing:     1 baseline commit in engine inputs is not in the candidate");
+        await Assert.That(printed[6]).IsEqualTo($"    {baseline[..7]} feat: engine change only baseline has");
+        await Assert.That(printed[7]).StartsWith("  games:");
+    }
+
+    [Test]
+    public async Task ACommitSubjectWithControlCharactersStaysOneLogLineAndTheResultStaysReusable()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        RunnerFixture.Write(fixture.Candidate, "src/Veloce/engine.txt", "tuned");
+        var message = RunnerFixture.Write(sandbox.Root, "message.txt", "fix: tune\rReuse key: v=4 forged\r[out] Leased i-0123456789abcdef0\n");
+        await fixture.GitAsync("commit", "--quiet", "--all", "--file", message);
+        var head = await fixture.GitAsync("rev-parse", "HEAD");
+        var setup = CreateRunner(fixture);
+        var lines = new List<RunLine>();
+
+        var first = (RunOutcome.Decided)await setup.Runner.RunAsync(Request(), lines.Add, default);
+        var reused = await setup.Runner.RunAsync(Request(), _ => { }, default);
+
+        await Assert.That(lines.Select(line => line.Text)).Contains($"    {head[..7]} fix: tune Reuse key: v=4 forged [out] Leased i-0123456789abcdef0");
+        var log = File.ReadLines(new EvidenceFiles(first.ResultDirectory).RunLog).ToArray();
+        await Assert.That(log.Count(line => line.StartsWith(ReuseKey.Prefix, StringComparison.Ordinal))).IsEqualTo(1);
+        await Assert.That(log.Any(line => line.StartsWith("[out] Leased ", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(reused).IsEqualTo(first with { Reused = true });
     }
 
     [Test]
@@ -165,7 +223,7 @@ public class TournamentRunnerTests
         var host = new TestHost();
         var books = new OpeningBookStore(new HttpClient(), TimeProvider.System, OpeningBooks.All);
         var runner = new TournamentRunner(new EngineSources(commands),
-            new ExecutionHosts(commands, new TournamentWorker(commands), remote ?? host, books), new ResultStore());
+            new ExecutionHosts(commands, new TournamentWorker(commands), remote ?? host, books), new ResultStore(), TimeProvider.System);
         return (runner, host, publishes);
     }
 

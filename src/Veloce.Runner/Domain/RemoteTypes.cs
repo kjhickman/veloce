@@ -8,6 +8,8 @@ internal abstract record RemoteSpec
 {
     public abstract string MachineName { get; }
     public abstract int? CcrlBenchMilliseconds { get; }
+    public abstract int LeaseSeconds { get; }
+    public abstract decimal WorstCaseUsd { get; }
 }
 
 internal sealed record RemoteTargetOptions(string? Machine, string? Image, int? MaxSeconds, SshCidr? SshCidr);

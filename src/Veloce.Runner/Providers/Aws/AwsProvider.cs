@@ -10,6 +10,8 @@ internal sealed record AwsSpec(Ec2InstanceType Instance, AmiId? Image, LeaseLife
 {
     public override string MachineName => Instance.Name;
     public override int? CcrlBenchMilliseconds => Instance.LoadedStockfish10BenchMilliseconds;
+    public override int LeaseSeconds => Lifetime.Seconds;
+    public override decimal WorstCaseUsd => Instance.WorstCaseUsd(Lifetime);
 }
 
 internal sealed class AwsProvider(Ec2Leases leases, RunnerImages images, RemoteJobClient jobs) : IRemoteProvider
