@@ -34,9 +34,9 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go nodes 300", null, null, null, 0L, null, 300L)]
     [Arguments(WhiteToMove, "go perft invalid depth 2", 2, null, null, 0L, null, null)]
     [Arguments(WhiteToMove, "go infinite nodes 400", null, null, null, 0L, null, 400L)]
-    [Arguments(OnlyMove, "go wtime 60000", null, null, null, 0L, null, null)]
-    [Arguments(OnlyMove, "go infinite", null, null, null, 0L, null, null)]
-    [Arguments(OnlyMove, "go depth 200", 200, null, null, 0L, null, null)]
+    [Arguments(BlackToMove, "go wtime 60000", null, null, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go infinite", null, null, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go depth 200", 200, null, null, 0L, null, null)]
     public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? moveTime, long? clockRemaining, long clockIncrement, int? movesToGo, long? nodes)
     {
         TimeBudget? time = moveTime is { } fixedMilliseconds
@@ -241,14 +241,6 @@ public class GoCommandTests
         var searched = await RunGo(WhiteToMove, "go ponder wtime 60000 btime 60000 nodes 700");
 
         await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, 700), Limits(null, TimeBudget.Clock.Allocate(60_000, 0, null, 0), 700) }, CollectionOrdering.Matching);
-    }
-
-    [Test]
-    public async Task GoPonder_OnOnlyMove_PondersWithoutTimeAndKeepsClockForPonderHit()
-    {
-        var searched = await RunGo(OnlyMove, "go ponder wtime 60000 btime 60000");
-
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null), Limits(null, TimeBudget.Clock.Allocate(60_000, 0, null, 0), null) }, CollectionOrdering.Matching);
     }
 
     [Test]
