@@ -6,13 +6,10 @@ namespace Veloce.Uci;
 
 public static class Program
 {
-    private static readonly HashSet<string> Commands = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "uci", "debug", "setoption", "isready", "ucinewgame", "position", "go", "ponderhit", "bench", "eval", "d", "stop", "quit",
-    };
-
     private const string WarmUpPosition = "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
     private static readonly string[][] WarmUpSearches = [["go", "depth", "5"], ["go", "movetime", "300"]];
+
+    private static readonly Func<string[], ValueTask> Ignore = _ => ValueTask.CompletedTask;
 
     private static readonly string EngineVersion = typeof(Program).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
@@ -35,85 +32,21 @@ public static class Program
 
         var session = new SearchSession(output, engine);
         var options = new UciOptions(engine);
+        var running = true;
+        var commands = Commands(engine, session, output, options, quit: () => running = false);
 
-        while (true)
+        while (running)
         {
             var line = Console.ReadLine() ?? "quit";
             var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            var commandIndex = Array.FindIndex(tokens, Commands.Contains);
+            var commandIndex = Array.FindIndex(tokens, commands.ContainsKey);
             if (commandIndex < 0) continue;
 
             var parts = tokens[commandIndex..];
-            var command = parts[0].ToLowerInvariant();
 
             try
             {
-                switch (command)
-                {
-                    case "uci":
-                        output.WriteLine($"id name Veloce {EngineVersion}");
-                        output.WriteLine("id author Kyle Hickman");
-                        foreach (var declaration in UciOptions.Declarations)
-                        {
-                            output.WriteLine(declaration);
-                        }
-
-                        output.WriteLine("uciok");
-                        break;
-
-                    case "setoption":
-                        await session.StopAsync();
-                        SetOptionCommand.Handle(options, output, parts);
-                        break;
-
-                    case "isready":
-                        output.WriteLine("readyok");
-                        break;
-
-                    case "ucinewgame":
-                        await session.StopAsync();
-                        engine.NewGame();
-                        break;
-
-                    case "position":
-                        await session.StopAsync();
-                        PositionCommand.Handle(engine, output, parts);
-                        break;
-
-                    case "go":
-                        await GoCommand.HandleAsync(engine, session, output, options.MoveOverheadMilliseconds, options.MultiPv, parts);
-                        break;
-
-                    case "ponderhit":
-                        await session.PonderHitAsync();
-                        break;
-
-                    case "bench":
-                        await session.StopAsync();
-                        BenchCommand.Handle(output, parts);
-                        break;
-
-                    case "eval":
-                        output.WriteLine($"nnue {engine.Evaluate()}");
-                        break;
-
-                    case "d":
-                        {
-                            var (board, fen) = engine.Display();
-                            output.WriteLine(board.TrimEnd());
-                            output.WriteLine($"Fen: {fen}");
-                        }
-
-                        break;
-
-                    case "stop":
-                        await session.StopAsync();
-                        break;
-
-                    case "quit":
-                        await session.StopAsync();
-                        return;
-                }
+                await commands[parts[0]](parts);
             }
             catch (Exception exception)
             {
@@ -122,6 +55,68 @@ public static class Program
 
             output.Flush();
         }
+    }
+
+    private static Dictionary<string, Func<string[], ValueTask>> Commands(
+        VeloceEngine engine,
+        SearchSession session,
+        UciWriter output,
+        UciOptions options,
+        Action quit)
+    {
+        return new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["uci"] = Now(_ => WriteIdentity(output)),
+            ["debug"] = Ignore,
+            ["setoption"] = AfterStop(parts => SetOptionCommand.Handle(options, output, parts)),
+            ["isready"] = Now(_ => output.WriteLine("readyok")),
+            ["ucinewgame"] = AfterStop(_ => engine.NewGame()),
+            ["position"] = AfterStop(parts => PositionCommand.Handle(engine, output, parts)),
+            ["go"] = parts => GoCommand.HandleAsync(engine, session, output, options.MoveOverheadMilliseconds, options.MultiPv, parts),
+            ["ponderhit"] = _ => session.PonderHitAsync(),
+            ["bench"] = AfterStop(parts => BenchCommand.Handle(output, parts)),
+            ["eval"] = Now(_ => output.WriteLine($"nnue {engine.Evaluate()}")),
+            ["d"] = Now(_ => WriteBoard(engine, output)),
+            ["stop"] = _ => session.StopAsync(),
+            ["quit"] = AfterStop(_ => quit()),
+        };
+
+        Func<string[], ValueTask> AfterStop(Action<string[]> action)
+        {
+            return async parts =>
+            {
+                await session.StopAsync();
+                action(parts);
+            };
+        }
+    }
+
+    private static Func<string[], ValueTask> Now(Action<string[]> action)
+    {
+        return parts =>
+        {
+            action(parts);
+            return ValueTask.CompletedTask;
+        };
+    }
+
+    private static void WriteIdentity(UciWriter output)
+    {
+        output.WriteLine($"id name Veloce {EngineVersion}");
+        output.WriteLine("id author Kyle Hickman");
+        foreach (var declaration in UciOptions.Declarations)
+        {
+            output.WriteLine(declaration);
+        }
+
+        output.WriteLine("uciok");
+    }
+
+    private static void WriteBoard(VeloceEngine engine, UciWriter output)
+    {
+        var (board, fen) = engine.Display();
+        output.WriteLine(board.TrimEnd());
+        output.WriteLine($"Fen: {fen}");
     }
 
     private static async Task WarmUpAsync()
