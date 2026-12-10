@@ -640,6 +640,32 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_RegisterLine_IsIgnored()
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, "uci");
+        await ReadUntil(process, line => line == "uciok");
+
+        await SendLine(process, "position startpos");
+        await SendLine(process, "go infinite");
+        await Task.Delay(50);
+        await SendLine(process, "register name Stop Inc");
+        await SendLine(process, "isready");
+        var beforeReady = await ReadUntilOutput(process, line => line == "readyok");
+        await Assert.That(beforeReady.Any(line => line.StartsWith("bestmove ", StringComparison.Ordinal))).IsFalse();
+
+        await SendLine(process, "stop");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertBestMoveLine(bestMove);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_GoInfiniteOnOnlyMove_CapsDepthAndHoldsBestMoveUntilStop()
     {
         using var process = StartUciProcess();

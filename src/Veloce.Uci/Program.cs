@@ -68,6 +68,7 @@ public static class Program
         {
             ["uci"] = Now(_ => WriteIdentity(output)),
             ["debug"] = Ignore,
+            ["register"] = Ignore,
             ["setoption"] = AfterStop(parts => SetOptionCommand.Handle(options, output, parts)),
             ["isready"] = Now(_ => output.WriteLine("readyok")),
             ["ucinewgame"] = AfterStop(_ => engine.NewGame()),
