@@ -220,7 +220,7 @@ internal sealed class Negamax
 
         var bestScore = int.MinValue + 1;
         var maxScore = int.MaxValue;
-        if (_tablebases is { } tablebases && !isSingularSearch && tablebases.TryProbe(game, depth, out var wdl))
+        if (_tablebases is { } tablebases && !isSingularSearch && tablebases.TryProbe(game.Position, depth, out var wdl))
         {
             _tablebaseHits++;
             var (tablebaseScore, tablebaseBound) = tablebases.ScoreAt(wdl, ply);

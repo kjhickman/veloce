@@ -2,9 +2,9 @@ using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using ChessLite.State;
+using ChessLite.Syzygy;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
-using Veloce.Tablebases;
 
 namespace Veloce.Engine;
 

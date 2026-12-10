@@ -1,8 +1,7 @@
 using ChessLite;
 using ChessLite.Movement;
-using ChessLite.Primitives;
+using ChessLite.Syzygy;
 using Veloce.Engine;
-using Veloce.Tablebases;
 
 namespace Veloce.Search;
 
@@ -29,8 +28,7 @@ internal sealed class SearchTablebases
             return None;
         }
 
-        var position = root.Position;
-        if (position.AllPieces.Count() > probing.PieceLimit || position.CastlingRights != CastlingRights.None)
+        if (root.Position.AllPieces.Count() > probing.PieceLimit)
         {
             return new SearchTablebases([], probing);
         }

@@ -1,6 +1,6 @@
 # Third-party notices
 
-The Syzygy tablebase prober in this directory is a C# port of [Fathom](https://github.com/jdart1/Fathom), which is distributed under the MIT License below.
+Veloce ships ChessLite, whose Syzygy tablebase prober is a C# port of [Fathom](https://github.com/jdart1/Fathom), which is distributed under the MIT License below.
 
 ## Fathom
 

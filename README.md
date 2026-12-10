@@ -11,7 +11,7 @@ Prebuilt binaries for Windows, macOS and Linux are attached to each [release](..
 - Multi-threaded search (Lazy SMP)
 - Syzygy tablebase support
 - MultiPV
-- Board representation and move generation from [ChessLite](https://www.github.com/kjhickman/ChessLite)
+- Board representation, move generation and Syzygy probing from [ChessLite](https://www.github.com/kjhickman/ChessLite)
 
 ## Development requirements
 
@@ -32,4 +32,4 @@ Run `dotnet test` to build and run the tests, and `just` to list every recipe. T
 - For the inspiration to start this project, [this video](https://youtu.be/w4FFX_otR-4?si=gOWyYTxIoEBOXrBn) by [Bartek Spitza](https://github.com/bartekspitza)
 - The chess programming community at the [Chess Programming Wiki](https://www.chessprogramming.org)
 - Veloce uses a neural network trained with [bullet](https://github.com/jw1912/bullet) on [data provided by the Leela Chess Zero project](https://storage.lczero.org/files/training_data), which is made available under the [Open Database License](https://opendatacommons.org/licenses/odbl/odbl-10.txt) (ODbL) 1.0. Veloce reads it in the [bullet format conversion](https://huggingface.co/datasets/linrock/bullet-training-data) by linrock.
-- The Syzygy tablebase prober is a C# port of [Fathom](https://github.com/jdart1/Fathom), distributed under the MIT License (see [`THIRD-PARTY-NOTICES.md`](src/Veloce/Tablebases/THIRD-PARTY-NOTICES.md))
+- ChessLite's Syzygy tablebase prober is a C# port of [Fathom](https://github.com/jdart1/Fathom), distributed under the MIT License (see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md))

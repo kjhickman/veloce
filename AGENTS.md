@@ -4,14 +4,14 @@ Veloce is a UCI chess engine written in C#. Work on it happens in small search a
 
 ## Map
 
-- `src/Veloce`: the engine. `Search/` has the search, move ordering, Lazy SMP and transposition table, `Evaluation/Nnue/` has the network and SIMD kernels, `Tablebases/` has the Syzygy prober, and `Engine/` has the public API.
+- `src/Veloce`: the engine. `Search/` has the search, move ordering, Lazy SMP and transposition table, `Evaluation/Nnue/` has the network and SIMD kernels, and `Engine/` has the public API.
 - `src/Veloce.Uci`: the UCI executable, including the `bench` command. `just uci 'position startpos' 'go depth 12'` drives it and waits for each reply.
 - `src/Veloce.Runner`: runs SPRTs, fixed-length matches and Elo gauntlets, locally or on a leased remote machine. `Providers/` has the remote provider, which is AWS EC2 today.
 - `src/Veloce.UnitTests` and `src/Veloce.Runner.UnitTests`: tests for the engine and the runner.
 - `scripts/`: the C# file-based apps behind the `just` recipes. Run `just` to list them.
 - `tools/nnue/`: network training with bullet. `tools/runner/`: the remote runner image and the gauntlet opponents.
 
-Board representation and move generation come from the ChessLite NuGet package, which we also maintain. Read its API and source at the pinned version with dotnet-inspect, for example `dnx dotnet-inspect -y -- type Position --project src/Veloce/Veloce.csproj -S Source`. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
+Board representation, move generation and the Syzygy prober come from the ChessLite NuGet package, which we also maintain. Read its API and source at the pinned version with dotnet-inspect, for example `dnx dotnet-inspect -y -- type Position --project src/Veloce/Veloce.csproj -S Source`. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
 
 ## Verify a change
 

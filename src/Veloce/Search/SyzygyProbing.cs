@@ -1,8 +1,7 @@
-using ChessLite;
-using ChessLite.Primitives;
+using ChessLite.State;
+using ChessLite.Syzygy;
 using Veloce.Engine;
 using Veloce.Search.Transposition;
-using Veloce.Tablebases;
 
 namespace Veloce.Search;
 
@@ -14,17 +13,15 @@ internal sealed record SyzygyProbing(SyzygyTablebases Tables, int ProbeDepth, in
 
     private int ProbeDepthAtPieceLimit => ProbeLimit > Tables.MaxPieces ? 0 : ProbeDepth;
 
-    public bool TryProbe(Game game, int depth, out SyzygyWdl wdl)
+    public bool TryProbe(Position position, int depth, out SyzygyWdl wdl)
     {
         wdl = SyzygyWdl.Draw;
-        var position = game.Position;
         var pieceCount = position.AllPieces.Count();
         var pieceLimit = PieceLimit;
         return pieceCount <= pieceLimit
             && (pieceCount < pieceLimit || depth >= ProbeDepthAtPieceLimit)
             && position.HalfmoveClock == 0
-            && position.CastlingRights == CastlingRights.None
-            && Tables.TryProbeWdl(game, out wdl);
+            && Tables.TryProbeWdl(position, out wdl);
     }
 
     public (int Score, TranspositionBound Bound) ScoreAt(SyzygyWdl wdl, int ply)
