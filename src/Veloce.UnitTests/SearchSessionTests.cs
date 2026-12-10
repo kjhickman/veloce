@@ -52,7 +52,7 @@ public class SearchSessionTests
         var session = new SearchSession(output, engine, (limits, reporting, token) =>
             engine.FindBestMove(limits, reporting with { ProgressDelay = TimeSpan.Zero }, token));
 
-        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "depth", "8"]);
+        await GoCommand.HandleAsync(engine, session, output, new UciOptions(engine), ["go", "depth", "8"]);
         await session.WaitForSearchAsync();
 
         var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -84,7 +84,7 @@ public class SearchSessionTests
                 },
             }, token));
 
-        await GoCommand.HandleAsync(engine, session, output, 0, multiPv: 1, ["go", "infinite"]);
+        await GoCommand.HandleAsync(engine, session, output, new UciOptions(engine), ["go", "infinite"]);
         await searching.Task.WaitAsync(TimeSpan.FromSeconds(10));
         clock.Advance(TimeSpan.FromSeconds(1));
         await session.StopAsync();

@@ -16,16 +16,16 @@ internal static class PositionCommand
         var index = 1;
         Position position;
 
-        if (IsToken(commandParts[index], "startpos"))
+        if (commandParts[index].IsKeyword("startpos"))
         {
             position = new Position();
             index++;
         }
-        else if (IsToken(commandParts[index], "fen") && index + 1 < commandParts.Length)
+        else if (commandParts[index].IsKeyword("fen") && index + 1 < commandParts.Length)
         {
             var fenStart = ++index;
 
-            while (index < commandParts.Length && !IsToken(commandParts[index], "moves"))
+            while (index < commandParts.Length && !commandParts[index].IsKeyword("moves"))
             {
                 index++;
             }
@@ -39,7 +39,7 @@ internal static class PositionCommand
 
         engine.SetPosition(position);
 
-        if (index >= commandParts.Length || !IsToken(commandParts[index], "moves"))
+        if (index >= commandParts.Length || !commandParts[index].IsKeyword("moves"))
         {
             return;
         }
@@ -54,10 +54,5 @@ internal static class PositionCommand
                 break;
             }
         }
-    }
-
-    private static bool IsToken(string value, string expected)
-    {
-        return value.Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 }

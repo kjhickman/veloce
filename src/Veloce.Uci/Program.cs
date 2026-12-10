@@ -73,7 +73,7 @@ public static class Program
             ["isready"] = Now(_ => output.WriteLine("readyok")),
             ["ucinewgame"] = AfterStop(_ => engine.NewGame()),
             ["position"] = AfterStop(parts => PositionCommand.Handle(engine, output, parts)),
-            ["go"] = parts => GoCommand.HandleAsync(engine, session, output, options.MoveOverheadMilliseconds, options.MultiPv, parts),
+            ["go"] = parts => GoCommand.HandleAsync(engine, session, output, options, parts),
             ["ponderhit"] = _ => session.PonderHitAsync(),
             ["bench"] = AfterStop(parts => BenchCommand.Handle(output, parts)),
             ["eval"] = Now(_ => output.WriteLine($"nnue {engine.Evaluate()}")),
@@ -125,10 +125,11 @@ public static class Program
         var engine = new VeloceEngine();
         var output = new UciWriter(TextWriter.Null);
         var session = new SearchSession(output, engine);
+        var options = new UciOptions(engine);
         PositionCommand.Handle(engine, output, WarmUpPosition.Split(' '));
         foreach (var go in WarmUpSearches)
         {
-            await GoCommand.HandleAsync(engine, session, output, moveOverheadMilliseconds: 0, multiPv: 1, go);
+            await GoCommand.HandleAsync(engine, session, output, options, go);
             await session.WaitForSearchAsync();
         }
 

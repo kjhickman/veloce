@@ -18,16 +18,11 @@ internal static class GoCommand
     private const int DefaultMovesToGo = 20;
     private const long MaxTimeSpanMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
-    private static readonly HashSet<string> GoKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "searchmoves", "ponder", "wtime", "btime", "winc", "binc", "movestogo", "depth", "nodes", "mate", "movetime", "infinite", "perft",
-    };
-
     private readonly record struct Clock(long? RemainingMilliseconds, long IncrementMilliseconds);
 
-    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, int moveOverheadMilliseconds, int multiPv, string[] commandParts)
+    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, UciOptions options, string[] commandParts)
     {
-        var request = Parse(commandParts, engine, moveOverheadMilliseconds, multiPv);
+        var request = Parse(commandParts, engine, options);
         if (request is GoRequest.Search { NoLegalSearchMoves: true } or GoRequest.Ponder { OnPonderHit.NoLegalSearchMoves: true })
         {
             output.WriteLine(UciFormatting.FormatInfoString("no legal searchmoves, searching all moves"));
@@ -50,105 +45,96 @@ internal static class GoCommand
         }
     }
 
-    internal static GoRequest Parse(string[] commandParts, VeloceEngine engine, int moveOverheadMilliseconds, int multiPv)
+    internal static GoRequest Parse(string[] commandParts, VeloceEngine engine, UciOptions options)
     {
         var infinite = false;
         var ponder = false;
         int? depth = null;
         int? mate = null;
-        Clock whiteClock = default;
-        Clock blackClock = default;
+        long? whiteTime = null;
+        long? blackTime = null;
+        long whiteIncrement = 0;
+        long blackIncrement = 0;
         long? moveTime = null;
         var movesToGo = DefaultMovesToGo;
         long? nodeLimit = null;
+        var collectingSearchMoves = false;
         var hasSearchMoveTokens = false;
         List<Move>? searchMoves = null;
 
         for (var i = 1; i < commandParts.Length; i++)
         {
-            var parameter = commandParts[i];
-            if (IsToken(parameter, "infinite"))
+            var token = commandParts[i].ToLowerInvariant();
+            var value = i + 1 < commandParts.Length ? commandParts[i + 1] : null;
+            switch (token)
             {
-                infinite = true;
-                continue;
-            }
-
-            if (IsToken(parameter, "ponder"))
-            {
-                ponder = true;
-                continue;
-            }
-
-            if (IsToken(parameter, "searchmoves"))
-            {
-                while (i + 1 < commandParts.Length && !GoKeywords.Contains(commandParts[i + 1]))
-                {
-                    hasSearchMoveTokens = true;
-                    if (engine.TryParseUciMove(commandParts[++i].ToLowerInvariant(), out var searchMove))
+                case "searchmoves":
+                    collectingSearchMoves = true;
+                    continue;
+                case "infinite":
+                    infinite = true;
+                    break;
+                case "ponder":
+                    ponder = true;
+                    break;
+                case "perft":
+                    if (ReadInt(value, min: 0) is { } perftDepth)
                     {
-                        (searchMoves ??= []).Add(searchMove);
+                        return new GoRequest.Perft(perftDepth);
                     }
-                }
 
-                continue;
+                    break;
+                case "depth":
+                    depth = ReadInt(value, min: 1) ?? depth;
+                    break;
+                case "mate":
+                    mate = ReadInt(value, min: 1) ?? mate;
+                    break;
+                case "movetime":
+                    moveTime = ReadLong(value, min: 1) ?? moveTime;
+                    break;
+                case "wtime":
+                    whiteTime = ReadLong(value, min: 0) ?? whiteTime;
+                    break;
+                case "btime":
+                    blackTime = ReadLong(value, min: 0) ?? blackTime;
+                    break;
+                case "winc":
+                    whiteIncrement = ReadLong(value, min: 0) ?? whiteIncrement;
+                    break;
+                case "binc":
+                    blackIncrement = ReadLong(value, min: 0) ?? blackIncrement;
+                    break;
+                case "movestogo":
+                    movesToGo = ReadInt(value, min: 1) ?? movesToGo;
+                    break;
+                case "nodes":
+                    nodeLimit = ReadLong(value, min: 1) ?? nodeLimit;
+                    break;
+                default:
+                    if (collectingSearchMoves)
+                    {
+                        hasSearchMoveTokens = true;
+                        if (engine.TryParseUciMove(token, out var searchMove))
+                        {
+                            (searchMoves ??= []).Add(searchMove);
+                        }
+                    }
+
+                    continue;
             }
 
-            if (i + 1 >= commandParts.Length)
-            {
-                break;
-            }
-
-            var value = commandParts[i + 1];
-
-            if (IsToken(parameter, "perft") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPerft))
-            {
-                return new GoRequest.Perft(Math.Max(0, parsedPerft));
-            }
-            else if (IsToken(parameter, "depth") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDepth))
-            {
-                depth = Math.Max(1, parsedDepth);
-            }
-            else if (IsToken(parameter, "mate") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMate))
-            {
-                mate = Math.Max(1, parsedMate);
-            }
-            else if (IsToken(parameter, "movetime") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMoveTime))
-            {
-                moveTime = Math.Max(1L, parsedMoveTime);
-            }
-            else if (IsToken(parameter, "wtime") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedWhiteTime))
-            {
-                whiteClock = whiteClock with { RemainingMilliseconds = Math.Max(0L, parsedWhiteTime) };
-            }
-            else if (IsToken(parameter, "btime") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedBlackTime))
-            {
-                blackClock = blackClock with { RemainingMilliseconds = Math.Max(0L, parsedBlackTime) };
-            }
-            else if (IsToken(parameter, "winc") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedWhiteIncrement))
-            {
-                whiteClock = whiteClock with { IncrementMilliseconds = Math.Max(0L, parsedWhiteIncrement) };
-            }
-            else if (IsToken(parameter, "binc") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedBlackIncrement))
-            {
-                blackClock = blackClock with { IncrementMilliseconds = Math.Max(0L, parsedBlackIncrement) };
-            }
-            else if (IsToken(parameter, "movestogo") && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMovesToGo))
-            {
-                movesToGo = Math.Max(1, parsedMovesToGo);
-            }
-            else if (IsToken(parameter, "nodes") && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedNodeLimit))
-            {
-                nodeLimit = Math.Max(1, parsedNodeLimit);
-            }
+            collectingSearchMoves = false;
         }
 
         Span<Move> legalMoves = stackalloc Move[218];
         var hasOnlyMove = engine.WriteLegalMoves(legalMoves) == 1;
-        var time = ResolveTime(moveTime, engine.WhiteToMove ? whiteClock : blackClock, movesToGo, moveOverheadMilliseconds);
+        var clock = engine.WhiteToMove ? new Clock(whiteTime, whiteIncrement) : new Clock(blackTime, blackIncrement);
+        var time = ResolveTime(moveTime, clock, movesToGo, options.MoveOverheadMilliseconds);
         var effectiveDepth = time is TimeBudget.Clock && hasOnlyMove ? 1 : depth;
         var limits = infinite
-            ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: multiPv)
-            : new SearchLimits(effectiveDepth, time, nodeLimit, searchMoves, mate, multiPv);
+            ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: options.MultiPv)
+            : new SearchLimits(effectiveDepth, time, nodeLimit, searchMoves, mate, options.MultiPv);
         var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
@@ -198,8 +184,13 @@ internal static class GoCommand
         return (long)Int128.Clamp(timeWithIncrement, 1, usable);
     }
 
-    private static bool IsToken(string value, string expected)
+    private static int? ReadInt(string? token, int min)
     {
-        return value.Equals(expected, StringComparison.OrdinalIgnoreCase);
+        return int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? Math.Max(min, value) : null;
+    }
+
+    private static long? ReadLong(string? token, long min)
+    {
+        return long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? Math.Max(min, value) : null;
     }
 }
