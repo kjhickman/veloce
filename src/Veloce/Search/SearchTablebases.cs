@@ -34,7 +34,7 @@ internal sealed class SearchTablebases
         }
 
         var rootMoves = new SyzygyRootMove[SyzygyTablebases.MaxRootMoves];
-        var tables = probing.Tables.ProbeRoot(root, HasRepeatedSinceLastIrreversibleMove(root), probing.UseRule50, rootMoves, out var rootMoveCount);
+        var tables = probing.Tables.ProbeRoot(root, root.HasRepeatedPosition(), probing.UseRule50, rootMoves, out var rootMoveCount);
         if (tables == SyzygyRootTables.None)
         {
             return new SearchTablebases([], probing);
@@ -120,25 +120,5 @@ internal sealed class SearchTablebases
         }
 
         return default;
-    }
-
-    private static bool HasRepeatedSinceLastIrreversibleMove(Game root)
-    {
-        var history = root.Clone();
-        var movesPlayed = history.GetMoveHistory().Count();
-        while (true)
-        {
-            if (history.GetRepetitionCount() > 1)
-            {
-                return true;
-            }
-
-            if (history.Position.HalfmoveClock == 0 || movesPlayed-- == 0)
-            {
-                return false;
-            }
-
-            history.UndoMove();
-        }
     }
 }
