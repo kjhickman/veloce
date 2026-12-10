@@ -4,7 +4,7 @@ using Veloce.Uci.Commands;
 
 namespace Veloce.Uci;
 
-public static class Program
+internal static class Program
 {
     private const string WarmUpPosition = "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
     private static readonly string[][] WarmUpSearches = [["go", "depth", "5"], ["go", "movetime", "300"]];
@@ -18,7 +18,6 @@ public static class Program
 
     public static async Task Main(string[] args)
     {
-        var engine = new VeloceEngine();
         var output = new UciWriter(Console.Out);
 
         if (args.Length > 0 && args[0].Equals("bench", StringComparison.OrdinalIgnoreCase))
@@ -28,7 +27,8 @@ public static class Program
             return;
         }
 
-        WarmUpAsync().GetAwaiter().GetResult();
+        var engine = new VeloceEngine();
+        await WarmUpAsync();
 
         var session = new SearchSession(output, engine);
         var options = new UciOptions(engine);
@@ -66,7 +66,7 @@ public static class Program
     {
         return new(StringComparer.OrdinalIgnoreCase)
         {
-            ["uci"] = Now(_ => WriteIdentity(output)),
+            ["uci"] = Now(_ => WriteIdentity(output, options)),
             ["debug"] = Ignore,
             ["register"] = Ignore,
             ["setoption"] = AfterStop(parts => SetOptionCommand.Handle(options, output, parts)),
@@ -101,11 +101,11 @@ public static class Program
         };
     }
 
-    private static void WriteIdentity(UciWriter output)
+    private static void WriteIdentity(UciWriter output, UciOptions options)
     {
         output.WriteLine($"id name Veloce {EngineVersion}");
         output.WriteLine("id author Kyle Hickman");
-        foreach (var declaration in UciOptions.Declarations)
+        foreach (var declaration in options.Declarations)
         {
             output.WriteLine(declaration);
         }

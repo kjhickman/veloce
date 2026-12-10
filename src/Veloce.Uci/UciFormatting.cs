@@ -3,7 +3,7 @@ using Veloce.Engine;
 
 namespace Veloce.Uci;
 
-public static class UciFormatting
+internal static class UciFormatting
 {
     public static string FormatMove(Move move) => move == Move.NullMove ? "0000" : move.ToString();
 

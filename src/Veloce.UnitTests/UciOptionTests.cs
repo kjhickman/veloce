@@ -20,9 +20,9 @@ public class UciOptionTests
     public async Task SpinOption_Apply_ClampsToLimits(string value, int expected)
     {
         int? applied = null;
-        var option = new SpinOption("Test", 1, 1, 4, (_, parsed) => applied = parsed);
+        var option = new SpinOption("Test", 1, 1, 4, parsed => applied = parsed);
 
-        option.Apply(new UciOptions(new VeloceEngine()), value);
+        option.Apply(value);
 
         await Assert.That(applied).IsEqualTo(expected);
     }
@@ -31,9 +31,9 @@ public class UciOptionTests
     public async Task SpinOption_Apply_RejectsNonNumericValue()
     {
         int? applied = null;
-        var option = new SpinOption("Test", 1, 1, 4, (_, parsed) => applied = parsed);
+        var option = new SpinOption("Test", 1, 1, 4, parsed => applied = parsed);
 
-        var accepted = option.Apply(new UciOptions(new VeloceEngine()), "many");
+        var accepted = option.Apply("many");
 
         await Assert.That(accepted).IsFalse();
         await Assert.That(applied).IsNull();
