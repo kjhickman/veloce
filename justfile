@@ -6,6 +6,7 @@ default:
     @just --list --unsorted
 
 compliance:
+    dotnet scripts/conventions.cs
     dotnet scripts/compliance.cs
 
 bench:
