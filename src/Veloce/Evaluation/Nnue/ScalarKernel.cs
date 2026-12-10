@@ -2,6 +2,25 @@ namespace Veloce.Evaluation.Nnue;
 
 internal readonly struct ScalarKernel : IKernel
 {
+    public static void UpdateRows(ref HiddenLayer layer, ReadOnlySpan<HiddenLayer> weights, ReadOnlySpan<int> removed, ReadOnlySpan<int> added)
+    {
+        for (var i = 0; i < Network.HiddenSize; i++)
+        {
+            var sum = (int)layer[i];
+            foreach (var row in removed)
+            {
+                sum -= weights[row][i];
+            }
+
+            foreach (var row in added)
+            {
+                sum += weights[row][i];
+            }
+
+            layer[i] = unchecked((short)sum);
+        }
+    }
+
     public static void SubAdd(in Accumulator source, ref Accumulator target, FeatureRows removed, FeatureRows added)
     {
         for (var i = 0; i < Network.HiddenSize; i++)
@@ -42,10 +61,10 @@ internal readonly struct ScalarKernel : IKernel
         }
     }
 
-    public static int ScreluDot(in HiddenLayer hidden, in HiddenLayer weights)
+    public static long ScreluDot(ReadOnlySpan<short> hidden, ReadOnlySpan<short> weights)
     {
-        var sum = 0;
-        for (var i = 0; i < Network.HiddenSize; i++)
+        var sum = 0L;
+        for (var i = 0; i < hidden.Length; i++)
         {
             var clamped = Math.Clamp((int)hidden[i], 0, Network.QA);
             sum += clamped * clamped * weights[i];

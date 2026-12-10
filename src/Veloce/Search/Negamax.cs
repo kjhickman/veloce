@@ -120,7 +120,7 @@ internal sealed class Negamax
             int score;
             try
             {
-                _accumulators.Apply(0, delta);
+                _accumulators.Apply(0, delta, game.Position);
                 var childDepth = GetChildDepth(depth, game.IsInCheck());
                 if (searchedPvWindow)
                 {
@@ -352,7 +352,7 @@ internal sealed class Negamax
             int score;
             try
             {
-                _accumulators.Apply(ply, delta);
+                _accumulators.Apply(ply, delta, game.Position);
                 var childDepth = GetChildDepth(depth, givesCheck || (extendTableMove && move == tableMove));
                 if (searchedMoves == 0)
                 {
@@ -433,7 +433,7 @@ internal sealed class Negamax
         _ordering.SetMoveLeadingTo(ply + 1, PieceTo.None);
         try
         {
-            _accumulators.Apply(ply, delta);
+            _accumulators.Apply(ply, delta, game.Position);
             return -Search(game, depth, -beta, -beta + 1, ply + 1, false, cancellationToken);
         }
         finally
@@ -601,7 +601,7 @@ internal sealed class Negamax
             int score;
             try
             {
-                _accumulators.Apply(ply, delta);
+                _accumulators.Apply(ply, delta, game.Position);
                 score = -Quiescence(game, -beta, -alpha, ply + 1, qPly + 1, cancellationToken);
             }
             finally
@@ -628,7 +628,7 @@ internal sealed class Negamax
         return game.IsInCheck() ? -Score.Mate + ply : 0;
     }
 
-    private int Evaluate(Game game, int ply) => _accumulators.Evaluate(ply, game.Position.WhiteToMove);
+    private int Evaluate(Game game, int ply) => _accumulators.Evaluate(ply, game.Position);
 
     private int EvaluateCorrected(Game game, int ply) => _corrections.Correct(game.Position, Evaluate(game, ply));
 

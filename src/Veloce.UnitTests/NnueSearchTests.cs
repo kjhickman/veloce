@@ -44,13 +44,14 @@ public class NnueSearchTests
     {
         var root = Fen.Parse("7k/8/8/3p4/4P3/8/8/K7 w - - 0 1");
         var quietKingMove = TestMoves.Find(new Game(root), "a1a2");
-        var engine = TestNetworks.Engine(RandomNetworkFile);
+        var networkFile = TestNetworks.MaterialFile();
+        var engine = TestNetworks.Engine(networkFile);
         engine.SetPosition(root);
 
         var result = engine.FindBestMove(new SearchLimits(Depth: 1, SearchMoves: [quietKingMove]));
 
-        var withoutCapture = FreshEvaluationForRootSide(root, "a1a2");
-        var afterOnlyCapture = FreshEvaluationForRootSide(root, "a1a2", "d5e4");
+        var withoutCapture = FreshEvaluationForRootSide(networkFile, root, "a1a2");
+        var afterOnlyCapture = FreshEvaluationForRootSide(networkFile, root, "a1a2", "d5e4");
         await Assert.That(afterOnlyCapture).IsLessThan(withoutCapture);
         await Assert.That(result.Score.Value).IsEqualTo(afterOnlyCapture);
     }
@@ -102,9 +103,12 @@ public class NnueSearchTests
     private static Negamax NewNegamax(Game game, SearchDeadline deadline) =>
         new(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, tablebases: null, deadline);
 
-    private static int FreshEvaluationForRootSide(Position root, params string[] line)
+    private static int FreshEvaluationForRootSide(Position root, params string[] line) =>
+        FreshEvaluationForRootSide(RandomNetworkFile, root, line);
+
+    private static int FreshEvaluationForRootSide(byte[] networkFile, Position root, params string[] line)
     {
-        var engine = TestNetworks.Engine(RandomNetworkFile);
+        var engine = TestNetworks.Engine(networkFile);
         engine.SetPosition(root);
         foreach (var move in line)
         {

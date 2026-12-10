@@ -7,7 +7,7 @@ namespace Veloce.UnitTests;
 internal static class TestNetworks
 {
     public const int OutputWeightsStart = (Network.InputCount + 1) * Network.HiddenSize;
-    public const int OutputBiasIndex = OutputWeightsStart + 2 * Network.HiddenSize;
+    public const int OutputBiasStart = OutputWeightsStart + 2 * Network.HiddenSize * Network.OutputBucketCount;
 
     private const int MaxFeatureWeight = 505;
     private const int MaxOutputWeight = 127;
@@ -24,12 +24,17 @@ internal static class TestNetworks
             values[i] = (short)random.Next(-MaxFeatureWeight, MaxFeatureWeight + 1);
         }
 
-        for (var i = OutputWeightsStart; i < OutputBiasIndex; i++)
+        for (var bucket = 0; bucket < Network.OutputBucketCount; bucket++)
         {
-            values[i] = (short)random.Next(-MaxOutputWeight, MaxOutputWeight + 1);
+            var start = OutputWeightsStart + bucket * 2 * Network.HiddenSize;
+            foreach (ref var weight in values.AsSpan(start, 2 * Network.HiddenSize))
+            {
+                weight = (short)random.Next(-MaxOutputWeight, MaxOutputWeight + 1);
+            }
+
+            values[OutputBiasStart + bucket] = (short)random.Next(-MaxOutputBias, MaxOutputBias + 1);
         }
 
-        values[OutputBiasIndex] = (short)random.Next(-MaxOutputBias, MaxOutputBias + 1);
         return Bytes(values);
     }
 
@@ -41,7 +46,7 @@ internal static class TestNetworks
     public static byte[] ConstantEvalScaleFile()
     {
         var values = new short[Network.FileLength / sizeof(short)];
-        values[OutputBiasIndex] = Network.QA * Network.QB;
+        values.AsSpan(OutputBiasStart, Network.OutputBucketCount).Fill(Network.QA * Network.QB);
         return Bytes(values);
     }
 
@@ -50,19 +55,24 @@ internal static class TestNetworks
         const int pawnNearHundredCentipawns = 2_260;
         const int neurons = pawnNearHundredCentipawns / Network.EvalScale;
         const short linearRangeMidpoint = Network.QA / 2;
-        const int sideFeatures = Network.InputCount / 2;
-        const int squares = 64;
+        const int sideFeatures = FeatureTable.Chess768Count / 2;
         ReadOnlySpan<short> pieceUnits = [3, 9, 10, 15, 27, 0];
         var values = new short[Network.FileLength / sizeof(short)];
         for (var feature = 0; feature < Network.InputCount; feature++)
         {
-            var units = pieceUnits[feature % sideFeatures / squares];
-            values.AsSpan(feature * Network.HiddenSize, neurons).Fill(feature < sideFeatures ? units : (short)-units);
+            var featureInBucket = feature % FeatureTable.Chess768Count;
+            var units = pieceUnits[featureInBucket % sideFeatures / FeatureTable.SquareCount];
+            values.AsSpan(feature * Network.HiddenSize, neurons).Fill(featureInBucket < sideFeatures ? units : (short)-units);
         }
 
         values.AsSpan(Network.InputCount * Network.HiddenSize, neurons).Fill(linearRangeMidpoint);
-        values.AsSpan(OutputWeightsStart, neurons).Fill(MaxOutputWeight);
-        values.AsSpan(OutputWeightsStart + Network.HiddenSize, neurons).Fill(-MaxOutputWeight);
+        for (var bucket = 0; bucket < Network.OutputBucketCount; bucket++)
+        {
+            var start = OutputWeightsStart + bucket * 2 * Network.HiddenSize;
+            values.AsSpan(start, neurons).Fill(MaxOutputWeight);
+            values.AsSpan(start + Network.HiddenSize, neurons).Fill(-MaxOutputWeight);
+        }
+
         return Bytes(values);
     }
 
@@ -70,7 +80,7 @@ internal static class TestNetworks
     {
         var values = new short[Network.FileLength / sizeof(short)];
         values.AsSpan(Network.InputCount * Network.HiddenSize, Network.HiddenSize).Fill(Network.QA);
-        values.AsSpan(OutputWeightsStart, 2 * Network.HiddenSize).Fill(outputWeight);
+        values.AsSpan(OutputWeightsStart, OutputBiasStart - OutputWeightsStart).Fill(outputWeight);
         return Bytes(values);
     }
 

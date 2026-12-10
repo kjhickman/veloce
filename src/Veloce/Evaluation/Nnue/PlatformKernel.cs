@@ -4,6 +4,26 @@ namespace Veloce.Evaluation.Nnue;
 
 internal readonly struct PlatformKernel : IKernel
 {
+    public static void UpdateRows(ref HiddenLayer layer, ReadOnlySpan<HiddenLayer> weights, ReadOnlySpan<int> removed, ReadOnlySpan<int> added)
+    {
+        if (Vector512.IsHardwareAccelerated)
+        {
+            Vector512Kernel.UpdateRows(ref layer, weights, removed, added);
+        }
+        else if (Vector256.IsHardwareAccelerated)
+        {
+            Vector256Kernel.UpdateRows(ref layer, weights, removed, added);
+        }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            Vector128Kernel.UpdateRows(ref layer, weights, removed, added);
+        }
+        else
+        {
+            ScalarKernel.UpdateRows(ref layer, weights, removed, added);
+        }
+    }
+
     public static void SubAdd(in Accumulator source, ref Accumulator target, FeatureRows removed, FeatureRows added)
     {
         if (Vector512.IsHardwareAccelerated)
@@ -75,7 +95,7 @@ internal readonly struct PlatformKernel : IKernel
         }
     }
 
-    public static int ScreluDot(in HiddenLayer hidden, in HiddenLayer weights)
+    public static long ScreluDot(ReadOnlySpan<short> hidden, ReadOnlySpan<short> weights)
     {
         if (Vector512.IsHardwareAccelerated)
         {

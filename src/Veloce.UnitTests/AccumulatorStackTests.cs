@@ -1,7 +1,10 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
 using ChessLite.Primitives;
+using ChessLite.State;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
 
@@ -19,6 +22,7 @@ public class AccumulatorStackTests
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
         EveryDeltaShapeRoot,
         "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+        "8/5p2/4k3/8/8/4K3/2P5/8 w - - 0 1",
     ];
 
     private static readonly Network RandomNetwork = TestNetworks.Random(seed: 20_261_207);
@@ -33,10 +37,59 @@ public class AccumulatorStackTests
     }
 
     [Test]
-    public async Task Apply_AtEveryNodeOfPerftTrees_MatchesRefresh()
+    [Arguments(0)]
+    [Arguments(1)]
+    [Arguments(32)]
+    public async Task UpdateRows_WithOverflowingRows_MatchesFromScratch(int rowCount)
+    {
+        var bias = new HiddenLayer();
+        var weights = new HiddenLayer[64];
+        var removed = Enumerable.Range(0, rowCount).ToArray();
+        var added = Enumerable.Range(32, rowCount).ToArray();
+        for (var i = 0; i < Network.HiddenSize; i++)
+        {
+            var sign = (i & 1) == 0 ? 1 : -1;
+            bias[i] = (short)(sign * short.MaxValue);
+            for (var row = 0; row < weights.Length; row++)
+            {
+                weights[row][i] = (short)(sign * (2_000 + row + i));
+            }
+        }
+
+        await Assert.That(UpdateMatchesFromScratch<ScalarKernel>(bias, weights, removed, added)).IsTrue();
+        await Assert.That(UpdateMatchesFromScratch<Vector128Kernel>(bias, weights, removed, added)).IsTrue();
+        await Assert.That(UpdateMatchesFromScratch<Vector256Kernel>(bias, weights, removed, added)).IsTrue();
+        await Assert.That(UpdateMatchesFromScratch<Vector512Kernel>(bias, weights, removed, added)).IsTrue();
+        await Assert.That(UpdateMatchesFromScratch<PlatformKernel>(bias, weights, removed, added)).IsTrue();
+    }
+
+    [Test]
+    [Arguments((short)127)]
+    [Arguments((short)-127)]
+    public async Task ScreluDot_With1024SaturatedNeurons_ReturnsFullSum(short weight)
+    {
+        const int width = 1024;
+        var hidden = new short[width];
+        var weights = new short[width];
+        Array.Fill(hidden, (short)Network.QA);
+        Array.Fill(weights, weight);
+        var expected = (long)width * Network.QA * Network.QA * weight;
+
+        long[] dots =
+        [
+            ScalarKernel.ScreluDot(hidden, weights),
+            Vector128Kernel.ScreluDot(hidden, weights),
+            Vector256Kernel.ScreluDot(hidden, weights),
+            Vector512Kernel.ScreluDot(hidden, weights),
+            PlatformKernel.ScreluDot(hidden, weights),
+        ];
+        await Assert.That(dots).IsEquivalentTo(Enumerable.Repeat(expected, dots.Length));
+    }
+
+    [Test]
+    public async Task Apply_AtEveryNodeOfPerftTrees_MatchesFromScratch()
     {
         var incremental = new AccumulatorStack<PlatformKernel>(RandomNetwork, Capacity);
-        var refreshed = new AccumulatorStack<PlatformKernel>(RandomNetwork, 1);
         var moveKinds = new HashSet<string>(StringComparer.Ordinal);
         string? firstMismatch = null;
         foreach (var fen in TreeRoots)
@@ -46,9 +99,8 @@ public class AccumulatorStackTests
             WalkTree(game, TreeDepth, 0, (ply, delta, kind) =>
             {
                 moveKinds.Add(kind);
-                incremental.Apply(ply, delta);
-                refreshed.Refresh(game.Position);
-                if (firstMismatch is null && !AreEqual(incremental[ply + 1], refreshed[0]))
+                incremental.Apply(ply, delta, game.Position);
+                if (firstMismatch is null && !AreEqual(incremental[ply + 1], FromScratch(game.Position)))
                 {
                     firstMismatch = $"{kind} into {Fen.Format(game)}";
                 }
@@ -58,15 +110,99 @@ public class AccumulatorStackTests
         await Assert.That(firstMismatch).IsNull();
         await Assert.That(moveKinds.Order(StringComparer.Ordinal)).IsEquivalentTo(
         [
+            "black king changes frame",
+            "black long castle",
+            "black short castle",
             "capture",
             "capture promotion",
             "en passant",
-            "long castle",
             "null move",
             "promotion",
             "quiet",
-            "short castle",
+            "white king changes frame",
+            "white long castle",
+            "white short castle",
         ]);
+    }
+
+    [Test]
+    [Arguments("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "e1d1 e8d8 d1e1 d8e8 e1d2 e8e7 d2e3")]
+    [Arguments("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "e1f1")]
+    [Arguments("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1c1")]
+    [Arguments("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1")]
+    [Arguments("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", "e8c8")]
+    [Arguments("4k3/8/8/8/8/8/3p4/4K3 w - - 0 1", "e1d2")]
+    [Arguments("4k3/8/8/8/8/8/4p3/3K4 w - - 0 1", "d1e2")]
+    [Arguments("1k6/8/8/8/8/8/8/1K6 w - - 0 1", "b1b2 b8b7 b2b3 b7b6")]
+    public async Task Apply_AfterKingMoves_MatchesFromScratch(string fen, string line)
+    {
+        var moves = line.Split(' ');
+        var game = new Game(Fen.Parse(fen));
+        var incremental = new AccumulatorStack<PlatformKernel>(RandomNetwork, moves.Length + 1);
+        incremental.Refresh(game.Position);
+        for (var ply = 0; ply < moves.Length; ply++)
+        {
+            incremental.Apply(ply, MakeMove(game, moves[ply]), game.Position);
+            await Assert.That(AreEqual(incremental[ply + 1], FromScratch(game.Position))).IsTrue();
+        }
+    }
+
+    [Test]
+    public async Task Apply_AfterKingCrossingAndNullMove_MatchesFromScratchOnSibling()
+    {
+        var game = new Game(Fen.Parse("4k3/8/8/8/8/8/8/4K3 w - - 0 1"));
+        var incremental = new AccumulatorStack<PlatformKernel>(RandomNetwork, 3);
+        incremental.Refresh(game.Position);
+        incremental.Apply(0, MakeMove(game, "e1d1"), game.Position);
+
+        game.MakeNullMoveUnchecked(out var nullDelta);
+        incremental.Apply(1, nullDelta, game.Position);
+        await Assert.That(AreEqual(incremental[2], FromScratch(game.Position))).IsTrue();
+
+        game.UndoMove();
+        incremental.Apply(1, MakeMove(game, "e8d8"), game.Position);
+        await Assert.That(AreEqual(incremental[2], FromScratch(game.Position))).IsTrue();
+    }
+
+    [Test]
+    public async Task Refresh_WhenReusingSlotsAfterCapturePromotions_MatchesFromScratch()
+    {
+        var stack = new AccumulatorStack<PlatformKernel>(RandomNetwork, 1);
+        var full = Fen.Parse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        var game = new Game(Fen.Parse("1r2k3/P7/8/8/8/8/7p/4K1R1 w - - 0 1"));
+
+        stack.Refresh(full);
+        stack.Refresh(game.Position);
+        await Assert.That(AreEqual(stack[0], FromScratch(game.Position))).IsTrue();
+
+        game.MakeUciMove("a7b8n");
+        game.MakeUciMove("h2g1n");
+        stack.Refresh(game.Position);
+        await Assert.That(AreEqual(stack[0], FromScratch(game.Position))).IsTrue();
+
+        stack.Refresh(full);
+        await Assert.That(AreEqual(stack[0], FromScratch(full))).IsTrue();
+    }
+
+    [Test]
+    public async Task Refresh_WhenFilesAreMirrored_BuildsIdenticalAccumulators()
+    {
+        var original = new AccumulatorStack<PlatformKernel>(RandomNetwork, 1);
+        var mirrored = new AccumulatorStack<PlatformKernel>(RandomNetwork, 1);
+        foreach (var fen in BenchPositions.Fens)
+        {
+            var fields = fen.Split(' ');
+            fields[0] = string.Join('/', fields[0].Split('/').Select(rank => new string(rank.Reverse().ToArray())));
+            fields[2] = "-";
+            if (fields[3] != "-")
+            {
+                fields[3] = $"{(char)('h' - (fields[3][0] - 'a'))}{fields[3][1]}";
+            }
+
+            original.Refresh(Fen.Parse(fen));
+            mirrored.Refresh(Fen.Parse(string.Join(' ', fields)));
+            await Assert.That(AreEqual(original[0], mirrored[0])).IsTrue();
+        }
     }
 
     [Test]
@@ -82,9 +218,9 @@ public class AccumulatorStackTests
             var mirror = Fen.Parse(MirroredFen.Of(fen));
             original.Refresh(position);
             mirrored.Refresh(mirror);
-            var score = original.Evaluate(0, position.WhiteToMove);
+            var score = original.Evaluate(0, position);
             scores.Add(score);
-            if (firstAsymmetric is null && score != mirrored.Evaluate(0, mirror.WhiteToMove))
+            if (firstAsymmetric is null && score != mirrored.Evaluate(0, mirror))
             {
                 firstAsymmetric = fen;
             }
@@ -95,35 +231,110 @@ public class AccumulatorStackTests
     }
 
     [Test]
-    [Arguments("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", 523_240)]
-    [Arguments("4k3/8/8/8/8/8/8/Q3K3 b - - 0 1", -260_120)]
-    public async Task Evaluate_WithHandComputedNetwork_FollowsBulletOutputFormula(string fen, int expectedBeforeEvalScale)
+    [Arguments("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", 8)]
+    [Arguments("4k3/8/8/8/8/8/8/Q3K3 b - - 0 1", -4)]
+    public async Task Evaluate_WithHandComputedNetwork_FollowsBulletOutputFormula(string fen, int activeOutputWeight)
     {
-        const int sideFeatureValues = Network.InputCount / 2 * Network.HiddenSize;
+        const int sideFeatureValues = FeatureTable.Chess768Count / 2 * Network.HiddenSize;
         var values = new short[Network.FileLength / sizeof(short)];
-        values.AsSpan(0, sideFeatureValues).Fill(300);
-        values.AsSpan(sideFeatureValues, sideFeatureValues).Fill(-200);
+        for (var start = 0; start < TestNetworks.OutputWeightsStart - Network.HiddenSize; start += 2 * sideFeatureValues)
+        {
+            values.AsSpan(start, sideFeatureValues).Fill(300);
+            values.AsSpan(start + sideFeatureValues, sideFeatureValues).Fill(-200);
+        }
         values.AsSpan(TestNetworks.OutputWeightsStart, Network.HiddenSize).Fill(8);
         values.AsSpan(TestNetworks.OutputWeightsStart + Network.HiddenSize, Network.HiddenSize).Fill(-4);
-        values[TestNetworks.OutputBiasIndex] = 1000;
+        values[TestNetworks.OutputBiasStart] = 1000;
         var stack = new AccumulatorStack<PlatformKernel>(TestNetworks.Load(values), 1);
         var position = Fen.Parse(fen);
 
         stack.Refresh(position);
 
-        await Assert.That(stack.Evaluate(0, position.WhiteToMove))
+        var expectedBeforeEvalScale = Network.QA * Network.HiddenSize * activeOutputWeight + 1000;
+        await Assert.That(stack.Evaluate(0, position))
             .IsEqualTo(expectedBeforeEvalScale * Network.EvalScale / (Network.QA * Network.QB));
+    }
+
+    [Test]
+    public async Task Evaluate_WithSameAccumulator_SelectsFirstAndLastOutputBucketsByPieceCount()
+    {
+        var values = new short[Network.FileLength / sizeof(short)];
+        values[Network.InputCount * Network.HiddenSize] = Network.QA;
+        values[TestNetworks.OutputWeightsStart] = Network.QB;
+        values[TestNetworks.OutputBiasStart - 2 * Network.HiddenSize] = -Network.QB;
+        var stack = new AccumulatorStack<PlatformKernel>(TestNetworks.Load(values), 1);
+        var twoPieces = Fen.Parse("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
+        var thirtyTwoPieces = Fen.Parse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+
+        stack.Refresh(twoPieces);
+
+        await Assert.That(stack.Evaluate(0, twoPieces)).IsEqualTo(Network.EvalScale);
+        await Assert.That(stack.Evaluate(0, thirtyTwoPieces)).IsEqualTo(-Network.EvalScale);
     }
 
     [Test]
     public async Task Evaluate_WhenOutputSumExceedsInt_KeepsItsSign()
     {
-        var stack = new AccumulatorStack<PlatformKernel>(Network.Load(new MemoryStream(TestNetworks.SaturatedFile(65))), 1);
+        const short outputWeight = 65;
+        var stack = new AccumulatorStack<PlatformKernel>(Network.Load(new MemoryStream(TestNetworks.SaturatedFile(outputWeight))), 1);
         var position = Fen.Parse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
 
         stack.Refresh(position);
 
-        await Assert.That(stack.Evaluate(0, position.WhiteToMove)).IsEqualTo(8_486_400 * Network.EvalScale / (Network.QA * Network.QB));
+        const int expected = 2 * Network.HiddenSize * outputWeight * Network.EvalScale / Network.QB;
+        await Assert.That(stack.Evaluate(0, position)).IsEqualTo(Math.Min(expected, Score.MaxStaticEvaluation));
+    }
+
+    private static bool UpdateMatchesFromScratch<TKernel>(in HiddenLayer bias, ReadOnlySpan<HiddenLayer> weights, ReadOnlySpan<int> removed, ReadOnlySpan<int> added)
+        where TKernel : IKernel
+    {
+        var cached = SumRows(bias, weights, removed);
+        TKernel.UpdateRows(ref cached, weights, removed, added);
+        var expected = SumRows(bias, weights, added);
+        return ((ReadOnlySpan<short>)cached).SequenceEqual(expected);
+    }
+
+    private static Accumulator FromScratch(Position position)
+    {
+        var kings = KingBuckets.Of(position);
+        var white = FeatureTable.White;
+        var black = FeatureTable.Black;
+        Span<int> whiteRows = stackalloc int[FeatureTable.SquareCount];
+        Span<int> blackRows = stackalloc int[FeatureTable.SquareCount];
+        var count = 0;
+        for (var pieceType = PieceType.WhitePawn; pieceType <= PieceType.BlackKing; pieceType++)
+        {
+            var pieces = position.GetPieceBitboard(pieceType);
+            while (pieces.IsNotEmpty())
+            {
+                var index = FeatureTable.Index(pieceType, pieces.GetFirstSquare());
+                whiteRows[count] = kings.White.Row(white[index]);
+                blackRows[count++] = kings.Black.Row(black[index]);
+                pieces &= pieces - 1;
+            }
+        }
+
+        return new Accumulator
+        {
+            White = SumRows(RandomNetwork.FeatureBias, RandomNetwork.FeatureWeights, whiteRows[..count]),
+            Black = SumRows(RandomNetwork.FeatureBias, RandomNetwork.FeatureWeights, blackRows[..count]),
+        };
+    }
+
+    private static HiddenLayer SumRows(in HiddenLayer bias, ReadOnlySpan<HiddenLayer> weights, ReadOnlySpan<int> rows)
+    {
+        var result = bias;
+        var sums = MemoryMarshal.Cast<short, Vector<short>>((Span<short>)result);
+        foreach (var row in rows)
+        {
+            var values = MemoryMarshal.Cast<short, Vector<short>>((ReadOnlySpan<short>)weights[row]);
+            for (var i = 0; i < sums.Length; i++)
+            {
+                sums[i] += values[i];
+            }
+        }
+
+        return result;
     }
 
     private static string? FirstMismatchWithScalar<TKernel>()
@@ -135,7 +346,7 @@ public class AccumulatorStackTests
 
         void Compare(Game game, int ply)
         {
-            if (firstMismatch is null && !MatchesScalar(candidate, scalar, ply, game.Position.WhiteToMove))
+            if (firstMismatch is null && !MatchesScalar(candidate, scalar, ply, game.Position))
             {
                 firstMismatch = $"{typeof(TKernel).Name} at {Fen.Format(game)}";
             }
@@ -154,8 +365,8 @@ public class AccumulatorStackTests
         scalar.Refresh(tree.Position);
         WalkTree(tree, TreeDepth, 0, (ply, delta, _) =>
         {
-            candidate.Apply(ply, delta);
-            scalar.Apply(ply, delta);
+            candidate.Apply(ply, delta, tree.Position);
+            scalar.Apply(ply, delta, tree.Position);
             Compare(tree, ply + 1);
         });
 
@@ -166,14 +377,15 @@ public class AccumulatorStackTests
         AccumulatorStack<TKernel> candidate,
         AccumulatorStack<ScalarKernel> scalar,
         int ply,
-        bool whiteToMove)
+        Position position)
         where TKernel : IKernel
     {
         ref readonly var expected = ref scalar[ply];
+        ref readonly var bucket = ref RandomNetwork.GetOutputBucket(position.AllPieces.Count());
         return AreEqual(candidate[ply], expected)
-            && TKernel.ScreluDot(expected.White, RandomNetwork.UsOutputWeights) == ScalarKernel.ScreluDot(expected.White, RandomNetwork.UsOutputWeights)
-            && TKernel.ScreluDot(expected.Black, RandomNetwork.ThemOutputWeights) == ScalarKernel.ScreluDot(expected.Black, RandomNetwork.ThemOutputWeights)
-            && candidate.Evaluate(ply, whiteToMove) == scalar.Evaluate(ply, whiteToMove);
+            && TKernel.ScreluDot(expected.White, bucket.UsWeights) == ScalarKernel.ScreluDot(expected.White, bucket.UsWeights)
+            && TKernel.ScreluDot(expected.Black, bucket.ThemWeights) == ScalarKernel.ScreluDot(expected.Black, bucket.ThemWeights)
+            && candidate.Evaluate(ply, position) == scalar.Evaluate(ply, position);
     }
 
     private static void WalkTree(Game game, int depth, int ply, Action<int, MoveDelta, string> visit)
@@ -202,14 +414,29 @@ public class AccumulatorStackTests
 
     private static string Kind(Move move) => move switch
     {
-        { SpecialMoveType: SpecialMoveType.ShortCastle } => "short castle",
-        { SpecialMoveType: SpecialMoveType.LongCastle } => "long castle",
+        { SpecialMoveType: SpecialMoveType.ShortCastle } => move.PieceType == PieceType.WhiteKing ? "white short castle" : "black short castle",
+        { SpecialMoveType: SpecialMoveType.LongCastle } => move.PieceType == PieceType.WhiteKing ? "white long castle" : "black long castle",
+        { PieceType: PieceType.WhiteKing } when CrossesMirror(move) => "white king changes frame",
+        { PieceType: PieceType.BlackKing } when CrossesMirror(move) => "black king changes frame",
         { SpecialMoveType: SpecialMoveType.EnPassant } => "en passant",
         { PromotedPieceType: not PromotedPieceType.None, IsCapture: true } => "capture promotion",
         { PromotedPieceType: not PromotedPieceType.None } => "promotion",
         { IsCapture: true } => "capture",
         _ => "quiet",
     };
+
+    private static bool CrossesMirror(Move move) => ((int)move.From % 8 < 4) != ((int)move.To % 8 < 4);
+
+    private static MoveDelta MakeMove(Game game, string uci)
+    {
+        if (!game.TryParseUciMove(uci, out var move))
+        {
+            throw new InvalidOperationException($"Could not parse {uci} in {Fen.Format(game)}.");
+        }
+
+        game.MakeMoveUnchecked(move, out var delta);
+        return delta;
+    }
 
     private static bool AreEqual(in Accumulator left, in Accumulator right) =>
         ((ReadOnlySpan<short>)left.White).SequenceEqual(right.White)
