@@ -41,6 +41,7 @@ Before starting a task, decide which of these apply and read them:
 
 - `docs/sprt.md`: SPRT and fixed-length match recipes, match settings, result reuse, and checking evidence.
 - `docs/bench.md`: the bench fingerprint and measuring a pure speed change.
+- `docs/nnue.md`: training, checking, and shipping an NNUE net.
 - `docs/multi-threaded.md`: speed and strength checks at 4 threads.
 - `docs/gauntlet.md`: estimating Elo against CCRL Blitz opponents.
 - `docs/remote.md`: running matches on a remote machine, the runner image, cleanup, and the current provider (AWS EC2).

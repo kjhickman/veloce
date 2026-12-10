@@ -23,7 +23,7 @@ Optional:
 
 - [Ordo](https://github.com/michiguel/Ordo) on `PATH` for local Elo gauntlets
 - AWS CLI v2, Docker with Buildx, and OpenSSH to run matches on a remote machine, which is an AWS EC2 instance today (see [`docs/remote.md`](docs/remote.md))
-- A Rust toolchain and a Mac with Metal to train networks with `tools/nnue`
+- A Rust toolchain and a GPU to train networks with `tools/nnue`: a Mac with Metal, or an NVIDIA card with the CUDA Toolkit and `CUDA_PATH` set. On NixOS under WSL, `nix-shell tools/nnue/shell.nix` provides the toolchain and the CUDA libraries
 
 Run `dotnet test` to build and run the tests, and `just` to list every recipe. The testing workflow is described in [`docs/`](docs).
 

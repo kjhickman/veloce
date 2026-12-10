@@ -4,7 +4,7 @@ static class Shell
 {
     public static readonly string Root = Path.GetFullPath(Path.Combine((string)AppContext.GetData("EntryPointFileDirectoryPath")!, ".."));
 
-    public static string Publish(string kind)
+    public static string Publish(string kind, params string[] options)
     {
         var source = Root;
         if (kind == "baseline")
@@ -14,8 +14,8 @@ static class Shell
         }
 
         var output = Path.Combine(Root, "artifacts", "engines", kind);
-        Run("dotnet", "publish", Path.Combine(source, "src", "Veloce.Uci", "Veloce.Uci.csproj"), "--configuration", "Release",
-            "--use-current-runtime", "--self-contained", "true", "--output", output);
+        Run("dotnet", ["publish", Path.Combine(source, "src", "Veloce.Uci", "Veloce.Uci.csproj"), "--configuration", "Release",
+            "--use-current-runtime", "--self-contained", "true", "--output", output, .. options]);
         var engine = Path.Combine(output, OperatingSystem.IsWindows() ? "Veloce.Uci.exe" : "Veloce.Uci");
         return File.Exists(engine) ? engine : Fail<string>($"Published engine was not found: {engine}");
     }

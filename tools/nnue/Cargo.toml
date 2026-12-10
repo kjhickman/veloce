@@ -8,5 +8,9 @@ publish = false
 name = "nnue"
 path = "src/main.rs"
 
+[features]
+cuda = ["bullet/cuda"]
+metal = ["bullet/metal"]
+
 [dependencies]
-bullet = { git = "https://github.com/jw1912/bullet", rev = "d8a6bee2654fa47c2ac826a5562d72287d703016", package = "bullet_lib", features = ["metal"] }
+bullet = { git = "https://github.com/jw1912/bullet", rev = "d8a6bee2654fa47c2ac826a5562d72287d703016", package = "bullet_lib" }

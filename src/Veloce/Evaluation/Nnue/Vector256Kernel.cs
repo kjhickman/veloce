@@ -1,10 +1,32 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Veloce.Evaluation.Nnue;
 
 internal readonly struct Vector256Kernel : IKernel
 {
+    public static void UpdateRows(ref HiddenLayer layer, ReadOnlySpan<HiddenLayer> weights, ReadOnlySpan<int> removed, ReadOnlySpan<int> added)
+    {
+        var targets = Targets(ref layer);
+        var features = MemoryMarshal.Cast<HiddenLayer, Vector256<short>>(weights);
+        for (var i = 0; i < targets.Length; i++)
+        {
+            var sum = targets[i];
+            foreach (var row in removed)
+            {
+                sum -= features[row * targets.Length + i];
+            }
+
+            foreach (var row in added)
+            {
+                sum += features[row * targets.Length + i];
+            }
+
+            targets[i] = sum;
+        }
+    }
+
     public static void SubAdd(in Accumulator source, ref Accumulator target, FeatureRows removed, FeatureRows added)
     {
         var whiteSources = Vectors(source.White);
@@ -73,21 +95,23 @@ internal readonly struct Vector256Kernel : IKernel
         }
     }
 
-    public static int ScreluDot(in HiddenLayer hidden, in HiddenLayer weights)
+    public static long ScreluDot(ReadOnlySpan<short> hidden, ReadOnlySpan<short> weights)
     {
-        var values = Vectors(hidden);
-        var factors = Vectors(weights);
+        var values = MemoryMarshal.Cast<short, Vector256<short>>(hidden);
+        var factors = MemoryMarshal.Cast<short, Vector256<short>>(weights);
         var max = Vector256.Create((short)Network.QA);
         var sum = Vector256<int>.Zero;
         for (var i = 0; i < values.Length; i++)
         {
             var clamped = Vector256.Clamp(values[i], Vector256<short>.Zero, max);
             var weighted = clamped * factors[i];
-            sum += Vector256.WidenLower(clamped) * Vector256.WidenLower(weighted)
-                + Vector256.WidenUpper(clamped) * Vector256.WidenUpper(weighted);
+            sum += Avx2.IsSupported
+                ? Avx2.MultiplyAddAdjacent(clamped, weighted)
+                : Vector256.WidenLower(clamped) * Vector256.WidenLower(weighted)
+                    + Vector256.WidenUpper(clamped) * Vector256.WidenUpper(weighted);
         }
 
-        return Vector256.Sum(sum);
+        return Vector256.Sum(Vector256.WidenLower(sum) + Vector256.WidenUpper(sum));
     }
 
     private static ReadOnlySpan<Vector256<short>> Vectors(in HiddenLayer layer) =>

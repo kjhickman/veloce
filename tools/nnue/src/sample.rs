@@ -5,7 +5,7 @@ use std::{
 
 use bullet::game::formats::bulletformat::ChessBoard;
 
-const RECORD_SIZE: usize = 32;
+pub const RECORD_SIZE: usize = 32;
 const PIECE_LETTERS: [u8; 6] = *b"PNBRQK";
 
 pub fn run(data: &str, count: usize) -> Result<(), String> {
@@ -24,7 +24,7 @@ pub fn run(data: &str, count: usize) -> Result<(), String> {
     Ok(())
 }
 
-fn decode(record: &[u8; RECORD_SIZE]) -> ChessBoard {
+pub fn decode(record: &[u8; RECORD_SIZE]) -> ChessBoard {
     ChessBoard {
         occ: u64::from_le_bytes(record[0..8].try_into().unwrap()),
         pcs: record[8..24].try_into().unwrap(),

@@ -93,7 +93,7 @@ public class VeloceEngine
         var position = _game.Position;
         var accumulators = new AccumulatorStack<PlatformKernel>(_network, capacity: 1);
         accumulators.Refresh(position);
-        return accumulators.Evaluate(0, position.WhiteToMove);
+        return accumulators.Evaluate(0, position);
     }
 
     public (string Board, string Fen) Display()

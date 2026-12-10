@@ -5,45 +5,51 @@ namespace Veloce.UnitTests;
 
 public class NetworkTests
 {
-    private const int BulletFileLength = 394_816;
-    private const int HiddenSize = 256;
-    private const int FeatureBiasByteOffset = 393_216;
-    private const int OutputWeightsByteOffset = 393_728;
-    private const int OutputBiasByteOffset = 394_752;
+    private const int HiddenSize = Network.HiddenSize;
+    private const int FeatureBiasIndex = Network.InputCount * HiddenSize;
+    private const int OutputWeightsIndex = FeatureBiasIndex + HiddenSize;
+    private const int OutputBiasIndex = OutputWeightsIndex + 16 * HiddenSize;
+    private const int BulletFileLength = 15_763_520;
 
     [Test]
     public async Task Load_WithBulletQuantisedLayout_ReadsEachSection()
     {
         var values = new short[BulletFileLength / sizeof(short)];
-        var outputBiasIndex = OutputBiasByteOffset / sizeof(short);
-        for (var i = 0; i <= outputBiasIndex; i++)
+        var random = new Random(20_261_207);
+        for (var i = 0; i < OutputBiasIndex + 8; i++)
         {
-            values[i] = (short)i;
+            values[i] = (short)random.Next(short.MinValue, short.MaxValue + 1);
         }
 
         var network = TestNetworks.Load(values);
 
         var featureWeightsMatch = MemoryMarshal.Cast<HiddenLayer, short>(network.FeatureWeights)
-            .SequenceEqual(values.AsSpan(0, FeatureBiasByteOffset / sizeof(short)));
+            .SequenceEqual(values.AsSpan(0, FeatureBiasIndex));
         var featureBiasMatches = ((ReadOnlySpan<short>)network.FeatureBias)
-            .SequenceEqual(values.AsSpan(FeatureBiasByteOffset / sizeof(short), HiddenSize));
-        var usOutputWeightsMatch = ((ReadOnlySpan<short>)network.UsOutputWeights)
-            .SequenceEqual(values.AsSpan(OutputWeightsByteOffset / sizeof(short), HiddenSize));
-        var themOutputWeightsMatch = ((ReadOnlySpan<short>)network.ThemOutputWeights)
-            .SequenceEqual(values.AsSpan(OutputWeightsByteOffset / sizeof(short) + HiddenSize, HiddenSize));
+            .SequenceEqual(values.AsSpan(FeatureBiasIndex, HiddenSize));
 
         await Assert.That(featureWeightsMatch).IsTrue();
         await Assert.That(featureBiasMatches).IsTrue();
-        await Assert.That(usOutputWeightsMatch).IsTrue();
-        await Assert.That(themOutputWeightsMatch).IsTrue();
-        await Assert.That(network.OutputBias).IsEqualTo(values[outputBiasIndex]);
+        for (var bucketIndex = 0; bucketIndex < 8; bucketIndex++)
+        {
+            var start = OutputWeightsIndex + bucketIndex * 2 * HiddenSize;
+            var bucket = network.GetOutputBucket(2 + 4 * bucketIndex);
+            await Assert.That(((ReadOnlySpan<short>)bucket.UsWeights).SequenceEqual(values.AsSpan(start, HiddenSize))).IsTrue();
+            await Assert.That(((ReadOnlySpan<short>)bucket.ThemWeights).SequenceEqual(values.AsSpan(start + HiddenSize, HiddenSize))).IsTrue();
+            await Assert.That(bucket.Bias).IsEqualTo(values[OutputBiasIndex + bucketIndex]);
+        }
     }
 
     [Test]
     [Arguments(0)]
     [Arguments(BulletFileLength - 1)]
     [Arguments(BulletFileLength + 1)]
-    [Arguments(197_440)]
+    [Arguments(15_763_472)]
+    [Arguments(7_881_792)]
+    [Arguments(3_940_928)]
+    [Arguments(1_581_632)]
+    [Arguments(394_816)]
+    [Arguments(401_984)]
     public async Task Load_WhenLengthIsNotBulletQuantisedLength_ThrowsInvalidData(int length)
     {
         var stream = new MemoryStream(new byte[length]);
