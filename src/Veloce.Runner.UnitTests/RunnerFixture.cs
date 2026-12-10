@@ -96,10 +96,13 @@ internal sealed class RunnerFixture : IDisposable
     }
 }
 
-internal sealed record TestRemoteSpec(string Machine = "test-machine", int? BenchMilliseconds = null) : RemoteSpec
+internal sealed record TestRemoteSpec(string Machine = "test-machine", int? BenchMilliseconds = null, int Lease = 3600, decimal Cost = 3.29m)
+    : RemoteSpec
 {
     public override string MachineName => Machine;
     public override int? CcrlBenchMilliseconds => BenchMilliseconds;
+    public override int LeaseSeconds => Lease;
+    public override decimal WorstCaseUsd => Cost;
 }
 
 internal sealed class FakeProcesses : IChildProcesses

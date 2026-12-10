@@ -248,6 +248,12 @@ internal abstract record MatchPlan
     public MatchSchedule Schedule { get; }
     public OpeningBook Book { get; }
 
+    public int GameCap => this switch
+    {
+        Gauntlet gauntlet => 2 * Schedule.Rounds * gauntlet.Roster.Engines.Length,
+        _ => 2 * Schedule.Rounds
+    };
+
     public sealed record HeadToHead(MatchSchedule Schedule, OpeningBook Book, SprtBounds? Sprt)
         : MatchPlan(Schedule, Book);
 

@@ -3,7 +3,7 @@ using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Execution;
 
-internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hosts, ResultStore results)
+internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hosts, ResultStore results, TimeProvider time)
 {
     public async Task<RunOutcome> RunAsync(RunRequest request, Action<RunLine> onLine, CancellationToken ct)
     {
@@ -59,7 +59,16 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
             }
 
             var id = RunId.New();
-            await using var run = results.Begin(repo, id, plan, key, snapshots, request.Source == SourcePolicy.Dirty);
+            var baseline = snapshots.Baseline is { } snapshot ? Source(snapshot) : null;
+            var candidateCommit = snapshots.Candidate.ProvenanceCommit;
+            var candidateCommits = baseline is null ? [] : await sources.EngineCommitsAsync(repo, baseline.Commit, candidateCommit, ct);
+            var baselineCommits = baseline is null ? [] : await sources.EngineCommitsAsync(repo, candidateCommit, baseline.Commit, ct);
+            var launch = LaunchPlan.Create(id, time.GetUtcNow(), RunnerProcess.Current(), plan, request.Target, profile.TargetKey,
+                profile.Cores, concurrencyAuto: play.Concurrency is null, Source(snapshots.Candidate), request.Source == SourcePolicy.Dirty,
+                baseline, candidateCommits, baselineCommits);
+            await using var run = results.Begin(repo, launch, plan, key);
+            foreach (var line in launch.Render())
+                onLine(new RunLine(line, false));
             var location = $"Results: {run.Files.Root}";
             run.AppendDiagnostic(location);
             onLine(new RunLine(location, false));
@@ -81,6 +90,8 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
                 run.Append(line);
                 onLine(line);
             }
+
+            static LaunchSource Source(EngineSnapshot snapshot) => new(snapshot.ProvenanceCommit, snapshot.TreeHash);
         }
         finally
         {

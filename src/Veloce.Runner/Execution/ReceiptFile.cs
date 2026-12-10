@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Veloce.Runner.Domain;
 
 namespace Veloce.Runner.Execution;
@@ -10,22 +9,11 @@ internal static class ReceiptFile
 {
     public const int ProtocolVersion = 1;
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        AllowDuplicateProperties = false,
-        NumberHandling = JsonNumberHandling.Strict,
-        PropertyNameCaseInsensitive = false,
-        RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
-    };
-
     public static async Task WriteAsync(EvidenceFiles files, WorkerReceipt receipt, CancellationToken ct)
     {
         var partial = files.Status + ".partial";
         await using (var stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write))
-            await JsonSerializer.SerializeAsync(stream, receipt, JsonOptions, ct);
+            await JsonSerializer.SerializeAsync(stream, receipt, StrictJson.Options, ct);
 
         ct.ThrowIfCancellationRequested();
         File.Move(partial, files.Status);
@@ -39,7 +27,7 @@ internal static class ReceiptFile
         try
         {
             await using var stream = File.OpenRead(path);
-            var receipt = await JsonSerializer.DeserializeAsync<WorkerReceipt>(stream, JsonOptions, ct)
+            var receipt = await JsonSerializer.DeserializeAsync<WorkerReceipt>(stream, StrictJson.Options, ct)
                 ?? throw new RunnerException("Worker receipt is empty.");
             Validate(receipt, id);
             ResolveArtifacts(new ExecutionEvidence(files, receipt));

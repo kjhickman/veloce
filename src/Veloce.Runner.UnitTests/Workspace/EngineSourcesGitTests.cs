@@ -36,6 +36,48 @@ public class EngineSourcesGitTests
     }
 
     [Test]
+    public async Task CandidateCommitsListOnlyCommitsThatChangeEngineInputsNewestFirst()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        RunnerFixture.Write(fixture.Candidate, "README.md", "docs only");
+        await fixture.GitAsync("commit", "--quiet", "--all", "--message", "docs: readme only");
+        RunnerFixture.Write(fixture.Candidate, "Directory.Build.props", "<Project />");
+        await fixture.GitAsync("add", "--all");
+        await fixture.GitAsync("commit", "--quiet", "--message", "build: shared props");
+        var head = await fixture.GitAsync("rev-parse", "HEAD");
+
+        var commits = await new EngineSources(new ChildProcesses())
+            .EngineCommitsAsync(new Repository(fixture.Candidate, fixture.Main), fixture.BaselineCommit, head, default);
+
+        await Assert.That(commits.Select(line => line[(line.IndexOf(' ') + 1)..]).SequenceEqual(["build: shared props", "candidate"])).IsTrue();
+        await Assert.That(head.StartsWith(commits[0][..commits[0].IndexOf(' ')], StringComparison.Ordinal)).IsTrue();
+    }
+
+    [Test]
+    public async Task ASignedCommitIsListedOnceWhenGitIsConfiguredToShowSignatures()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var key = Path.Combine(Path.GetFullPath(sandbox.Root), "signing_key");
+        var keygen = await new ChildProcesses().CaptureAsync(new ProcessStartInfo("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key]), default);
+        await Assert.That(keygen.Exit).IsEqualTo(RunnerFixture.Success);
+        var allowedSigners = RunnerFixture.Write(sandbox.Root, "allowed_signers", $"runner@example.test {File.ReadAllText(key + ".pub").Trim()}\n");
+        await fixture.GitAsync("config", "gpg.format", "ssh");
+        await fixture.GitAsync("config", "user.signingkey", key + ".pub");
+        await fixture.GitAsync("config", "gpg.ssh.allowedSignersFile", allowedSigners);
+        await fixture.GitAsync("config", "log.showSignature", "true");
+        RunnerFixture.Write(fixture.Candidate, "src/Veloce/engine.txt", "signed");
+        await fixture.GitAsync("commit", "--quiet", "--all", "-S", "--message", "feat: signed search change");
+        var head = await fixture.GitAsync("rev-parse", "HEAD");
+
+        var commits = await new EngineSources(new ChildProcesses())
+            .EngineCommitsAsync(new Repository(fixture.Candidate, fixture.Main), fixture.BaselineCommit, head, default);
+
+        await Assert.That(commits.Select(line => line[(line.IndexOf(' ') + 1)..]).SequenceEqual(["feat: signed search change", "candidate"])).IsTrue();
+    }
+
+    [Test]
     public async Task FindsTheMainCheckoutFromALinkedWorktreeAndFromItself()
     {
         using var sandbox = new RunnerFixture();

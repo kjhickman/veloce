@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 
@@ -67,8 +66,9 @@ internal sealed class ResultStore
         return null;
     }
 
-    public ResultRun Begin(Repository repo, RunId id, MatchPlan plan, ReuseKey? key, SourceSnapshots snapshots, bool isDirty)
+    public ResultRun Begin(Repository repo, LaunchPlan launch, MatchPlan plan, ReuseKey? key)
     {
+        var id = RunId.Parse(launch.RunId);
         var directory = Directory.CreateDirectory(Path.Combine(MatchDirectory(repo, plan), id.Value)).FullName;
         var files = new EvidenceFiles(directory);
         var partial = files.RunLog + ".partial";
@@ -78,32 +78,11 @@ internal sealed class ResultStore
         var log = new StreamWriter(new FileStream(partial, FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
         try
         {
-            switch (plan)
-            {
-                case MatchPlan.HeadToHead { Sprt: { } bounds }:
-                    log.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                        $"SPRT {bounds.Mode.ToString().ToLowerInvariant()} (elo0={bounds.Elo0}, elo1={bounds.Elo1})"));
-                    if (key is not null)
-                        log.WriteLine(key.Format());
-                    break;
-                case MatchPlan.HeadToHead:
-                    log.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Fixed match: {plan.Schedule.Rounds} opening pairs, no SPRT stop"));
-                    break;
-                default:
-                    log.WriteLine("CCRL Elo gauntlet");
-                    break;
-            }
-
-            log.WriteLine($"Opening book: {plan.Book.Describe()}");
-            log.WriteLine($"Candidate commit: {snapshots.Candidate.ProvenanceCommit}");
-            if (snapshots.Baseline is not null)
-            {
-                log.WriteLine($"Candidate tree: {snapshots.Candidate.TreeHash}");
-                log.WriteLine($"Baseline commit: {snapshots.Baseline.ProvenanceCommit}");
-                log.WriteLine($"Baseline tree: {snapshots.Baseline.TreeHash}");
-            }
-            if (isDirty)
-                log.WriteLine("Dirty candidate: using the captured worktree files.");
+            launch.Write(directory);
+            foreach (var line in launch.Render())
+                log.WriteLine(line);
+            if (key is not null)
+                log.WriteLine(key.Format());
 
             return new ResultRun(id, plan, files, log);
         }

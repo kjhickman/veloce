@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.Security.Cryptography;
@@ -76,6 +77,14 @@ internal sealed class EngineSources(IChildProcesses processes)
         }
 
         return new SourceSnapshots(candidate, baselineSnapshot);
+    }
+
+    public async Task<ImmutableArray<string>> EngineCommitsAsync(Repository repo, string from, string to, CancellationToken ct)
+    {
+        var log = await ReadGitAsync(repo.Root, ct,
+            ["log", "--no-show-signature", "--no-color", "-z", "--format=%h %s", $"{from}..{to}", "--", .. EnginePaths]);
+        return [.. log.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(commit => string.Concat(commit.Select(c => char.IsControl(c) ? ' ' : c)))];
     }
 
     public async Task<PreparedJob> PublishAsync(SourceSnapshots source, RunId id, MatchPlan plan, string engineRid,
