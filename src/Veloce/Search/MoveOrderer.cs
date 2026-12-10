@@ -93,14 +93,7 @@ internal sealed class QuietHistory
 
     private static int GetButterflyIndex(Move move) => (GetSideIndex(move.PieceType) * 64 + (int)move.From) * 64 + (int)move.To;
 
-    private static int GetSideIndex(PieceType pieceType)
-    {
-        return pieceType switch
-        {
-            PieceType.WhitePawn or PieceType.WhiteKnight or PieceType.WhiteBishop or PieceType.WhiteRook or PieceType.WhiteQueen or PieceType.WhiteKing => 0,
-            _ => 1,
-        };
-    }
+    private static int GetSideIndex(PieceType pieceType) => pieceType.IsWhite() ? 0 : 1;
 }
 
 internal sealed class MoveOrderer(QuietHistory history)

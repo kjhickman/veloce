@@ -65,7 +65,7 @@ internal static class FeatureTable
         var features = new int[2 * PerspectiveLength];
         for (var pieceType = PieceType.WhitePawn; pieceType <= PieceType.BlackKing; pieceType++)
         {
-            var isWhite = pieceType <= PieceType.WhiteKing;
+            var isWhite = pieceType.IsWhite();
             var kindOffset = ((int)pieceType - 1) % PieceKindCount * SquareCount;
             for (var square = Square.a1; square <= Square.h8; square++)
             {
