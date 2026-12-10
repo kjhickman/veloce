@@ -1,11 +1,11 @@
 using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
+using ChessLite.Syzygy;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
 using Veloce.Search.Transposition;
-using Veloce.Tablebases;
 
 namespace Veloce.UnitTests;
 

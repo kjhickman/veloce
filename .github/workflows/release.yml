@@ -62,7 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" assets/* src/Veloce/Tablebases/THIRD-PARTY-NOTICES.md \
+          gh release create "$GITHUB_REF_NAME" assets/* THIRD-PARTY-NOTICES.md \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes
