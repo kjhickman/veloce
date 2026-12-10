@@ -11,6 +11,7 @@ public class VeloceEngineTests
 {
     private const string OnlyMoveInstantDraw = "8/8/8/8/8/8/r1k5/K7 w - - 0 1";
     private const int PawnCentipawns = 100;
+    private static readonly TimeBudget.Clock LongClock = new(Soft: TimeSpan.FromMinutes(1), Hard: TimeSpan.FromMinutes(1));
 
     [Test]
     public async Task FindBestMove_FromStartPosition_ReturnsLegalMove()
@@ -571,6 +572,48 @@ public class VeloceEngineTests
         await Assert.That(result.Depth).IsEqualTo(1);
         await Assert.That(result.BestMove.HasValue).IsTrue();
         await Assert.That(IsLegal(engine, result.BestMove!.Value)).IsTrue();
+    }
+
+    [Test]
+    [Arguments(1, null, null)]
+    [Arguments(1, 10, null)]
+    [Arguments(1, null, 5_000L)]
+    [Arguments(4, null, null)]
+    public async Task FindBestMove_OnClockWithOnlyMove_CompletesOnlyDepthOne(int threads, int? depth, long? nodes)
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
+        engine.SetThreadCount(threads);
+        var completedDepths = new List<int>();
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: depth, Time: LongClock, Nodes: nodes), TestReports.OnDepthCompleted(completed => completedDepths.Add(completed.Depth)));
+
+        await Assert.That(completedDepths).IsEquivalentTo(new[] { 1 });
+        await Assert.That(result.Depth).IsEqualTo(1);
+        await Assert.That(result.BestMove?.ToString()).IsEqualTo("a1a2");
+    }
+
+    [Test]
+    public async Task FindBestMove_WithFixedTimeOnOnlyMove_SearchesPastDepthOne()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetPosition(Fen.Parse(OnlyMoveInstantDraw));
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3, Time: new TimeBudget.Fixed(TimeSpan.FromMinutes(1))));
+
+        await Assert.That(result.Depth).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task FindBestMove_OnClockWithOneSearchMoveOnMultiMoveRoot_SearchesPastDepthOne()
+    {
+        var searchMove = TestMoves.Find(new Game(), "e2e4");
+        var engine = TestNetworks.MaterialEngine();
+
+        var result = engine.FindBestMove(new SearchLimits(Depth: 3, Time: LongClock, SearchMoves: [searchMove]));
+
+        await Assert.That(result.Depth).IsEqualTo(3);
+        await Assert.That(result.BestMove).IsEqualTo(searchMove);
     }
 
     [Test]

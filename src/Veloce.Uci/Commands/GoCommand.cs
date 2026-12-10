@@ -122,18 +122,15 @@ internal static class GoCommand
             collectingSearchMoves = false;
         }
 
-        Span<Move> legalMoves = stackalloc Move[218];
-        var hasOnlyMove = engine.WriteLegalMoves(legalMoves) == 1;
         var (remaining, increment) = engine.WhiteToMove ? (whiteTime, whiteIncrement) : (blackTime, blackIncrement);
         TimeBudget? time = moveTime is { } fixedMilliseconds
             ? TimeBudget.Fixed.FromMilliseconds(fixedMilliseconds)
             : remaining is { } remainingMilliseconds
                 ? TimeBudget.Clock.Allocate(remainingMilliseconds, increment, movesToGo, options.MoveOverheadMilliseconds)
                 : null;
-        var effectiveDepth = time is TimeBudget.Clock && hasOnlyMove ? 1 : depth;
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: options.MultiPv)
-            : new SearchLimits(effectiveDepth, time, nodeLimit, searchMoves, mate, options.MultiPv);
+            : new SearchLimits(depth, time, nodeLimit, searchMoves, mate, options.MultiPv);
         var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;

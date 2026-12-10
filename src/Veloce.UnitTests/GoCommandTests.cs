@@ -34,11 +34,6 @@ public class GoCommandTests
     [Arguments(WhiteToMove, "go nodes 300", null, null, null, 0L, null, 300L)]
     [Arguments(WhiteToMove, "go perft invalid depth 2", 2, null, null, 0L, null, null)]
     [Arguments(WhiteToMove, "go infinite nodes 400", null, null, null, 0L, null, 400L)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000", 1, null, 60_000L, 0L, null, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 depth 10", 1, null, 60_000L, 0L, null, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 nodes 5000", 1, null, 60_000L, 0L, null, 5000L)]
-    [Arguments(OnlyMove, "go movetime 250", null, 250L, null, 0L, null, null)]
-    [Arguments(OnlyMove, "go wtime 60000 btime 60000 movetime 250", null, 250L, null, 0L, null, null)]
     [Arguments(OnlyMove, "go wtime 60000", null, null, null, 0L, null, null)]
     [Arguments(OnlyMove, "go infinite", null, null, null, 0L, null, null)]
     [Arguments(OnlyMove, "go depth 200", 200, null, null, 0L, null, null)]
@@ -229,14 +224,6 @@ public class GoCommandTests
     }
 
     [Test]
-    public async Task GoParse_ClockSearchWithSingleSearchMoveOnMultiMoveRoot_KeepsDepthUnlimited()
-    {
-        var request = (GoRequest.Search)Parse("go wtime 60000 btime 60000 searchmoves e2e4");
-
-        await Assert.That(request.Limits.Depth).IsNull();
-    }
-
-    [Test]
     [Arguments("go depth 4 searchmoves e2e5", true)]
     [Arguments("go depth 4 searchmoves", false)]
     [Arguments("go depth 4 searchmoves MATE h2h3", false)]
@@ -257,11 +244,11 @@ public class GoCommandTests
     }
 
     [Test]
-    public async Task GoPonder_OnOnlyMove_PondersWithoutDepthAndLimitsPonderHitToDepthOne()
+    public async Task GoPonder_OnOnlyMove_PondersWithoutTimeAndKeepsClockForPonderHit()
     {
         var searched = await RunGo(OnlyMove, "go ponder wtime 60000 btime 60000");
 
-        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null), Limits(1, TimeBudget.Clock.Allocate(60_000, 0, null, 0), null) }, CollectionOrdering.Matching);
+        await Assert.That(searched).IsEquivalentTo(new[] { Limits(null, null, null), Limits(null, TimeBudget.Clock.Allocate(60_000, 0, null, 0), null) }, CollectionOrdering.Matching);
     }
 
     [Test]
