@@ -1,6 +1,7 @@
 #!/usr/bin/env dotnet
 #:include Shell.cs
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 const int MoveTime = 300;
@@ -11,6 +12,7 @@ const double MinAgreeingShare = 0.8;
 
 var runs = args.Length > 0 ? int.Parse(args[0]) : 9;
 var threads = args.Length > 1 ? int.Parse(args[1]) : 1;
+var startLoad = ReportLoad("start");
 var candidate = Shell.Publish("candidate");
 var baseline = Shell.Publish("baseline");
 var fens = File.ReadLines(Path.Combine(Shell.Root, "src/Veloce/Engine/BenchPositions.cs"))
@@ -45,6 +47,11 @@ else if (medianRatio <= 1 / MinMedianRatio && slower >= required)
     Console.WriteLine($"slowdown: median ratio is at most 1/{MinMedianRatio} and the candidate is slower in at least {required} of {runs} pairs");
 else
     Console.WriteLine($"inconclusive: needs median ratio of at least {MinMedianRatio} (or at most 1/{MinMedianRatio}) with at least {required} of {runs} pairs agreeing");
+
+var endLoad = ReportLoad("end");
+var busyLoad = Environment.ProcessorCount / 4.0;
+if (startLoad >= busyLoad || endLoad - threads >= busyLoad)
+    Console.WriteLine($"warning: other load reached a quarter of the {Environment.ProcessorCount} logical cores and can skew nps. Rerun an inconclusive or small result on an idle machine.");
 
 double Measure(int run, string side, string engine)
 {
@@ -106,6 +113,18 @@ static (long Nodes, long Nps) SingleThreadBench(string engine)
         }
         Shell.Fail<string>($"Engine exited while waiting for '{prefix}'.");
     }
+}
+
+static double? ReportLoad(string when)
+{
+    var fields = OperatingSystem.IsMacOS() ? Shell.Run("sysctl", "-n", "vm.loadavg").Trim('{', '}', ' ', '\n').Split(' ')
+        : OperatingSystem.IsLinux() ? File.ReadAllText("/proc/loadavg").Split(' ')
+        : null;
+    if (fields is null)
+        return null;
+    var load = double.Parse(fields[0], CultureInfo.InvariantCulture);
+    Console.WriteLine($"load average at {when}: {load:0.00} (1 minute), {Environment.ProcessorCount} logical cores");
+    return load;
 }
 
 static Process StartUci(string engine) =>

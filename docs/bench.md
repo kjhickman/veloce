@@ -6,6 +6,6 @@ Compare nps only when the bench node count is unchanged, that is, for a pure spe
 
 ## Pure speed changes
 
-Run `just bench-speed`, or `just bench-speed <runs>` (default 9). Each run sends `bench` to one engine process three times over UCI and times only the third, so the measurement sees JIT-optimized code as games do. It alternates candidate and baseline runs, pairs them into candidate/baseline nps ratios, and prints a verdict: speedup, slowdown or inconclusive. It needs a median ratio of at least 1.015 (or at most 1/1.015) with at least 80% of pairs agreeing.
+Run `just bench-speed`, or `just bench-speed <runs>` (default 9). Each run sends `bench` to one engine process three times over UCI and times only the third, so the measurement sees JIT-optimized code as games do. It alternates candidate and baseline runs, pairs them into candidate/baseline nps ratios, and prints a verdict: speedup, slowdown or inconclusive. It needs a median ratio of at least 1.015 (or at most 1/1.015) with at least 80% of pairs agreeing. It prints the 1-minute load average at the start and end, and warns when other load reaches a quarter of the logical cores, because that can skew nps.
 
 To find where search time goes before a speed change, run `just profile` and follow `.agents/skills/profiling/SKILL.md`. For multi-threaded speed, see `docs/multi-threaded.md`.
