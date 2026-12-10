@@ -11,16 +11,18 @@ Veloce is a UCI chess engine written in C#. Work on it happens in small search a
 - `scripts/`: the C# file-based apps behind the `just` recipes. Run `just` to list them.
 - `tools/nnue/`: network training with bullet. `tools/runner/`: the remote runner image and the gauntlet opponents.
 
-Board representation and move generation come from the ChessLite NuGet package, which we also maintain. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
+Board representation and move generation come from the ChessLite NuGet package, which we also maintain. Read its API and source at the pinned version with dotnet-inspect, for example `dnx dotnet-inspect -y -- type Position --project src/Veloce/Veloce.csproj -S Source`. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
 
 ## Verify a change
 
 1. Run `dotnet test` and `just compliance` for every code change.
 2. Run `just bench-check`. The bench node count is a fingerprint of search behavior.
-   - Bench unchanged: nothing else to run.
+   - Bench unchanged: nothing else to run. Bench searches to a fixed depth, so a change that acts only deeper still needs an SPRT.
    - Bench changed and the change is meant to gain strength: run `just sprt --remote --dirty`.
    - Bench changed and the change is not meant to gain, such as a refactor, simplification or dependency bump: run `just sprt --remote --dirty --mode nonreg`.
 3. Report the results. If you didn't run a required SPRT, say why.
+
+The tests run on Microsoft.Testing.Platform with TUnit. To run some of them, pass a quoted tree filter shaped `/<assembly>/<namespace>/<class>/<test>`, with `*` as a wildcard: `dotnet test --treenode-filter '/*/*/GoCommandTests/*'`. Join classes with `'/*/*/(GoCommandTests)|(UciProcessTests)/*'`. VSTest's `--filter` isn't supported and runs zero tests. Exit code 8 means the filter matched no tests.
 
 Run SPRTs with `--remote` and use the same target for the dirty and committed runs, because remote and local decisions don't share reuse. If a remote run fails on credentials, quota or a missing image, tell the user instead of running locally.
 
