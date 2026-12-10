@@ -21,6 +21,9 @@ bench-speed runs="9":
 bench-speed-threads threads="4" runs="9":
     dotnet scripts/bench-speed.cs {{runs}} {{threads}}
 
+uci *args:
+    dotnet scripts/uci.cs "$@"
+
 profile depth="":
     dotnet scripts/profile.cs {{depth}}
 
