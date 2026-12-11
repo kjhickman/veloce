@@ -61,6 +61,7 @@ public class UciProcessTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task UciProcess_GoMoveTimeWithMoreThreadsThanProcessors_StopsAtHardLimit()
     {
         using var process = StartUciProcess(singleProcessor: true);
@@ -78,7 +79,7 @@ public class UciProcessTests
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
         await AssertBestMoveLine(bestMove);
-        await Assert.That(elapsed).IsLessThan(TimeSpan.FromMilliseconds(1000));
+        await Assert.That(elapsed).IsLessThan(TimeSpan.FromMilliseconds(500));
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
