@@ -61,6 +61,28 @@ public class UciProcessTests
     }
 
     [Test]
+    public async Task UciProcess_GoMoveTimeWithMoreThreadsThanProcessors_StopsAtHardLimit()
+    {
+        using var process = StartUciProcess(singleProcessor: true);
+
+        await SendLine(process, "setoption name Threads value 2");
+        await SendLine(process, "isready");
+        await ReadUntil(process, line => line == "readyok");
+
+        var start = Stopwatch.GetTimestamp();
+        await SendLine(process, "go movetime 200");
+        var bestMove = await ReadUntil(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
+        var elapsed = Stopwatch.GetElapsedTime(start);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await AssertBestMoveLine(bestMove);
+        await Assert.That(elapsed).IsLessThan(TimeSpan.FromMilliseconds(1000));
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task UciProcess_RespondsToBasicTranscript()
     {
         using var process = StartUciProcess();
