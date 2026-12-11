@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace Veloce.Search;
@@ -6,19 +7,24 @@ internal sealed class SearchDeadline : IDisposable
 {
     internal const long NodeCheckInterval = 1024;
 
-    private static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
-
     private readonly CancellationTokenSource _stop;
     private readonly long? _nodeLimit;
+    private readonly long _startTimestamp = Stopwatch.GetTimestamp();
+    private readonly TimeSpan? _hardLimit;
     private readonly Lock _joinLock = new();
     private Negamax[] _workers = [];
     private long _rootTablebaseHits;
 
-    public SearchDeadline(CancellationToken sessionStop, long? nodeLimit = null)
+    public SearchDeadline(CancellationToken sessionStop, long? nodeLimit = null, TimeSpan? hardLimit = null)
     {
         _stop = CancellationTokenSource.CreateLinkedTokenSource(sessionStop);
         Token = _stop.Token;
         _nodeLimit = nodeLimit;
+        _hardLimit = hardLimit == Timeout.InfiniteTimeSpan ? null : hardLimit;
+        if (_hardLimit <= TimeSpan.Zero)
+        {
+            Expire();
+        }
     }
 
     public CancellationToken Token { get; }
@@ -64,9 +70,15 @@ internal sealed class SearchDeadline : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     public long NextNodeCheck(long workerNodes)
     {
+        if (_hardLimit is { } hardLimit && Stopwatch.GetElapsedTime(_startTimestamp) >= hardLimit)
+        {
+            Expire();
+            Token.ThrowIfCancellationRequested();
+        }
+
         if (_nodeLimit is not { } limit)
         {
-            return long.MaxValue;
+            return _hardLimit is null ? long.MaxValue : workerNodes + NodeCheckInterval;
         }
 
         var workers = Volatile.Read(ref _workers);
@@ -78,22 +90,6 @@ internal sealed class SearchDeadline : IDisposable
         }
 
         return workerNodes + Math.Clamp(remaining / workers.Length, 1, NodeCheckInterval);
-    }
-
-    public void Arm(TimeSpan hard)
-    {
-        if (hard == Timeout.InfiniteTimeSpan)
-        {
-            _stop.CancelAfter(Timeout.InfiniteTimeSpan);
-        }
-        else if (hard <= TimeSpan.Zero)
-        {
-            Expire();
-        }
-        else
-        {
-            _stop.CancelAfter(TimeSpan.FromTicks(Math.Min(hard.Ticks, MaxTimerDelay.Ticks)));
-        }
     }
 
     public void Expire() => _stop.Cancel();

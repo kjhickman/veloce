@@ -58,11 +58,7 @@ internal sealed class LazySmpSearch
     {
         _transpositions.NewSearch();
 
-        using var deadline = new SearchDeadline(cancellationToken, limits.Nodes);
-        if (limits.Time is { } budget)
-        {
-            deadline.Arm(budget.Hard);
-        }
+        using var deadline = new SearchDeadline(cancellationToken, limits.Nodes, limits.Time?.Hard);
 
         var mainGame = game.Clone();
         var tablebases = SearchTablebases.At(mainGame, probing);
