@@ -140,7 +140,7 @@ internal sealed class SearchSession(
         public static RunningSearch Start(SearchLimits limits, BestMoveDelivery delivery, PonderHit? onPonderHit, Action<RunningSearch> complete)
         {
             var search = new RunningSearch(limits, delivery, onPonderHit);
-            search.Completion = Task.Run(() => complete(search), CancellationToken.None);
+            search.Completion = Task.Factory.StartNew(() => complete(search), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             return search;
         }
 

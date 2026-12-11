@@ -71,9 +71,11 @@ internal sealed class LazySmpSearch
             var helperNumber = i + 1;
             var helperHistory = GetHistory(helperNumber);
             var helperCorrections = GetCorrections(helperNumber);
-            helpers[i] = Task.Run(
+            helpers[i] = Task.Factory.StartNew(
                 () => IterativeDeepening.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, tablebases, deadline),
-                CancellationToken.None);
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
         }
 
         SearchResult mainResult;
