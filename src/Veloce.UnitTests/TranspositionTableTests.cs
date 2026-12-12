@@ -1,3 +1,8 @@
+using ChessLite;
+using ChessLite.Movement;
+using ChessLite.Parsing;
+using ChessLite.Primitives;
+using Veloce.Engine;
 using Veloce.Search.Transposition;
 
 namespace Veloce.UnitTests;
@@ -84,6 +89,51 @@ public class TranspositionTableTests
         await Assert.That(table.TryGet(staleKey, out _)).IsFalse();
         await Assert.That(table.TryGet(currentKey, out _)).IsTrue();
         await Assert.That(table.TryGet(replacementKey, out _)).IsTrue();
+    }
+
+    [Test]
+    public async Task TryGet_ReturnsNegativeScoreAndPromotionMoveAsStored()
+    {
+        var table = new TranspositionTable();
+        var game = new Game(Fen.Parse("4k3/P7/8/8/8/8/8/4K3 w - - 0 1"));
+        var moves = new Move[218];
+        var moveCount = game.WriteLegalMoves(moves);
+        var promotion = TestMoves.FindPromotion(moves, moveCount, PromotedPieceType.Knight);
+        const ulong key = 0xDEAD_BEEF_0123_4567UL;
+
+        table.Store(key, -Score.Mate + 3, new CompactMove(promotion), 9, TranspositionBound.Upper);
+
+        await Assert.That(table.TryGet(key, out var entry)).IsTrue();
+        await Assert.That(entry.Score).IsEqualTo(-Score.Mate + 3);
+        await Assert.That(entry.Move.FindMatchingMove(moves, moveCount)).IsEqualTo(promotion);
+        await Assert.That(entry.Depth).IsEqualTo(9);
+        await Assert.That(entry.Bound).IsEqualTo(TranspositionBound.Upper);
+    }
+
+    [Test]
+    public async Task Store_AfterGenerationWraps_ReplacesOnlyEntriesFromPreviousSearch()
+    {
+        var table = new TranspositionTable();
+        table.Resize(1);
+        var staleKey = 1UL;
+        var currentKey = staleKey + OneMegabyteBucketCount;
+        var replacementKey = staleKey + (2UL * OneMegabyteBucketCount);
+        var shallowKey = staleKey + (3UL * OneMegabyteBucketCount);
+        for (var i = 0; i < 63; i++)
+        {
+            table.NewSearch();
+        }
+
+        table.Store(staleKey, 10, 0, 8, TranspositionBound.Exact);
+        table.NewSearch();
+        table.Store(currentKey, 20, 0, 2, TranspositionBound.Exact);
+        table.Store(replacementKey, 30, 0, 1, TranspositionBound.Exact);
+        table.Store(shallowKey, 40, 0, 0, TranspositionBound.Exact);
+
+        await Assert.That(table.TryGet(staleKey, out _)).IsFalse();
+        await Assert.That(table.TryGet(currentKey, out _)).IsTrue();
+        await Assert.That(table.TryGet(replacementKey, out _)).IsTrue();
+        await Assert.That(table.TryGet(shallowKey, out _)).IsFalse();
     }
 
     [Test]

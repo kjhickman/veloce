@@ -11,7 +11,7 @@ internal readonly struct TranspositionEntry
     private const ulong MoveMask = 0xFFFFUL;
     private const ulong DepthMask = 0xFFUL;
     private const ulong BoundMask = 0x3UL;
-    private const ulong GenerationMask = 0x3FUL;
+    internal const int GenerationMask = 0x3F;
 
     private readonly ulong _packed;
 
@@ -22,7 +22,7 @@ internal readonly struct TranspositionEntry
             | ((ulong)(ushort)move << MoveOffset)
             | ((ulong)(byte)Math.Clamp(depth, 0, byte.MaxValue) << DepthOffset)
             | ((ulong)bound << BoundOffset)
-            | ((generation & GenerationMask) << GenerationOffset);
+            | ((ulong)(generation & GenerationMask) << GenerationOffset);
     }
 
     public TranspositionEntry(ulong key, ulong packed)

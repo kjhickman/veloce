@@ -3,7 +3,7 @@ using ChessLite.Primitives;
 
 namespace Veloce.Search.Transposition;
 
-public readonly struct CompactMove : IEquatable<CompactMove>
+internal readonly struct CompactMove : IEquatable<CompactMove>
 {
     private readonly ushort _packed;
 
