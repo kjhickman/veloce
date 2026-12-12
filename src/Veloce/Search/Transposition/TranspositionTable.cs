@@ -7,7 +7,6 @@ internal sealed class TranspositionTable
     private const int BucketSizeBytes = EntriesPerBucket * EntrySizeBytes;
     private const int DefaultMegabytes = 16;
     private const int MaxBucketCount = 1 << 29;
-    private const int GenerationMask = 0x3F;
     private const int SameKeyPriority = int.MinValue;
     private const int EmptyPriority = SameKeyPriority + 1;
     private const int StalePriority = EmptyPriority + 1;
@@ -63,7 +62,7 @@ internal sealed class TranspositionTable
 
     public void NewSearch()
     {
-        _generation = (byte)((_generation + 1) & GenerationMask);
+        _generation = (byte)((_generation + 1) & TranspositionEntry.GenerationMask);
     }
 
     public bool TryGet(ulong key, out TranspositionEntry entry)
