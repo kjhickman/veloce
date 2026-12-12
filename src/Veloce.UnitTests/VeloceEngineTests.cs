@@ -120,6 +120,31 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task LoadNetwork_BetweenSearches_SearchesWithTheNewNetwork()
+    {
+        var position = Fen.Parse("r2q1rk1/3n1pb1/pp1p1np1/3Pp2p/2P5/1N2BP2/PP1QB1PP/R4RK1 w - - 1 15");
+        var limits = new SearchLimits(Depth: 7);
+        var secondNetwork = TestNetworks.RandomFile(2);
+        var fresh = TestNetworks.Engine(secondNetwork);
+        fresh.SetPosition(position);
+        var freshResult = fresh.FindBestMove(limits);
+
+        var reused = TestNetworks.Engine(TestNetworks.RandomFile(1));
+        reused.SetPosition(position);
+        var firstResult = reused.FindBestMove(limits);
+        using var file = new TempFile(secondNetwork);
+        reused.LoadNetwork(file.Path);
+        reused.NewGame();
+        reused.SetPosition(position);
+        var reusedResult = reused.FindBestMove(limits);
+
+        await Assert.That(firstResult.Score).IsNotEqualTo(freshResult.Score);
+        await Assert.That(reusedResult.Nodes).IsEqualTo(freshResult.Nodes);
+        await Assert.That(reusedResult.BestMove).IsEqualTo(freshResult.BestMove);
+        await Assert.That(reusedResult.Score).IsEqualTo(freshResult.Score);
+    }
+
+    [Test]
     public async Task FindBestMove_FromFen_ReturnsLegalMove()
     {
         var engine = TestNetworks.MaterialEngine();

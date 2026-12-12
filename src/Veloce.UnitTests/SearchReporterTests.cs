@@ -135,12 +135,12 @@ public class SearchReporterTests
     {
         var network = Network.Load(new MemoryStream(TestNetworks.MaterialFile()));
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var helper = SearchWorker.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, helperNumber: 1)
-            .FindBestMove(new Game(), new SearchLimits(Depth: 4), SearchTablebases.None, deadline);
+        var helper = new SearchWorker(new TranspositionTable(), threadNumber: 1)
+            .FindBestMove(new Game(), network, new SearchLimits(Depth: 4), SearchTablebases.None, deadline, reporting: null);
         var completed = new List<SearchResult>();
 
-        SearchWorker.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, TestReports.OnDepthCompleted(completed.Add))
-            .FindBestMove(new Game(), new SearchLimits(Depth: 1), SearchTablebases.None, deadline);
+        new SearchWorker(new TranspositionTable(), threadNumber: 0)
+            .FindBestMove(new Game(), network, new SearchLimits(Depth: 1), SearchTablebases.None, deadline, TestReports.OnDepthCompleted(completed.Add));
 
         await Assert.That(completed[0].Nodes).IsGreaterThan(helper.Nodes);
     }
@@ -149,7 +149,7 @@ public class SearchReporterTests
     {
         var transpositions = new TranspositionTable();
         var deadline = new SearchDeadline(CancellationToken.None);
-        var negamax = new Negamax(transpositions, new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, new Game(), tablebases: null, deadline);
+        var negamax = new SearchWorker(transpositions, threadNumber: 0).BeginSearch(new Game(), Network.Embedded, SearchTablebases.None, deadline);
         return new SearchReporter(new SearchReporting(reports.Add) { Clock = clock }, transpositions, negamax, SearchTablebases.None, deadline);
     }
 }

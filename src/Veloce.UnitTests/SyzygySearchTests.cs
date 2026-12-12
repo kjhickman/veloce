@@ -144,12 +144,12 @@ public class SyzygySearchTests
         using var tables = SyzygyTablebases.Load(ThreePieceTables);
         var probing = new SyzygyProbing(tables, VeloceEngine.DefaultSyzygyProbeDepth, VeloceEngine.DefaultSyzygyProbeLimit, UseRule50: true);
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var helper = SearchWorker.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, helperNumber: 1)
-            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 4), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline);
+        var helper = new SearchWorker(new TranspositionTable(), threadNumber: 1)
+            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), Network.Embedded, new SearchLimits(Depth: 4), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline, reporting: null);
         var completed = new List<SearchResult>();
 
-        SearchWorker.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, TestReports.OnDepthCompleted(completed.Add))
-            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 1), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline);
+        new SearchWorker(new TranspositionTable(), threadNumber: 0)
+            .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), Network.Embedded, new SearchLimits(Depth: 1), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline, TestReports.OnDepthCompleted(completed.Add));
 
         await Assert.That(helper.TablebaseHits).IsGreaterThan(0);
         await Assert.That(completed[0].TablebaseHits).IsEqualTo(helper.TablebaseHits);

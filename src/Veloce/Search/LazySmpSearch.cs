@@ -10,8 +10,7 @@ internal sealed class LazySmpSearch
     private const int MinThreadCount = 1;
     private const int MaxThreadCount = 128;
     private readonly TranspositionTable _transpositions = new();
-    private readonly QuietHistory?[] _histories = new QuietHistory?[MaxThreadCount];
-    private readonly PawnCorrectionHistory?[] _corrections = new PawnCorrectionHistory?[MaxThreadCount];
+    private readonly SearchWorker?[] _workers = new SearchWorker?[MaxThreadCount];
     private int _threadCount = MinThreadCount;
 
     public int ThreadCount => Volatile.Read(ref _threadCount);
@@ -27,14 +26,9 @@ internal sealed class LazySmpSearch
 
     public void ClearHistory()
     {
-        foreach (var history in _histories)
+        foreach (var worker in _workers)
         {
-            history?.Clear();
-        }
-
-        foreach (var corrections in _corrections)
-        {
-            corrections?.Clear();
+            worker?.ClearHistory();
         }
     }
 
@@ -68,11 +62,9 @@ internal sealed class LazySmpSearch
         for (var i = 0; i < helpers.Length; i++)
         {
             var helperGame = game.Clone();
-            var helperNumber = i + 1;
-            var helperHistory = GetHistory(helperNumber);
-            var helperCorrections = GetCorrections(helperNumber);
+            var helper = Worker(i + 1);
             helpers[i] = Task.Factory.StartNew(
-                () => SearchWorker.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, tablebases, deadline),
+                () => helper.FindBestMove(helperGame, network, limits, tablebases, deadline, reporting: null),
                 CancellationToken.None,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
@@ -81,7 +73,7 @@ internal sealed class LazySmpSearch
         SearchResult mainResult;
         try
         {
-            mainResult = SearchWorker.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(mainGame, limits, tablebases, deadline);
+            mainResult = Worker(0).FindBestMove(mainGame, network, limits, tablebases, deadline, reporting);
         }
         finally
         {
@@ -107,7 +99,5 @@ internal sealed class LazySmpSearch
         return bestResult with { Nodes = deadline.Nodes, TablebaseHits = deadline.TablebaseHits, HashFull = HashFull };
     }
 
-    private QuietHistory GetHistory(int threadNumber) => _histories[threadNumber] ??= new QuietHistory();
-
-    private PawnCorrectionHistory GetCorrections(int threadNumber) => _corrections[threadNumber] ??= new PawnCorrectionHistory();
+    private SearchWorker Worker(int threadNumber) => _workers[threadNumber] ??= new SearchWorker(_transpositions, threadNumber);
 }

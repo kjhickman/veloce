@@ -26,16 +26,16 @@ public class LateMoveReductionTests
 
     private static long NodesWithButterflyHistory(int score)
     {
-        var history = new QuietHistory();
+        var worker = new SearchWorker(new TranspositionTable(), threadNumber: 0);
         var game = new Game(Fen.Parse(StartPosition));
         foreach (var move in QuietMovesWithinTwoPlies(game))
         {
-            history.Update(move, score, PieceTo.None, PieceTo.None);
+            worker.History.Update(move, score, PieceTo.None, PieceTo.None);
         }
 
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var search = SearchWorker.Main(new TranspositionTable(), history, new PawnCorrectionHistory(), Network.Load(new MemoryStream(TestNetworks.MaterialFile())), reporting: null);
-        return search.FindBestMove(game, new SearchLimits(Depth: SearchDepth), SearchTablebases.None, deadline).Nodes;
+        var network = Network.Load(new MemoryStream(TestNetworks.MaterialFile()));
+        return worker.FindBestMove(game, network, new SearchLimits(Depth: SearchDepth), SearchTablebases.None, deadline, reporting: null).Nodes;
     }
 
     private static HashSet<Move> QuietMovesWithinTwoPlies(Game game)

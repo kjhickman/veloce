@@ -12,6 +12,8 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
     private readonly CacheAlignedArray<Accumulator> _entries = new(capacity);
     private readonly RefreshSlot[] _refreshSlots = CreateRefreshSlots(network.FeatureBias);
 
+    public Network Network => network;
+
     public ref readonly Accumulator this[int ply] => ref _entries[ply];
 
     public void Refresh(Position position)

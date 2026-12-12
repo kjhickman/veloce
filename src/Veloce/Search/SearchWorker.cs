@@ -7,50 +7,45 @@ using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
 
-internal sealed class SearchWorker
+internal sealed class SearchWorker(TranspositionTable transpositions, int threadNumber)
 {
     private const int InitialAspirationWindow = 25;
     private const int MaxAspirationWindow = Score.Mate * 2;
 
-    private readonly TranspositionTable _transpositions;
-    private readonly QuietHistory _history;
-    private readonly PawnCorrectionHistory _corrections;
-    private readonly Network _network;
-    private readonly int _helperNumber;
-    private readonly bool _stopsAtSoftLimit;
-    private readonly SearchReporting? _reporting;
+    private readonly PawnCorrectionHistory _corrections = new();
+    private AccumulatorStack<PlatformKernel>? _accumulators;
 
-    private SearchWorker(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber, bool stopsAtSoftLimit, SearchReporting? reporting)
+    public QuietHistory History { get; } = new();
+
+    private bool IsMain => threadNumber == 0;
+
+    public void ClearHistory()
     {
-        _transpositions = transpositions;
-        _history = history;
-        _corrections = corrections;
-        _network = network;
-        _helperNumber = helperNumber;
-        _stopsAtSoftLimit = stopsAtSoftLimit;
-        _reporting = reporting;
+        History.Clear();
+        _corrections.Clear();
     }
 
-    public static SearchWorker Main(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, SearchReporting? reporting) =>
-        new(transpositions, history, corrections, network, 0, stopsAtSoftLimit: true, reporting);
+    public Negamax BeginSearch(Game game, Network network, SearchTablebases tablebases, SearchDeadline deadline)
+    {
+        var negamax = new Negamax(transpositions, History, _corrections, AccumulatorsFor(network), game, tablebases.InSearch, deadline);
+        deadline.Join(negamax);
+        return negamax;
+    }
 
-    public static SearchWorker Helper(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber) =>
-        new(transpositions, history, corrections, network, helperNumber, stopsAtSoftLimit: false, reporting: null);
-
-    public SearchResult FindBestMove(Game game, SearchLimits limits, SearchTablebases tablebases, SearchDeadline deadline)
+    public SearchResult FindBestMove(Game game, Network network, SearchLimits limits, SearchTablebases tablebases, SearchDeadline deadline, SearchReporting? reporting)
     {
         var now = Stopwatch.GetTimestamp();
-        var negamax = new Negamax(_transpositions, _history, _corrections, _network, game, tablebases.InSearch, deadline);
+        var negamax = BeginSearch(game, network, tablebases, deadline);
         var token = deadline.Token;
 
         Span<Move> moves = stackalloc Move[218];
         var legalMoveCount = game.WriteLegalMoves(moves);
         if (legalMoveCount == 0)
         {
-            return new SearchResult(0, 0, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]) { TablebaseHits = deadline.TablebaseHits };
+            return new SearchResult(0, 0, deadline.Nodes, Stopwatch.GetElapsedTime(now), transpositions.HashFull, [new SearchLine(new Score(Negamax.EvaluateTerminal(game, 0)), [])]) { TablebaseHits = deadline.TablebaseHits };
         }
 
-        using var reporter = _reporting is null ? null : new SearchReporter(_reporting, _transpositions, negamax, tablebases, deadline);
+        using var reporter = reporting is null ? null : new SearchReporter(reporting, transpositions, negamax, tablebases, deadline);
 
         var moveCount = limits.SearchMoves is { } searchMoves ? RestrictRootMoves(moves[..legalMoveCount], searchMoves) : legalMoveCount;
         tablebases.SortBestFirst(moves[..moveCount]);
@@ -59,17 +54,17 @@ internal sealed class SearchWorker
         SearchLine[] lines = [new SearchLine(new Score(negamax.RootEvaluation), [moves[0]])];
         var completedDepth = 0;
         var rootKey = Negamax.GetTranspositionKey(game);
-        var diversifiedRootMove = _helperNumber == 0 ? Move.NullMove : moves[_helperNumber % moveCount];
+        var diversifiedRootMove = IsMain ? Move.NullMove : moves[threadNumber % moveCount];
 
         var maxDepth = MaxDepth(limits, legalMoveCount);
-        var startDepth = Math.Min(maxDepth, 1 + _helperNumber);
+        var startDepth = Math.Min(maxDepth, 1 + threadNumber);
         for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits, now); depth++)
         {
             Negamax.ProvenRootMove? provenBest = null;
             var depthLines = new List<SearchLine>(lineCount);
             try
             {
-                var rootTableMove = _transpositions.TryGet(rootKey, out var rootEntry)
+                var rootTableMove = transpositions.TryGet(rootKey, out var rootEntry)
                     ? rootEntry.Move.FindMatchingMove(moves, moveCount)
                     : Move.NullMove;
                 while (depthLines.Count < lineCount)
@@ -104,11 +99,11 @@ internal sealed class SearchWorker
                         completedDepth = depth;
                         if (rootScoreIsExact)
                         {
-                            _transpositions.Store(rootKey, Negamax.ScoreToTable(lineScore, 0), new CompactMove(lineMove), depth, TranspositionBound.Exact);
+                            transpositions.Store(rootKey, Negamax.ScoreToTable(lineScore, 0), new CompactMove(lineMove), depth, TranspositionBound.Exact);
                         }
                     }
 
-                    depthLines.Add(new SearchLine(new Score(lineScore), BuildPrincipalVariation(_transpositions, game, lineMove)));
+                    depthLines.Add(new SearchLine(new Score(lineScore), BuildPrincipalVariation(transpositions, game, lineMove)));
                 }
 
                 lines = tablebases.SortedBestFirst(depthLines);
@@ -122,14 +117,24 @@ internal sealed class SearchWorker
                 }
                 else if (provenBest is { } proven)
                 {
-                    lines = [new SearchLine(new Score(proven.LowerBound, ScoreBound.Lower), BuildPrincipalVariation(_transpositions, game, proven.Move))];
+                    lines = [new SearchLine(new Score(proven.LowerBound, ScoreBound.Lower), BuildPrincipalVariation(transpositions, game, proven.Move))];
                 }
 
                 break;
             }
         }
 
-        return new SearchResult(completedDepth, negamax.SelectiveDepth, deadline.Nodes, Stopwatch.GetElapsedTime(now), _transpositions.HashFull, tablebases.Reported(lines)) { TablebaseHits = deadline.TablebaseHits };
+        return new SearchResult(completedDepth, negamax.SelectiveDepth, deadline.Nodes, Stopwatch.GetElapsedTime(now), transpositions.HashFull, tablebases.Reported(lines)) { TablebaseHits = deadline.TablebaseHits };
+    }
+
+    private AccumulatorStack<PlatformKernel> AccumulatorsFor(Network network)
+    {
+        if (_accumulators is null || !ReferenceEquals(_accumulators.Network, network))
+        {
+            _accumulators = new AccumulatorStack<PlatformKernel>(network, Negamax.PlyCapacity);
+        }
+
+        return _accumulators;
     }
 
     private static void MoveToFront(Span<Move> moves, Move move)
@@ -173,7 +178,7 @@ internal sealed class SearchWorker
     private bool ShouldStartDepth(int depth, int startDepth, Score bestScore, SearchLimits limits, long searchStart) =>
         depth == startDepth
         || (!FoundMateWithin(bestScore, limits.Mate)
-            && (!_stopsAtSoftLimit
+            && (!IsMain
                 || limits.Time is not TimeBudget.Clock clock
                 || Stopwatch.GetElapsedTime(searchStart).Ticks < clock.Soft.Ticks));
 

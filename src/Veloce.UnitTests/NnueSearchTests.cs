@@ -62,7 +62,7 @@ public class NnueSearchTests
         var game = new Game(Fen.Parse("6kn/5ppp/8/8/8/8/PPP5/NK6 w - - 0 1"));
         var passed = Fen.Parse("6kn/5ppp/8/8/8/8/PPP5/NK6 b - - 0 1");
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var negamax = new Negamax(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, tablebases: null, deadline);
+        var negamax = NewNegamax(game, deadline);
         var scoreAfterPassing = -FreshEvaluationForRootSide(passed);
 
         var whenBetaIsReached = negamax.SearchAfterNullMove(game, 0, scoreAfterPassing, 0, CancellationToken.None);
@@ -101,7 +101,7 @@ public class NnueSearchTests
     }
 
     private static Negamax NewNegamax(Game game, SearchDeadline deadline) =>
-        new(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), TestNetworks.Random(RandomSeed), game, tablebases: null, deadline);
+        new SearchWorker(new TranspositionTable(), threadNumber: 0).BeginSearch(game, TestNetworks.Random(RandomSeed), SearchTablebases.None, deadline);
 
     private static int FreshEvaluationForRootSide(Position root, params string[] line) =>
         FreshEvaluationForRootSide(RandomNetworkFile, root, line);

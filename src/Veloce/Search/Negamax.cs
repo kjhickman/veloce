@@ -14,6 +14,7 @@ internal sealed class Negamax
     internal const int MaxSearchPly = 128;
     private const int MaxQuiescencePly = 8;
     private const int DeepestEvaluatedPly = MaxSearchPly + MaxQuiescencePly;
+    internal const int PlyCapacity = DeepestEvaluatedPly + 1;
 
     private const int NullMoveMinDepth = 3;
     private const int NullMoveBaseReduction = 3;
@@ -66,17 +67,16 @@ internal sealed class Negamax
     private long _nextNodeCheck;
     private int _selectiveDepth;
 
-    public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, Game root, SyzygyProbing? tablebases, SearchDeadline deadline)
+    public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, AccumulatorStack<PlatformKernel> accumulators, Game root, SyzygyProbing? tablebases, SearchDeadline deadline)
     {
         _transpositions = transpositions;
         _ordering = new MoveOrderer(history);
         _corrections = corrections;
-        _accumulators = new AccumulatorStack<PlatformKernel>(network, DeepestEvaluatedPly + 1);
+        _accumulators = accumulators;
         _accumulators.Refresh(root.Position);
         RootEvaluation = Evaluate(root, 0);
         _tablebases = tablebases;
         _deadline = deadline;
-        deadline.Join(this);
     }
 
     public int RootEvaluation { get; }
