@@ -50,18 +50,15 @@ internal sealed class Negamax
 
     private const int TablebaseEntryDepthBonus = 6;
 
-    private const int StaticEvalStackMargin = 8;
-    private const int NoStaticEval = int.MinValue;
-
     private static readonly int[,] LateMoveReductions = CreateLateMoveReductions();
 
     private readonly TranspositionTable _transpositions;
+    private readonly PlyStack _plies;
     private readonly MoveOrderer _ordering;
     private readonly PawnCorrectionHistory _corrections;
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
     private readonly SyzygyProbing? _tablebases;
     private readonly SearchDeadline _deadline;
-    private readonly int[] _staticEvals = new int[MaxSearchPly + StaticEvalStackMargin];
     private long _nodes;
     private long _tablebaseHits;
     private long _nextNodeCheck;
@@ -70,7 +67,8 @@ internal sealed class Negamax
     public Negamax(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, AccumulatorStack<PlatformKernel> accumulators, Game root, SyzygyProbing? tablebases, SearchDeadline deadline)
     {
         _transpositions = transpositions;
-        _ordering = new MoveOrderer(history);
+        _plies = PlyStack.Create();
+        _ordering = new MoveOrderer(history, _plies);
         _corrections = corrections;
         _accumulators = accumulators;
         _accumulators.Refresh(root.Position);
@@ -108,7 +106,7 @@ internal sealed class Negamax
         var searchedMoves = 0;
         Span<bool> losingCaptures = stackalloc bool[moveCount];
         StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
-        StoreStaticEval(0, game.IsInCheck() ? NoStaticEval : EvaluateCorrected(game, 0));
+        _plies.SetStaticEval(0, game.IsInCheck() ? PlyStack.NoStaticEval : EvaluateCorrected(game, 0));
 
         for (var i = 0; i < moveCount; i++)
         {
@@ -117,7 +115,7 @@ internal sealed class Negamax
             var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
             reporter?.ReportCurrentMove(depth, move, moveNumberOffset + i + 1);
             game.MakeMoveUnchecked(move, out var delta);
-            _ordering.SetMoveLeadingTo(1, PieceTo.Of(move));
+            _plies.SetMoveLeadingTo(1, PieceTo.Of(move));
             var searchedPvWindow = searchedMoves == 0;
             int score;
             try
@@ -247,21 +245,21 @@ internal sealed class Negamax
 
         var inCheck = game.IsInCheck();
         var rawEval = inCheck ? 0 : Evaluate(game, ply);
-        int? staticEval = inCheck ? null : _corrections.Correct(game.Position, rawEval);
-        StoreStaticEval(ply, staticEval ?? NoStaticEval);
-        var improving = staticEval is int currentEval && IsImproving(ply, currentEval);
+        var staticEval = inCheck ? PlyStack.NoStaticEval : _corrections.Correct(game.Position, rawEval);
+        _plies.SetStaticEval(ply, staticEval);
+        var improving = !inCheck && _plies.IsImproving(ply, staticEval);
         var canPrune = !isPvNode && alpha > -Score.DecisiveThreshold && beta < Score.DecisiveThreshold;
         if (canPrune
-            && staticEval is int eval
+            && !inCheck
             && depth <= ReverseFutilityMaxDepth
-            && eval - ReverseFutilityMargin * (depth - (improving ? 1 : 0)) >= beta)
+            && staticEval - ReverseFutilityMargin * (depth - (improving ? 1 : 0)) >= beta)
         {
-            return eval;
+            return staticEval;
         }
 
-        if (staticEval is int nullMoveEval && ShouldTryNullMove(game, depth, nullMoveEval, alpha, beta, allowNullMove, isPvNode))
+        if (!inCheck && ShouldTryNullMove(game, depth, staticEval, alpha, beta, allowNullMove, isPvNode))
         {
-            var nullScore = SearchAfterNullMove(game, depth - 1 - GetNullMoveReduction(depth, nullMoveEval - beta), beta, ply, cancellationToken);
+            var nullScore = SearchAfterNullMove(game, depth - 1 - GetNullMoveReduction(depth, staticEval - beta), beta, ply, cancellationToken);
             if (nullScore >= beta)
             {
                 return nullScore >= Score.DecisiveThreshold ? beta : nullScore;
@@ -306,7 +304,7 @@ internal sealed class Negamax
 
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
-        var pruneQuietMoves = canPrune && staticEval.HasValue && depth <= QuietMovePruningMaxDepth;
+        var pruneQuietMoves = canPrune && !inCheck && depth <= QuietMovePruningMaxDepth;
         var pruneLosingExchanges = canPrune && !inCheck && depth <= SeePruningMaxDepth;
         var lateMovePruningThreshold = (LateMovePruningBaseThreshold + depth * depth) / (improving ? 1 : 2);
         Span<Move> failedQuiets = stackalloc Move[MaxFailedQuietsTracked];
@@ -344,13 +342,13 @@ internal sealed class Negamax
                 && !givesCheck
                 && move != tableMove
                 && (i >= lateMovePruningThreshold
-                    || staticEval.GetValueOrDefault() + FutilityMargin * depth <= alpha))
+                    || staticEval + FutilityMargin * depth <= alpha))
             {
                 continue;
             }
 
             game.MakeMoveUnchecked(move, out var delta);
-            _ordering.SetMoveLeadingTo(ply + 1, PieceTo.Of(move));
+            _plies.SetMoveLeadingTo(ply + 1, PieceTo.Of(move));
             int score;
             try
             {
@@ -432,7 +430,7 @@ internal sealed class Negamax
     internal int SearchAfterNullMove(Game game, int depth, int beta, int ply, CancellationToken cancellationToken)
     {
         game.MakeNullMoveUnchecked(out var delta);
-        _ordering.SetMoveLeadingTo(ply + 1, PieceTo.None);
+        _plies.SetMoveLeadingTo(ply + 1, PieceTo.None);
         try
         {
             _accumulators.Apply(ply, delta, game.Position);
@@ -462,28 +460,6 @@ internal sealed class Negamax
             + Math.Min(evalMargin / NullMoveEvalMarginDivisor, NullMoveMaxEvalMarginReduction);
     }
 
-    private void StoreStaticEval(int ply, int staticEval)
-    {
-        if (ply < _staticEvals.Length)
-        {
-            _staticEvals[ply] = staticEval;
-        }
-    }
-
-    private int StaticEvalAt(int ply) => ply >= 0 && ply < _staticEvals.Length ? _staticEvals[ply] : NoStaticEval;
-
-    private bool IsImproving(int ply, int staticEval)
-    {
-        var twoPliesUp = StaticEvalAt(ply - 2);
-        if (twoPliesUp != NoStaticEval)
-        {
-            return staticEval > twoPliesUp;
-        }
-
-        var fourPliesUp = StaticEvalAt(ply - 4);
-        return fourPliesUp == NoStaticEval || staticEval > fourPliesUp;
-    }
-
     private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;
 
     private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta, bool isPvNode, bool improving)
@@ -494,7 +470,7 @@ internal sealed class Negamax
             && !givesCheck
             && !move.IsCapture
             && move != tableMove
-            && !_ordering.IsKillerMove(ply, move)
+            && !_plies.IsKiller(ply, move)
             && alpha > -Score.DecisiveThreshold
             && beta < Score.DecisiveThreshold)
         {

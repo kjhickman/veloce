@@ -24,9 +24,10 @@ public class MoveOrdererTests
             history.Update(move, -QuietHistory.MaxScore, previous, beforePrevious);
         }
 
-        var ordering = new MoveOrderer(history);
-        ordering.SetMoveLeadingTo(1, beforePrevious);
-        ordering.SetMoveLeadingTo(2, previous);
+        var plies = PlyStack.Create();
+        plies.SetMoveLeadingTo(1, beforePrevious);
+        plies.SetMoveLeadingTo(2, previous);
+        var ordering = new MoveOrderer(history, plies);
 
         var order = new string[moveCount];
         for (var i = 0; i < moveCount; i++)
@@ -83,8 +84,9 @@ public class MoveOrdererTests
     {
         var moves = replies.ToArray();
         var losingCaptures = new bool[moves.Length];
-        var ordering = new MoveOrderer(history);
-        ordering.SetMoveLeadingTo(1, previous);
+        var plies = PlyStack.Create();
+        plies.SetMoveLeadingTo(1, previous);
+        var ordering = new MoveOrderer(history, plies);
         return ordering.PickNextMove(moves, losingCaptures, moves.Length, 0, Move.NullMove, ply: 1, QuietOrdering.History).ToString();
     }
 }

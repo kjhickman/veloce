@@ -96,7 +96,7 @@ internal sealed class QuietHistory
     private static int GetSideIndex(PieceType pieceType) => pieceType.IsWhite() ? 0 : 1;
 }
 
-internal sealed class MoveOrderer(QuietHistory history)
+internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
 {
     private const int TranspositionMoveScore = 1_000_000;
     private const int CaptureOrderingBaseScore = 100_000;
@@ -110,18 +110,6 @@ internal sealed class MoveOrderer(QuietHistory history)
     private const int RookOrderingValue = 500;
     private const int QueenOrderingValue = 900;
     private const int KingOrderingValue = 20_000;
-
-    private readonly CompactMove[] _primaryKillers = new CompactMove[Negamax.MaxSearchPly];
-    private readonly CompactMove[] _secondaryKillers = new CompactMove[Negamax.MaxSearchPly];
-    private readonly PieceTo[] _movesLeadingTo = CreateMoveStack();
-
-    public void SetMoveLeadingTo(int ply, PieceTo move)
-    {
-        if (ply < Negamax.MaxSearchPly)
-        {
-            _movesLeadingTo[ply] = move;
-        }
-    }
 
     public Move PickNextRootMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, Move diversifiedRootMove)
     {
@@ -224,7 +212,7 @@ internal sealed class MoveOrderer(QuietHistory history)
             return baseScore + (victimValue * CaptureOrderingVictimMultiplier) - attackerValue;
         }
 
-        if (quietOrdering == QuietOrdering.None || ply >= Negamax.MaxSearchPly)
+        if (quietOrdering == QuietOrdering.None)
         {
             return 0;
         }
@@ -232,12 +220,13 @@ internal sealed class MoveOrderer(QuietHistory history)
         if (quietOrdering == QuietOrdering.KillersAndHistory)
         {
             var compactMove = new CompactMove(move);
-            if (compactMove == _primaryKillers[ply])
+            ref readonly var state = ref plies[ply];
+            if (compactMove == state.PrimaryKiller)
             {
                 return PrimaryKillerMoveScore;
             }
 
-            if (compactMove == _secondaryKillers[ply])
+            if (compactMove == state.SecondaryKiller)
             {
                 return SecondaryKillerMoveScore;
             }
@@ -248,56 +237,16 @@ internal sealed class MoveOrderer(QuietHistory history)
 
     public int QuietHistoryScore(int ply, Move move)
     {
-        var (previous, beforePrevious) = GetPreviousMoves(ply);
+        var (previous, beforePrevious) = plies.PreviousMoves(ply);
         return history.Score(move, previous, beforePrevious);
-    }
-
-    public bool IsKillerMove(int ply, Move move)
-    {
-        if (ply >= Negamax.MaxSearchPly)
-        {
-            return false;
-        }
-
-        var compactMove = new CompactMove(move);
-        return compactMove == _primaryKillers[ply] || compactMove == _secondaryKillers[ply];
     }
 
     public void RecordQuietCutoff(int ply, Move move, int depth, ReadOnlySpan<Move> failedQuiets)
     {
-        StoreKiller(ply, move);
+        plies.StoreKiller(ply, move);
 
-        var (previous, beforePrevious) = GetPreviousMoves(ply);
+        var (previous, beforePrevious) = plies.PreviousMoves(ply);
         history.RecordCutoff(move, failedQuiets, depth, previous, beforePrevious);
-    }
-
-    private (PieceTo Previous, PieceTo BeforePrevious) GetPreviousMoves(int ply) =>
-        ply is > 0 and < Negamax.MaxSearchPly
-            ? (_movesLeadingTo[ply], _movesLeadingTo[ply - 1])
-            : (PieceTo.None, PieceTo.None);
-
-    private static PieceTo[] CreateMoveStack()
-    {
-        var moves = new PieceTo[Negamax.MaxSearchPly];
-        Array.Fill(moves, PieceTo.None);
-        return moves;
-    }
-
-    private void StoreKiller(int ply, Move move)
-    {
-        if (ply >= Negamax.MaxSearchPly)
-        {
-            return;
-        }
-
-        var compactMove = new CompactMove(move);
-        if (compactMove == _primaryKillers[ply])
-        {
-            return;
-        }
-
-        _secondaryKillers[ply] = _primaryKillers[ply];
-        _primaryKillers[ply] = compactMove;
     }
 
     private static int GetPieceValue(PieceType pieceType)
