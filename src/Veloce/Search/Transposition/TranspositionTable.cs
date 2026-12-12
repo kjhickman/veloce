@@ -8,6 +8,9 @@ internal sealed class TranspositionTable
     private const int DefaultMegabytes = 16;
     private const int MaxBucketCount = 1 << 29;
     private const int GenerationMask = 0x3F;
+    private const int SameKeyPriority = int.MinValue;
+    private const int EmptyPriority = SameKeyPriority + 1;
+    private const int StalePriority = EmptyPriority + 1;
 
     private long[] _keysXorPacked = [];
     private long[] _packedEntries = [];
@@ -85,97 +88,12 @@ internal sealed class TranspositionTable
 
     public void Store(ulong key, int score, CompactMove move, int depth, TranspositionBound bound)
     {
-        var index = FindReplacementIndex(key, depth);
-        if (index < 0)
-        {
-            return;
-        }
-
-        var entry = new TranspositionEntry(key, score, move, depth, bound, _generation);
-        Volatile.Write(ref _packedEntries[index], (long)entry.Packed);
-        Volatile.Write(ref _keysXorPacked[index], (long)(key ^ entry.Packed));
-    }
-
-    private int FindReplacementIndex(ulong key, int depth)
-    {
         var startIndex = GetBucketStartIndex(key);
-
-        var index = FindMatchingKeyIndex(startIndex, key);
-        if (index >= 0)
-        {
-            return index;
-        }
-
-        index = FindEmptyIndex(startIndex);
-        if (index >= 0)
-        {
-            return index;
-        }
-
-        index = FindStaleIndex(startIndex);
-        if (index >= 0)
-        {
-            return index;
-        }
-
-        var (replaceIndex, replacePriority) = FindLowestPriorityIndex(startIndex);
-        return depth >= replacePriority ? replaceIndex : -1;
-    }
-
-    private int FindMatchingKeyIndex(int startIndex, ulong key)
-    {
-        for (var i = 0; i < EntriesPerBucket; i++)
-        {
-            var index = startIndex + i;
-            if (ReadEntry(index).Key == key)
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
-
-    private int FindEmptyIndex(int startIndex)
-    {
-        for (var i = 0; i < EntriesPerBucket; i++)
-        {
-            var index = startIndex + i;
-            if (ReadEntry(index).IsEmpty)
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
-
-    private int FindStaleIndex(int startIndex)
-    {
-        for (var i = 0; i < EntriesPerBucket; i++)
-        {
-            var index = startIndex + i;
-            var existing = ReadEntry(index);
-            if (existing.Generation != _generation)
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
-
-    private (int Index, int Priority) FindLowestPriorityIndex(int startIndex)
-    {
         var replaceIndex = startIndex;
         var replacePriority = int.MaxValue;
-
-        for (var i = 0; i < EntriesPerBucket; i++)
+        for (var index = startIndex; index < startIndex + EntriesPerBucket; index++)
         {
-            var index = startIndex + i;
-            var existing = ReadEntry(index);
-
-            var priority = existing.Depth;
+            var priority = ReplacementPriority(ReadEntry(index), key);
             if (priority < replacePriority)
             {
                 replacePriority = priority;
@@ -183,8 +101,23 @@ internal sealed class TranspositionTable
             }
         }
 
-        return (replaceIndex, replacePriority);
+        if (depth < replacePriority)
+        {
+            return;
+        }
+
+        var entry = new TranspositionEntry(key, score, move, depth, bound, _generation);
+        Volatile.Write(ref _packedEntries[replaceIndex], (long)entry.Packed);
+        Volatile.Write(ref _keysXorPacked[replaceIndex], (long)(key ^ entry.Packed));
     }
+
+    private int ReplacementPriority(TranspositionEntry existing, ulong key) => existing switch
+    {
+        _ when existing.Key == key => SameKeyPriority,
+        { IsEmpty: true } => EmptyPriority,
+        _ when existing.Generation != _generation => StalePriority,
+        _ => existing.Depth,
+    };
 
     private TranspositionEntry ReadEntry(int index)
     {
