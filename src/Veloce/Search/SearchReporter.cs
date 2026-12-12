@@ -61,7 +61,7 @@ internal sealed class SearchReporter : IDisposable
     {
         if (IsLive)
         {
-            EmitWindowFailed(depth, new Score(failSoftScore, ScoreBound.Lower), IterativeDeepening.BuildPrincipalVariation(_transpositions, game, cuttingMove));
+            EmitWindowFailed(depth, new Score(failSoftScore, ScoreBound.Lower), SearchWorker.BuildPrincipalVariation(_transpositions, game, cuttingMove));
         }
     }
 

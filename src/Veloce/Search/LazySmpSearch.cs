@@ -72,7 +72,7 @@ internal sealed class LazySmpSearch
             var helperHistory = GetHistory(helperNumber);
             var helperCorrections = GetCorrections(helperNumber);
             helpers[i] = Task.Factory.StartNew(
-                () => IterativeDeepening.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, tablebases, deadline),
+                () => SearchWorker.Helper(_transpositions, helperHistory, helperCorrections, network, helperNumber).FindBestMove(helperGame, limits, tablebases, deadline),
                 CancellationToken.None,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
@@ -81,7 +81,7 @@ internal sealed class LazySmpSearch
         SearchResult mainResult;
         try
         {
-            mainResult = IterativeDeepening.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(mainGame, limits, tablebases, deadline);
+            mainResult = SearchWorker.Main(_transpositions, GetHistory(0), GetCorrections(0), network, reporting).FindBestMove(mainGame, limits, tablebases, deadline);
         }
         finally
         {

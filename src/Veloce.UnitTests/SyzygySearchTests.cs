@@ -144,11 +144,11 @@ public class SyzygySearchTests
         using var tables = SyzygyTablebases.Load(ThreePieceTables);
         var probing = new SyzygyProbing(tables, VeloceEngine.DefaultSyzygyProbeDepth, VeloceEngine.DefaultSyzygyProbeLimit, UseRule50: true);
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var helper = IterativeDeepening.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, helperNumber: 1)
+        var helper = SearchWorker.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, helperNumber: 1)
             .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 4), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline);
         var completed = new List<SearchResult>();
 
-        IterativeDeepening.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, TestReports.OnDepthCompleted(completed.Add))
+        SearchWorker.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), Network.Embedded, TestReports.OnDepthCompleted(completed.Add))
             .FindBestMove(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), new SearchLimits(Depth: 1), SearchTablebases.At(new Game(Fen.Parse(RookTakesKnightIntoWonTable)), probing), deadline);
 
         await Assert.That(helper.TablebaseHits).IsGreaterThan(0);

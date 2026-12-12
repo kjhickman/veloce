@@ -135,11 +135,11 @@ public class SearchReporterTests
     {
         var network = Network.Load(new MemoryStream(TestNetworks.MaterialFile()));
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var helper = IterativeDeepening.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, helperNumber: 1)
+        var helper = SearchWorker.Helper(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, helperNumber: 1)
             .FindBestMove(new Game(), new SearchLimits(Depth: 4), SearchTablebases.None, deadline);
         var completed = new List<SearchResult>();
 
-        IterativeDeepening.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, TestReports.OnDepthCompleted(completed.Add))
+        SearchWorker.Main(new TranspositionTable(), new QuietHistory(), new PawnCorrectionHistory(), network, TestReports.OnDepthCompleted(completed.Add))
             .FindBestMove(new Game(), new SearchLimits(Depth: 1), SearchTablebases.None, deadline);
 
         await Assert.That(completed[0].Nodes).IsGreaterThan(helper.Nodes);

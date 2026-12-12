@@ -34,7 +34,7 @@ public class LateMoveReductionTests
         }
 
         using var deadline = new SearchDeadline(CancellationToken.None);
-        var search = IterativeDeepening.Main(new TranspositionTable(), history, new PawnCorrectionHistory(), Network.Load(new MemoryStream(TestNetworks.MaterialFile())), reporting: null);
+        var search = SearchWorker.Main(new TranspositionTable(), history, new PawnCorrectionHistory(), Network.Load(new MemoryStream(TestNetworks.MaterialFile())), reporting: null);
         return search.FindBestMove(game, new SearchLimits(Depth: SearchDepth), SearchTablebases.None, deadline).Nodes;
     }
 

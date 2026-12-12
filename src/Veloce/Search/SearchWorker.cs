@@ -7,7 +7,7 @@ using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
 
-internal sealed class IterativeDeepening
+internal sealed class SearchWorker
 {
     private const int InitialAspirationWindow = 25;
     private const int MaxAspirationWindow = Score.Mate * 2;
@@ -20,7 +20,7 @@ internal sealed class IterativeDeepening
     private readonly bool _stopsAtSoftLimit;
     private readonly SearchReporting? _reporting;
 
-    private IterativeDeepening(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber, bool stopsAtSoftLimit, SearchReporting? reporting)
+    private SearchWorker(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber, bool stopsAtSoftLimit, SearchReporting? reporting)
     {
         _transpositions = transpositions;
         _history = history;
@@ -31,10 +31,10 @@ internal sealed class IterativeDeepening
         _reporting = reporting;
     }
 
-    public static IterativeDeepening Main(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, SearchReporting? reporting) =>
+    public static SearchWorker Main(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, SearchReporting? reporting) =>
         new(transpositions, history, corrections, network, 0, stopsAtSoftLimit: true, reporting);
 
-    public static IterativeDeepening Helper(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber) =>
+    public static SearchWorker Helper(TranspositionTable transpositions, QuietHistory history, PawnCorrectionHistory corrections, Network network, int helperNumber) =>
         new(transpositions, history, corrections, network, helperNumber, stopsAtSoftLimit: false, reporting: null);
 
     public SearchResult FindBestMove(Game game, SearchLimits limits, SearchTablebases tablebases, SearchDeadline deadline)
