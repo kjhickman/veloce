@@ -12,8 +12,7 @@ internal sealed class TranspositionTable
     private const int EmptyPriority = SameKeyPriority + 1;
     private const int StalePriority = EmptyPriority + 1;
 
-    private long[] _keysXorPacked = [];
-    private long[] _packedEntries = [];
+    private Slot[] _slots = [];
     private int _mask;
     private byte _generation;
 
@@ -26,18 +25,15 @@ internal sealed class TranspositionTable
     {
         var bytes = Math.Max(1, megabytes) * 1024L * 1024L;
         var bucketCount = PreviousPowerOfTwo(Math.Max(1, bytes / BucketSizeBytes));
-        var entryCount = bucketCount * EntriesPerBucket;
 
-        _keysXorPacked = new long[entryCount];
-        _packedEntries = new long[entryCount];
+        _slots = new Slot[bucketCount * EntriesPerBucket];
         _mask = bucketCount - 1;
         _generation = 0;
     }
 
     public void Clear()
     {
-        Array.Clear(_keysXorPacked);
-        Array.Clear(_packedEntries);
+        Array.Clear(_slots);
         _generation = 0;
     }
 
@@ -45,7 +41,7 @@ internal sealed class TranspositionTable
     {
         get
         {
-            var sampleCount = Math.Min(1000, _keysXorPacked.Length);
+            var sampleCount = Math.Min(1000, _slots.Length);
             if (sampleCount == 0)
             {
                 return 0;
@@ -107,8 +103,9 @@ internal sealed class TranspositionTable
         }
 
         var entry = new TranspositionEntry(key, score, move, depth, bound, _generation);
-        Volatile.Write(ref _packedEntries[replaceIndex], (long)entry.Packed);
-        Volatile.Write(ref _keysXorPacked[replaceIndex], (long)(key ^ entry.Packed));
+        ref var slot = ref _slots[replaceIndex];
+        Volatile.Write(ref slot.Packed, entry.Packed);
+        Volatile.Write(ref slot.KeyXorPacked, key ^ entry.Packed);
     }
 
     private int ReplacementPriority(TranspositionEntry existing, ulong key) => existing switch
@@ -121,8 +118,9 @@ internal sealed class TranspositionTable
 
     private TranspositionEntry ReadEntry(int index)
     {
-        var packed = (ulong)Volatile.Read(ref _packedEntries[index]);
-        var keyXorPacked = (ulong)Volatile.Read(ref _keysXorPacked[index]);
+        ref var slot = ref _slots[index];
+        var packed = Volatile.Read(ref slot.Packed);
+        var keyXorPacked = Volatile.Read(ref slot.KeyXorPacked);
         return new TranspositionEntry(keyXorPacked ^ packed, packed);
     }
 
@@ -140,5 +138,11 @@ internal sealed class TranspositionTable
         }
 
         return result;
+    }
+
+    private struct Slot
+    {
+        public ulong KeyXorPacked;
+        public ulong Packed;
     }
 }
