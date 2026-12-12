@@ -9,15 +9,15 @@ namespace Veloce.UnitTests;
 
 public class TranspositionTableTests
 {
-    private const int OneMegabyteBucketCount = 32_768;
+    private static ulong SameBucketKey(int index) => ((ulong)index << 32) | 1;
 
     [Test]
     public async Task TryGet_WhenTwoKeysShareBucket_ReturnsBothEntries()
     {
         var table = new TranspositionTable();
         table.Resize(1);
-        var firstKey = 1UL;
-        var secondKey = firstKey + OneMegabyteBucketCount;
+        var firstKey = SameBucketKey(0);
+        var secondKey = SameBucketKey(1);
 
         table.Store(firstKey, 10, 0, 4, TranspositionBound.Exact);
         table.Store(secondKey, 20, 0, 5, TranspositionBound.Lower);
@@ -40,9 +40,9 @@ public class TranspositionTableTests
     {
         var table = new TranspositionTable();
         table.Resize(1);
-        var firstKey = 1UL;
-        var secondKey = firstKey + OneMegabyteBucketCount;
-        var shallowKey = firstKey + (2UL * OneMegabyteBucketCount);
+        var firstKey = SameBucketKey(0);
+        var secondKey = SameBucketKey(1);
+        var shallowKey = SameBucketKey(2);
 
         table.Store(firstKey, 10, 0, 6, TranspositionBound.Exact);
         table.Store(secondKey, 20, 0, 7, TranspositionBound.Exact);
@@ -58,9 +58,9 @@ public class TranspositionTableTests
     {
         var table = new TranspositionTable();
         table.Resize(1);
-        var firstKey = 1UL;
-        var secondKey = firstKey + OneMegabyteBucketCount;
-        var deeperKey = firstKey + (2UL * OneMegabyteBucketCount);
+        var firstKey = SameBucketKey(0);
+        var secondKey = SameBucketKey(1);
+        var deeperKey = SameBucketKey(2);
 
         table.Store(firstKey, 10, 0, 4, TranspositionBound.Exact);
         table.Store(secondKey, 20, 0, 6, TranspositionBound.Exact);
@@ -77,9 +77,9 @@ public class TranspositionTableTests
     {
         var table = new TranspositionTable();
         table.Resize(1);
-        var staleKey = 1UL;
-        var currentKey = staleKey + OneMegabyteBucketCount;
-        var replacementKey = staleKey + (2UL * OneMegabyteBucketCount);
+        var staleKey = SameBucketKey(0);
+        var currentKey = SameBucketKey(1);
+        var replacementKey = SameBucketKey(2);
 
         table.Store(staleKey, 10, 0, 8, TranspositionBound.Exact);
         table.NewSearch();
@@ -115,10 +115,10 @@ public class TranspositionTableTests
     {
         var table = new TranspositionTable();
         table.Resize(1);
-        var staleKey = 1UL;
-        var currentKey = staleKey + OneMegabyteBucketCount;
-        var replacementKey = staleKey + (2UL * OneMegabyteBucketCount);
-        var shallowKey = staleKey + (3UL * OneMegabyteBucketCount);
+        var staleKey = SameBucketKey(0);
+        var currentKey = SameBucketKey(1);
+        var replacementKey = SameBucketKey(2);
+        var shallowKey = SameBucketKey(3);
         for (var i = 0; i < 63; i++)
         {
             table.NewSearch();
@@ -141,7 +141,7 @@ public class TranspositionTableTests
     {
         var table = new TranspositionTable();
         table.Resize(1);
-        var keys = Enumerable.Range(0, 8).Select(i => 1UL + ((ulong)i * OneMegabyteBucketCount)).ToArray();
+        var keys = Enumerable.Range(0, 8).Select(SameBucketKey).ToArray();
         var mismatches = 0;
         var deadline = DateTime.UtcNow.AddMilliseconds(500);
 
