@@ -92,6 +92,31 @@ public class TranspositionTableTests
     }
 
     [Test]
+    public async Task Resize_AllocatesTheRequestedMegabytes()
+    {
+        var table = new TranspositionTable();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        table.Resize(100);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await Assert.That(allocated).IsBetween(100L * 1024 * 1024, (100L * 1024 * 1024) + 1024);
+    }
+
+    [Test]
+    public async Task TryGet_WhenBucketCountIsNotAPowerOfTwo_FindsKeyInLastBucket()
+    {
+        var table = new TranspositionTable();
+        table.Resize(3);
+        const ulong key = 0xFFFF_FFFFUL;
+
+        table.Store(key, 10, 0, 4, TranspositionBound.Exact);
+
+        await Assert.That(table.TryGet(key, out var entry)).IsTrue();
+        await Assert.That(entry.Score).IsEqualTo(10);
+    }
+
+    [Test]
     public async Task TryGet_ReturnsNegativeScoreAndPromotionMoveAsStored()
     {
         var table = new TranspositionTable();

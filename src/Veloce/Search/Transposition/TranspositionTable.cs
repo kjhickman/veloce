@@ -12,7 +12,7 @@ internal sealed class TranspositionTable
     private const int StalePriority = EmptyPriority + 1;
 
     private Slot[] _slots = [];
-    private int _mask;
+    private ulong _bucketCount;
     private byte _generation;
 
     public TranspositionTable()
@@ -23,10 +23,10 @@ internal sealed class TranspositionTable
     public void Resize(int megabytes)
     {
         var bytes = Math.Max(1, megabytes) * 1024L * 1024L;
-        var bucketCount = PreviousPowerOfTwo(Math.Max(1, bytes / BucketSizeBytes));
+        var bucketCount = (int)Math.Min(bytes / BucketSizeBytes, MaxBucketCount);
 
         _slots = new Slot[bucketCount * EntriesPerBucket];
-        _mask = bucketCount - 1;
+        _bucketCount = (ulong)bucketCount;
         _generation = 0;
     }
 
@@ -125,18 +125,7 @@ internal sealed class TranspositionTable
 
     private int GetBucketStartIndex(ulong key)
     {
-        return ((int)key & _mask) * EntriesPerBucket;
-    }
-
-    private static int PreviousPowerOfTwo(long value)
-    {
-        var result = 1;
-        while ((long)result << 1 <= value && result < MaxBucketCount)
-        {
-            result <<= 1;
-        }
-
-        return result;
+        return (int)(((ulong)(uint)key * _bucketCount) >> 32) * EntriesPerBucket;
     }
 
     private struct Slot
