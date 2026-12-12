@@ -8,7 +8,6 @@ internal sealed class TranspositionTable
     private const int DefaultMegabytes = 16;
     private const int MaxBucketCount = 1 << 29;
     private const int GenerationMask = 0x3F;
-    private const int ReplacementAgePenalty = 8;
 
     private long[] _keysXorPacked = [];
     private long[] _packedEntries = [];
@@ -176,7 +175,7 @@ internal sealed class TranspositionTable
             var index = startIndex + i;
             var existing = ReadEntry(index);
 
-            var priority = existing.Depth - (RelativeAge(existing.Generation) * ReplacementAgePenalty);
+            var priority = existing.Depth;
             if (priority < replacePriority)
             {
                 replacePriority = priority;
@@ -197,11 +196,6 @@ internal sealed class TranspositionTable
     private int GetBucketStartIndex(ulong key)
     {
         return ((int)key & _mask) * EntriesPerBucket;
-    }
-
-    private int RelativeAge(byte generation)
-    {
-        return (_generation - generation) & GenerationMask;
     }
 
     private static int PreviousPowerOfTwo(long value)
