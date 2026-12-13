@@ -9,7 +9,7 @@ namespace Veloce.Evaluation.Nnue;
 internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
     where TKernel : IKernel
 {
-    private readonly Accumulator[] _entries = new Accumulator[capacity];
+    private readonly CacheAlignedArray<Accumulator> _entries = new(capacity);
     private readonly RefreshSlot[] _refreshSlots = CreateRefreshSlots(network.FeatureBias);
 
     public ref readonly Accumulator this[int ply] => ref _entries[ply];
