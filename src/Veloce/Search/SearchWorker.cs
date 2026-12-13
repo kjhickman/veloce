@@ -91,8 +91,7 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
                         diversifiedRootMove,
                         line,
                         reporter,
-                        ref provenBest,
-                        token);
+                        ref provenBest);
 
                     if (line == 0)
                     {
@@ -197,8 +196,7 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
         Move diversifiedRootMove,
         int line,
         SearchReporter? reporter,
-        ref Negamax.ProvenRootMove? provenBest,
-        CancellationToken cancellationToken)
+        ref Negamax.ProvenRootMove? provenBest)
     {
         const int fullAlpha = int.MinValue + 1;
         const int fullBeta = int.MaxValue;
@@ -211,7 +209,6 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
         while (true)
         {
             var (bestMove, bestScore) = negamax.SearchRoot(
-                game,
                 moves,
                 moveCount,
                 depth,
@@ -221,8 +218,7 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
                 beta,
                 reporter,
                 line,
-                ref provenBest,
-                cancellationToken);
+                ref provenBest);
 
             if (!useAspiration || (bestScore > alpha && bestScore < beta))
             {

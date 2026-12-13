@@ -57,8 +57,10 @@ internal sealed class Negamax
     private readonly MoveOrderer _ordering;
     private readonly PawnCorrectionHistory _corrections;
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
+    private readonly Game _game;
     private readonly SyzygyProbing? _tablebases;
     private readonly SearchDeadline _deadline;
+    private readonly CancellationToken _token;
     private long _nodes;
     private long _tablebaseHits;
     private long _nextNodeCheck;
@@ -71,10 +73,12 @@ internal sealed class Negamax
         _ordering = new MoveOrderer(history, _plies);
         _corrections = corrections;
         _accumulators = accumulators;
-        _accumulators.Refresh(root.Position);
-        RootEvaluation = Evaluate(root, 0);
+        _game = root;
+        _accumulators.Refresh(_game.Position);
+        RootEvaluation = Evaluate(0);
         _tablebases = tablebases;
         _deadline = deadline;
+        _token = deadline.Token;
     }
 
     public int RootEvaluation { get; }
@@ -88,7 +92,6 @@ internal sealed class Negamax
     internal readonly record struct ProvenRootMove(Move Move, int LowerBound);
 
     public (Move BestMove, int BestScore) SearchRoot(
-        Game game,
         Span<Move> moves,
         int moveCount,
         int depth,
@@ -98,47 +101,46 @@ internal sealed class Negamax
         int beta,
         SearchReporter? reporter,
         int moveNumberOffset,
-        ref ProvenRootMove? provenBest,
-        CancellationToken cancellationToken)
+        ref ProvenRootMove? provenBest)
     {
         var depthBestMove = Move.NullMove;
         var depthBestScore = int.MinValue + 1;
         var searchedMoves = 0;
         Span<bool> losingCaptures = stackalloc bool[moveCount];
-        StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
-        _plies.SetStaticEval(0, game.IsInCheck() ? PlyStack.NoStaticEval : EvaluateCorrected(game, 0));
+        StaticExchange.MarkLosingCaptures(_game.Position, moves, losingCaptures);
+        _plies.SetStaticEval(0, _game.IsInCheck() ? PlyStack.NoStaticEval : EvaluateCorrected(0));
 
         for (var i = 0; i < moveCount; i++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            _token.ThrowIfCancellationRequested();
 
             var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
             reporter?.ReportCurrentMove(depth, move, moveNumberOffset + i + 1);
-            game.MakeMoveUnchecked(move, out var delta);
+            _game.MakeMoveUnchecked(move, out var delta);
             _plies.SetMoveLeadingTo(1, PieceTo.Of(move));
             var searchedPvWindow = searchedMoves == 0;
             int score;
             try
             {
-                _accumulators.Apply(0, delta, game.Position);
-                var childDepth = GetChildDepth(depth, game.IsInCheck());
+                _accumulators.Apply(0, delta, _game.Position);
+                var childDepth = GetChildDepth(depth, _game.IsInCheck());
                 if (searchedPvWindow)
                 {
-                    score = -Search(game, childDepth, -beta, -alpha, 1, true, cancellationToken);
+                    score = -Search(childDepth, -beta, -alpha, 1, true);
                 }
                 else
                 {
-                    score = -Search(game, childDepth, -alpha - 1, -alpha, 1, true, cancellationToken);
+                    score = -Search(childDepth, -alpha - 1, -alpha, 1, true);
                     if (score > alpha && score < beta)
                     {
-                        score = -Search(game, childDepth, -beta, -alpha, 1, true, cancellationToken);
+                        score = -Search(childDepth, -beta, -alpha, 1, true);
                         searchedPvWindow = true;
                     }
                 }
             }
             finally
             {
-                game.UndoMove();
+                _game.UndoMove();
             }
 
             searchedMoves++;
@@ -167,20 +169,20 @@ internal sealed class Negamax
         return (depthBestMove, depthBestScore);
     }
 
-    private int Search(Game game, int depth, int alpha, int beta, int ply, bool allowNullMove, CancellationToken cancellationToken, Move excludedMove = default)
+    private int Search(int depth, int alpha, int beta, int ply, bool allowNullMove, Move excludedMove = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        _token.ThrowIfCancellationRequested();
         RecordNode();
         RecordSelectiveDepth(ply);
 
-        if (game.IsSearchDraw(ply))
+        if (_game.IsSearchDraw(ply))
         {
             return 0;
         }
 
         if (depth <= 0 || ply >= MaxSearchPly)
         {
-            return Quiescence(game, alpha, beta, ply, 0, cancellationToken);
+            return Quiescence(alpha, beta, ply, 0);
         }
 
         var isPvNode = (long)beta - alpha > 1;
@@ -193,10 +195,10 @@ internal sealed class Negamax
 
         var originalAlpha = alpha;
         var isSingularSearch = excludedMove != Move.NullMove;
-        var key = GetTranspositionKey(game);
+        var key = GetTranspositionKey(_game);
         if (_transpositions.TryGet(key, out var entry))
         {
-            if (!isSingularSearch && entry.Depth >= depth && game.Position.HalfmoveClock < NoTableCutoffHalfmoveClock)
+            if (!isSingularSearch && entry.Depth >= depth && _game.Position.HalfmoveClock < NoTableCutoffHalfmoveClock)
             {
                 var score = ScoreFromTable(entry.Score, ply);
                 if (entry.Bound == TranspositionBound.Exact)
@@ -218,7 +220,7 @@ internal sealed class Negamax
 
         var bestScore = int.MinValue + 1;
         var maxScore = int.MaxValue;
-        if (_tablebases is { } tablebases && !isSingularSearch && tablebases.TryProbe(game.Position, depth, out var wdl))
+        if (_tablebases is { } tablebases && !isSingularSearch && tablebases.TryProbe(_game.Position, depth, out var wdl))
         {
             _tablebaseHits++;
             var (tablebaseScore, tablebaseBound) = tablebases.ScoreAt(wdl, ply);
@@ -243,9 +245,9 @@ internal sealed class Negamax
             }
         }
 
-        var inCheck = game.IsInCheck();
-        var rawEval = inCheck ? 0 : Evaluate(game, ply);
-        var staticEval = inCheck ? PlyStack.NoStaticEval : _corrections.Correct(game.Position, rawEval);
+        var inCheck = _game.IsInCheck();
+        var rawEval = inCheck ? 0 : Evaluate(ply);
+        var staticEval = inCheck ? PlyStack.NoStaticEval : _corrections.Correct(_game.Position, rawEval);
         _plies.SetStaticEval(ply, staticEval);
         var improving = !inCheck && _plies.IsImproving(ply, staticEval);
         var canPrune = !isPvNode && alpha > -Score.DecisiveThreshold && beta < Score.DecisiveThreshold;
@@ -257,9 +259,9 @@ internal sealed class Negamax
             return staticEval;
         }
 
-        if (!inCheck && ShouldTryNullMove(game, depth, staticEval, alpha, beta, allowNullMove, isPvNode))
+        if (!inCheck && ShouldTryNullMove(_game, depth, staticEval, alpha, beta, allowNullMove, isPvNode))
         {
-            var nullScore = SearchAfterNullMove(game, depth - 1 - GetNullMoveReduction(depth, staticEval - beta), beta, ply, cancellationToken);
+            var nullScore = SearchAfterNullMove(depth - 1 - GetNullMoveReduction(depth, staticEval - beta), beta, ply);
             if (nullScore >= beta)
             {
                 return nullScore >= Score.DecisiveThreshold ? beta : nullScore;
@@ -272,10 +274,10 @@ internal sealed class Negamax
         }
 
         Span<Move> moves = stackalloc Move[218];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = _game.WriteLegalMoves(moves);
         if (moveCount == 0)
         {
-            return EvaluateTerminal(game, ply);
+            return EvaluateTerminal(_game, ply);
         }
 
         var tableMove = _transpositions.TryGet(key, out entry)
@@ -291,7 +293,7 @@ internal sealed class Negamax
             && Math.Abs(entry.Score) < Score.DecisiveThreshold)
         {
             var singularBeta = entry.Score - SingularMarginPerDepth * depth;
-            var singularScore = Search(game, (depth - 1) / 2, singularBeta - 1, singularBeta, ply, false, cancellationToken, tableMove);
+            var singularScore = Search((depth - 1) / 2, singularBeta - 1, singularBeta, ply, false, tableMove);
             if (singularScore < singularBeta)
             {
                 extendTableMove = true;
@@ -310,7 +312,7 @@ internal sealed class Negamax
         Span<Move> failedQuiets = stackalloc Move[MaxFailedQuietsTracked];
         var failedQuietCount = 0;
         Span<bool> losingCaptures = stackalloc bool[moveCount];
-        StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
+        StaticExchange.MarkLosingCaptures(_game.Position, moves, losingCaptures);
         Span<int> orderingScores = stackalloc int[moveCount];
         _ordering.ScoreMoves(moves, losingCaptures, orderingScores, tableMove, ply, QuietOrdering.KillersAndHistory);
 
@@ -326,15 +328,15 @@ internal sealed class Negamax
                 && searchedMoves > 0
                 && move != tableMove
                 && !StaticExchange.SeeGe(
-                    game.Position,
+                    _game.Position,
                     move,
                     move.IsCapture ? -CaptureSeePruningMargin * depth * depth : -QuietSeePruningMargin * depth)
-                && !game.Position.GivesCheck(move))
+                && !_game.Position.GivesCheck(move))
             {
                 continue;
             }
 
-            var givesCheck = game.Position.GivesCheck(move);
+            var givesCheck = _game.Position.GivesCheck(move);
             if (pruneQuietMoves
                 && searchedMoves > 0
                 && !move.IsCapture
@@ -347,35 +349,35 @@ internal sealed class Negamax
                 continue;
             }
 
-            game.MakeMoveUnchecked(move, out var delta);
+            _game.MakeMoveUnchecked(move, out var delta);
             _plies.SetMoveLeadingTo(ply + 1, PieceTo.Of(move));
             int score;
             try
             {
-                _accumulators.Apply(ply, delta, game.Position);
+                _accumulators.Apply(ply, delta, _game.Position);
                 var childDepth = GetChildDepth(depth, givesCheck || (extendTableMove && move == tableMove));
                 if (searchedMoves == 0)
                 {
-                    score = -Search(game, childDepth, -beta, -alpha, ply + 1, true, cancellationToken);
+                    score = -Search(childDepth, -beta, -alpha, ply + 1, true);
                 }
                 else
                 {
                     var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, givesCheck, alpha, beta, isPvNode, improving);
-                    score = -Search(game, childDepth - reduction, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
+                    score = -Search(childDepth - reduction, -alpha - 1, -alpha, ply + 1, true);
                     if (reduction > 0 && score > alpha)
                     {
-                        score = -Search(game, childDepth, -alpha - 1, -alpha, ply + 1, true, cancellationToken);
+                        score = -Search(childDepth, -alpha - 1, -alpha, ply + 1, true);
                     }
 
                     if (score > alpha && score < beta)
                     {
-                        score = -Search(game, childDepth, -beta, -alpha, ply + 1, true, cancellationToken);
+                        score = -Search(childDepth, -beta, -alpha, ply + 1, true);
                     }
                 }
             }
             finally
             {
-                game.UndoMove();
+                _game.UndoMove();
             }
 
             searchedMoves++;
@@ -421,24 +423,24 @@ internal sealed class Negamax
         _transpositions.Store(key, ScoreToTable(bestScore, ply), new CompactMove(bestMove), depth, bound);
         if (!inCheck && !bestMove.IsCapture)
         {
-            _corrections.Update(game.Position, depth, rawEval, bestScore, bound);
+            _corrections.Update(_game.Position, depth, rawEval, bestScore, bound);
         }
 
         return bestScore;
     }
 
-    internal int SearchAfterNullMove(Game game, int depth, int beta, int ply, CancellationToken cancellationToken)
+    internal int SearchAfterNullMove(int depth, int beta, int ply)
     {
-        game.MakeNullMoveUnchecked(out var delta);
+        _game.MakeNullMoveUnchecked(out var delta);
         _plies.SetMoveLeadingTo(ply + 1, PieceTo.None);
         try
         {
-            _accumulators.Apply(ply, delta, game.Position);
-            return -Search(game, depth, -beta, -beta + 1, ply + 1, false, cancellationToken);
+            _accumulators.Apply(ply, delta, _game.Position);
+            return -Search(depth, -beta, -beta + 1, ply + 1, false);
         }
         finally
         {
-            game.UndoMove();
+            _game.UndoMove();
         }
     }
 
@@ -519,31 +521,31 @@ internal sealed class Negamax
         return game.WriteLegalMoves(moves) == 0;
     }
 
-    private int Quiescence(Game game, int alpha, int beta, int ply, int qPly, CancellationToken cancellationToken)
+    private int Quiescence(int alpha, int beta, int ply, int qPly)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        _token.ThrowIfCancellationRequested();
         RecordNode();
         RecordSelectiveDepth(ply);
 
-        if (game.IsSearchDraw(ply))
+        if (_game.IsSearchDraw(ply))
         {
             return 0;
         }
 
         if (qPly >= MaxQuiescencePly)
         {
-            return EvaluateCorrected(game, ply);
+            return EvaluateCorrected(ply);
         }
 
-        var inCheck = game.IsInCheck();
+        var inCheck = _game.IsInCheck();
         if (!inCheck)
         {
-            if (IsKingAndPawnsSideOutOfMoves(game))
+            if (IsKingAndPawnsSideOutOfMoves(_game))
             {
                 return 0;
             }
 
-            var standPat = EvaluateCorrected(game, ply);
+            var standPat = EvaluateCorrected(ply);
             if (standPat >= beta)
             {
                 return beta;
@@ -556,14 +558,14 @@ internal sealed class Negamax
         }
 
         Span<Move> moves = stackalloc Move[218];
-        var moveCount = inCheck ? game.WriteLegalMoves(moves) : game.WriteLegalCaptures(moves);
+        var moveCount = inCheck ? _game.WriteLegalMoves(moves) : _game.WriteLegalCaptures(moves);
         if (moveCount == 0)
         {
-            return inCheck ? EvaluateTerminal(game, ply) : alpha;
+            return inCheck ? EvaluateTerminal(_game, ply) : alpha;
         }
 
         Span<bool> losingCaptures = stackalloc bool[moveCount];
-        StaticExchange.MarkLosingCaptures(game.Position, moves, losingCaptures);
+        StaticExchange.MarkLosingCaptures(_game.Position, moves, losingCaptures);
         Span<int> orderingScores = stackalloc int[moveCount];
         _ordering.ScoreMoves(moves, losingCaptures, orderingScores, Move.NullMove, ply, QuietOrdering.None);
 
@@ -575,16 +577,16 @@ internal sealed class Negamax
                 continue;
             }
 
-            game.MakeMoveUnchecked(move, out var delta);
+            _game.MakeMoveUnchecked(move, out var delta);
             int score;
             try
             {
-                _accumulators.Apply(ply, delta, game.Position);
-                score = -Quiescence(game, -beta, -alpha, ply + 1, qPly + 1, cancellationToken);
+                _accumulators.Apply(ply, delta, _game.Position);
+                score = -Quiescence(-beta, -alpha, ply + 1, qPly + 1);
             }
             finally
             {
-                game.UndoMove();
+                _game.UndoMove();
             }
 
             if (score > alpha)
@@ -606,9 +608,9 @@ internal sealed class Negamax
         return game.IsInCheck() ? -Score.Mate + ply : 0;
     }
 
-    private int Evaluate(Game game, int ply) => _accumulators.Evaluate(ply, game.Position);
+    private int Evaluate(int ply) => _accumulators.Evaluate(ply, _game.Position);
 
-    private int EvaluateCorrected(Game game, int ply) => _corrections.Correct(game.Position, Evaluate(game, ply));
+    private int EvaluateCorrected(int ply) => _corrections.Correct(_game.Position, Evaluate(ply));
 
     private void RecordNode()
     {

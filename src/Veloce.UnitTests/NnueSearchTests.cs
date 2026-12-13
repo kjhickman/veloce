@@ -65,8 +65,8 @@ public class NnueSearchTests
         var negamax = NewNegamax(game, deadline);
         var scoreAfterPassing = -FreshEvaluationForRootSide(passed);
 
-        var whenBetaIsReached = negamax.SearchAfterNullMove(game, 0, scoreAfterPassing, 0, CancellationToken.None);
-        var whenBetaIsOneAbove = negamax.SearchAfterNullMove(game, 0, scoreAfterPassing + 1, 0, CancellationToken.None);
+        var whenBetaIsReached = negamax.SearchAfterNullMove(0, scoreAfterPassing, 0);
+        var whenBetaIsOneAbove = negamax.SearchAfterNullMove(0, scoreAfterPassing + 1, 0);
 
         await Assert.That(whenBetaIsReached).IsEqualTo(scoreAfterPassing);
         await Assert.That(whenBetaIsOneAbove).IsEqualTo(scoreAfterPassing);
@@ -81,8 +81,8 @@ public class NnueSearchTests
 
         using var deadline = new SearchDeadline(CancellationToken.None);
 
-        var atDepthZero = NewNegamax(game, deadline).SearchAfterNullMove(game, 0, betaFarBelowPassedScore, 0, CancellationToken.None);
-        var belowDepthZero = NewNegamax(game, deadline).SearchAfterNullMove(game, -2, betaFarBelowPassedScore, 0, CancellationToken.None);
+        var atDepthZero = NewNegamax(game, deadline).SearchAfterNullMove(0, betaFarBelowPassedScore, 0);
+        var belowDepthZero = NewNegamax(game, deadline).SearchAfterNullMove(-2, betaFarBelowPassedScore, 0);
 
         await Assert.That(belowDepthZero).IsEqualTo(atDepthZero);
     }
