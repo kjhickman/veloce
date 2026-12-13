@@ -155,6 +155,40 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhenTheMainSearchThrows_ReturnsOnlyAfterEveryHelperStops()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetThreadCount(2);
+        var mainThread = 0;
+        using var helperBlocked = new ManualResetEventSlim();
+        using var releaseHelper = new ManualResetEventSlim();
+        var searchMoves = new MovesThatBlockAHelper(() =>
+        {
+            if (Environment.CurrentManagedThreadId != Volatile.Read(ref mainThread) && !helperBlocked.IsSet)
+            {
+                helperBlocked.Set();
+                releaseHelper.Wait(TimeSpan.FromSeconds(10));
+            }
+        });
+        var failingReport = TestReports.OnDepthCompleted(_ =>
+        {
+            helperBlocked.Wait(TimeSpan.FromSeconds(10));
+            throw new InvalidOperationException("report failed");
+        });
+
+        var search = Task.Run(() =>
+        {
+            Volatile.Write(ref mainThread, Environment.CurrentManagedThreadId);
+            return engine.FindBestMove(new SearchLimits(Depth: 2, SearchMoves: searchMoves), failingReport);
+        });
+        var returnedWhileHelperRan = await Task.WhenAny(search, Task.Delay(250)) == search;
+        releaseHelper.Set();
+
+        await Assert.That(returnedWhileHelperRan).IsFalse();
+        await Assert.That(async () => await search).Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task FindBestMove_FromFen_ReturnsLegalMove()
     {
         var engine = TestNetworks.MaterialEngine();
@@ -959,5 +993,20 @@ public class VeloceEngineTests
     {
         Span<Move> moves = stackalloc Move[218];
         return engine.WriteLegalMoves(moves);
+    }
+
+    private sealed class MovesThatBlockAHelper(Action onRead) : IReadOnlyList<Move>
+    {
+        public int Count => 0;
+
+        public Move this[int index] => throw new ArgumentOutOfRangeException(nameof(index));
+
+        public IEnumerator<Move> GetEnumerator()
+        {
+            onRead();
+            return Enumerable.Empty<Move>().GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

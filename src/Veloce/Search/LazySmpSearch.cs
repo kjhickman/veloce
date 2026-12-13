@@ -60,26 +60,28 @@ internal sealed class LazySmpSearch
         var tablebases = SearchTablebases.At(mainGame, probing);
         deadline.CountRootTablebaseHits(tablebases.RootHits);
 
-        var helpers = new Task<SearchResult>[ThreadCount - 1];
-        for (var i = 0; i < helpers.Length; i++)
-        {
-            var helperGame = game.Clone();
-            var helper = Worker(i + 1);
-            helpers[i] = Task.Factory.StartNew(
-                () => helper.FindBestMove(helperGame, network, limits, tablebases, deadline, reporting: null),
-                CancellationToken.None,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default);
-        }
-
+        var threadCount = ThreadCount;
+        var helpers = new List<Task<SearchResult>>(threadCount - 1);
         SearchResult mainResult;
         try
         {
+            for (var helperNumber = 1; helperNumber < threadCount; helperNumber++)
+            {
+                var helperGame = game.Clone();
+                var helper = Worker(helperNumber);
+                helpers.Add(Task.Factory.StartNew(
+                    () => helper.FindBestMove(helperGame, network, limits, tablebases, deadline, reporting: null),
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default));
+            }
+
             mainResult = Worker(0).FindBestMove(mainGame, network, limits, tablebases, deadline, reporting);
         }
         finally
         {
             deadline.Expire();
+            Task.WhenAll(helpers.ToArray<Task>()).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult();
         }
 
         var bestResult = mainResult;
