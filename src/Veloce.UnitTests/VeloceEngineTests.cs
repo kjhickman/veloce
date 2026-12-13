@@ -145,6 +145,16 @@ public class VeloceEngineTests
     }
 
     [Test]
+    public async Task FindBestMove_WhileASearchIsRunning_ThrowsAndLeavesTheEngineUsable()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        var searchFromReport = TestReports.OnDepthCompleted(_ => engine.FindBestMove(new SearchLimits(Depth: 1)));
+
+        await Assert.That(() => engine.FindBestMove(new SearchLimits(Depth: 2), searchFromReport)).Throws<InvalidOperationException>();
+        await Assert.That(engine.FindBestMove(new SearchLimits(Depth: 2)).BestMove).IsNotNull();
+    }
+
+    [Test]
     public async Task FindBestMove_FromFen_ReturnsLegalMove()
     {
         var engine = TestNetworks.MaterialEngine();

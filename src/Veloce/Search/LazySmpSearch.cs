@@ -12,6 +12,7 @@ internal sealed class LazySmpSearch
     private readonly TranspositionTable _transpositions = new();
     private readonly SearchWorker?[] _workers = new SearchWorker?[MaxThreadCount];
     private int _threadCount = MinThreadCount;
+    private int _searching;
 
     public int ThreadCount => Volatile.Read(ref _threadCount);
 
@@ -50,6 +51,7 @@ internal sealed class LazySmpSearch
         SearchReporting? reporting = null,
         CancellationToken cancellationToken = default)
     {
+        using var onlySearch = EnterOnlySearch();
         _transpositions.NewSearch();
 
         using var deadline = new SearchDeadline(cancellationToken, limits.Nodes, limits.Time?.Hard);
@@ -100,4 +102,19 @@ internal sealed class LazySmpSearch
     }
 
     private SearchWorker Worker(int threadNumber) => _workers[threadNumber] ??= new SearchWorker(_transpositions, threadNumber);
+
+    private OnlySearch EnterOnlySearch()
+    {
+        if (Interlocked.Exchange(ref _searching, 1) == 1)
+        {
+            throw new InvalidOperationException("A search is already running on this engine.");
+        }
+
+        return new OnlySearch(this);
+    }
+
+    private readonly struct OnlySearch(LazySmpSearch search) : IDisposable
+    {
+        public void Dispose() => Volatile.Write(ref search._searching, 0);
+    }
 }
