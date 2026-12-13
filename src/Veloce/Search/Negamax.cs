@@ -304,6 +304,7 @@ internal sealed class Negamax
             }
         }
 
+        var node = new SearchNode(ply, depth, isPvNode, inCheck, improving, tableMove);
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
         var pruneQuietMoves = canPrune && !inCheck && depth <= QuietMovePruningMaxDepth;
@@ -324,14 +325,7 @@ internal sealed class Negamax
                 continue;
             }
 
-            if (pruneLosingExchanges
-                && searchedMoves > 0
-                && move != tableMove
-                && !StaticExchange.SeeGe(
-                    _game.Position,
-                    move,
-                    move.IsCapture ? -CaptureSeePruningMargin * depth * depth : -QuietSeePruningMargin * depth)
-                && !_game.Position.GivesCheck(move))
+            if (pruneLosingExchanges && PrunesLosingExchange(in node, move, searchedMoves))
             {
                 continue;
             }
@@ -362,7 +356,7 @@ internal sealed class Negamax
                 }
                 else
                 {
-                    var reduction = GetLateMoveReduction(move, tableMove, depth, searchedMoves, ply, inCheck, givesCheck, alpha, beta, isPvNode, improving);
+                    var reduction = GetLateMoveReduction(in node, move, searchedMoves, givesCheck, alpha, beta);
                     score = -Search(childDepth - reduction, -alpha - 1, -alpha, ply + 1, true);
                     if (reduction > 0 && score > alpha)
                     {
@@ -464,23 +458,34 @@ internal sealed class Negamax
 
     private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;
 
-    private int GetLateMoveReduction(Move move, Move tableMove, int depth, int searchedMoves, int ply, bool inCheck, bool givesCheck, int alpha, int beta, bool isPvNode, bool improving)
+    private bool PrunesLosingExchange(in SearchNode node, Move move, int searchedMoves)
     {
-        if (depth >= LateMoveReductionMinDepth
+        return searchedMoves > 0
+            && move != node.TableMove
+            && !StaticExchange.SeeGe(
+                _game.Position,
+                move,
+                move.IsCapture ? -CaptureSeePruningMargin * node.Depth * node.Depth : -QuietSeePruningMargin * node.Depth)
+            && !_game.Position.GivesCheck(move);
+    }
+
+    private int GetLateMoveReduction(in SearchNode node, Move move, int searchedMoves, bool givesCheck, int alpha, int beta)
+    {
+        if (node.Depth >= LateMoveReductionMinDepth
             && searchedMoves >= LateMoveReductionMinSearchedMoves
-            && !inCheck
+            && !node.InCheck
             && !givesCheck
             && !move.IsCapture
-            && move != tableMove
-            && !_plies.IsKiller(ply, move)
+            && move != node.TableMove
+            && !_plies.IsKiller(node.Ply, move)
             && alpha > -Score.DecisiveThreshold
             && beta < Score.DecisiveThreshold)
         {
-            var reduction = LateMoveReductions[Math.Min(depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)]
-                - (isPvNode ? 1 : 0)
-                + (improving ? 0 : 1)
-                - _ordering.QuietHistoryScore(ply, move) / LateMoveReductionHistoryDivisor;
-            return Math.Clamp(reduction, 0, depth - 2);
+            var reduction = LateMoveReductions[Math.Min(node.Depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)]
+                - (node.IsPvNode ? 1 : 0)
+                + (node.Improving ? 0 : 1)
+                - _ordering.QuietHistoryScore(node.Ply, move) / LateMoveReductionHistoryDivisor;
+            return Math.Clamp(reduction, 0, node.Depth - 2);
         }
 
         return 0;
