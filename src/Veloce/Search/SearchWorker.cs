@@ -75,15 +75,14 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
                         MoveToFront(moves[(line - 1)..moveCount], depthLines[line - 1].PrincipalVariation[0]);
                     }
 
-                    var lineMoves = moves[line..];
-                    var lineMoveCount = tablebases.BestRankCount(lineMoves[..(moveCount - line)]);
-                    var lineTableMove = line == 0 ? rootTableMove : FirstMoveAmong(lines, lineMoves[..lineMoveCount]);
+                    var untakenMoves = moves[line..moveCount];
+                    var lineMoves = untakenMoves[..tablebases.BestRankCount(untakenMoves)];
+                    var lineTableMove = line == 0 ? rootTableMove : FirstMoveAmong(lines, lineMoves);
                     var previousLine = line < lines.Length ? lines[line] : null;
                     var (lineMove, lineScore) = SearchRootWithAspiration(
                         negamax,
                         game,
                         lineMoves,
-                        lineMoveCount,
                         depth,
                         previousLine?.Score.Value ?? negamax.RootEvaluation,
                         previousLine?.PrincipalVariation ?? [],
@@ -188,7 +187,6 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
         Negamax negamax,
         Game game,
         Span<Move> moves,
-        int moveCount,
         int depth,
         int previousBestScore,
         Move[] previousPrincipalVariation,
@@ -210,7 +208,6 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
         {
             var (bestMove, bestScore) = negamax.SearchRoot(
                 moves,
-                moveCount,
                 depth,
                 rootTableMove,
                 diversifiedRootMove,

@@ -93,7 +93,6 @@ internal sealed class Negamax
 
     public (Move BestMove, int BestScore) SearchRoot(
         Span<Move> moves,
-        int moveCount,
         int depth,
         Move rootTableMove,
         Move diversifiedRootMove,
@@ -106,15 +105,15 @@ internal sealed class Negamax
         var depthBestMove = Move.NullMove;
         var depthBestScore = int.MinValue + 1;
         var searchedMoves = 0;
-        Span<bool> losingCaptures = stackalloc bool[moveCount];
+        Span<bool> losingCaptures = stackalloc bool[moves.Length];
         StaticExchange.MarkLosingCaptures(_game.Position, moves, losingCaptures);
         _plies.SetStaticEval(0, _game.IsInCheck() ? PlyStack.NoStaticEval : EvaluateCorrected(0));
 
-        for (var i = 0; i < moveCount; i++)
+        for (var i = 0; i < moves.Length; i++)
         {
             _token.ThrowIfCancellationRequested();
 
-            var move = _ordering.PickNextRootMove(moves, losingCaptures, moveCount, i, rootTableMove, diversifiedRootMove);
+            var move = _ordering.PickNextRootMove(moves, losingCaptures, moves.Length, i, rootTableMove, diversifiedRootMove);
             reporter?.ReportCurrentMove(depth, move, moveNumberOffset + i + 1);
             _game.MakeMoveUnchecked(move, out var delta);
             _plies.SetMoveLeadingTo(1, PieceTo.Of(move));
