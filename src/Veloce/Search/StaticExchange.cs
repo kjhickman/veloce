@@ -11,12 +11,18 @@ internal static class StaticExchange
 
     private static ReadOnlySpan<int> PieceValues => [0, 100, 300, 300, 500, 900, KingValue, 100, 300, 300, 500, 900, KingValue];
 
-    public static void MarkLosingCaptures(Position position, ReadOnlySpan<Move> moves, Span<bool> losingCaptures)
+    public static int WriteLosingCaptures(Position position, ReadOnlySpan<Move> moves, Span<Move> losingCaptures)
     {
-        for (var i = 0; i < losingCaptures.Length; i++)
+        var count = 0;
+        foreach (var move in moves)
         {
-            losingCaptures[i] = moves[i].IsCapture && !SeeGe(position, moves[i], 0);
+            if (move.IsCapture && !SeeGe(position, move, 0))
+            {
+                losingCaptures[count++] = move;
+            }
         }
+
+        return count;
     }
 
     public static bool SeeGe(Position position, Move move, int threshold)

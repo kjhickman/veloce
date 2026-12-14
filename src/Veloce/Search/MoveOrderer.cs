@@ -2,9 +2,20 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using ChessLite.Movement;
 using ChessLite.Primitives;
+using ChessLite.State;
 using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
+
+[StructLayout(LayoutKind.Explicit)]
+internal struct ScoredMove
+{
+    [FieldOffset(0)]
+    public Move Move;
+
+    [FieldOffset(4)]
+    public int Score;
+}
 
 internal readonly struct PieceTo
 {
@@ -104,67 +115,45 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
     private const int QueenOrderingValue = 900;
     private const int KingOrderingValue = 20_000;
 
-    public Move PickNextRootMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, Move diversifiedRootMove)
+    public Move PickNextRootMove(Span<Move> moves, int startIndex, ReadOnlySpan<Move> losingCaptures, Move tableMove, Move diversifiedRootMove)
     {
-        if (startIndex == 0 && diversifiedRootMove != Move.NullMove)
-        {
-            for (var i = 0; i < moveCount; i++)
-            {
-                if (moves[i] == diversifiedRootMove)
-                {
-                    Swap(moves, losingCaptures, startIndex, i);
-                    return moves[startIndex];
-                }
-            }
-        }
-
-        return PickNextMove(moves, losingCaptures, moveCount, startIndex, tableMove, 0, orderQuiets: true);
-    }
-
-    public Move PickNextMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, int ply, bool orderQuiets)
-    {
-        var bestIndex = startIndex;
-        var bestScore = ScoreMove(moves[startIndex], losingCaptures[startIndex], tableMove, ply, orderQuiets);
-
-        for (var i = startIndex + 1; i < moveCount; i++)
-        {
-            var score = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, orderQuiets);
-            if (score > bestScore)
-            {
-                bestScore = score;
-                bestIndex = i;
-            }
-        }
-
-        Swap(moves, losingCaptures, startIndex, bestIndex);
+        var diversifiedIndex = startIndex == 0 && diversifiedRootMove != Move.NullMove ? moves.IndexOf(diversifiedRootMove) : -1;
+        var bestIndex = diversifiedIndex >= 0 ? diversifiedIndex : IndexOfBestRootMove(moves, startIndex, losingCaptures, tableMove);
+        (moves[startIndex], moves[bestIndex]) = (moves[bestIndex], moves[startIndex]);
         return moves[startIndex];
     }
 
-    public void ScoreMoves(ReadOnlySpan<Move> moves, ReadOnlySpan<bool> losingCaptures, Span<int> scores, Move tableMove, int ply, bool orderQuiets)
+    public int ScoreMoves(Position position, ReadOnlySpan<Move> moves, Span<ScoredMove> scoredMoves, Move tableMove, int ply, bool orderQuiets)
     {
-        for (var i = 0; i < scores.Length; i++)
+        var losingCaptureCount = 0;
+        for (var i = 0; i < scoredMoves.Length; i++)
         {
-            scores[i] = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, orderQuiets);
+            var move = moves[i];
+            var losingCapture = move.IsCapture && !StaticExchange.SeeGe(position, move, 0);
+            losingCaptureCount += losingCapture ? 1 : 0;
+            scoredMoves[i] = new ScoredMove { Move = move, Score = ScoreMove(move, losingCapture, tableMove, ply, orderQuiets) };
         }
+
+        return losingCaptureCount;
     }
 
-    public static Move PickNextScoredMove(Span<Move> moves, Span<bool> losingCaptures, Span<int> scores, int startIndex)
+    public static Move PickNextScoredMove(Span<ScoredMove> moves, int startIndex)
     {
-        var bestIndex = startIndex + IndexOfFirstMax(scores[startIndex..]);
-        Swap(moves, losingCaptures, startIndex, bestIndex);
-        (scores[startIndex], scores[bestIndex]) = (scores[bestIndex], scores[startIndex]);
-        return moves[startIndex];
+        var bestIndex = startIndex + IndexOfFirstMax(moves[startIndex..]);
+        (moves[startIndex], moves[bestIndex]) = (moves[bestIndex], moves[startIndex]);
+        return moves[startIndex].Move;
     }
 
-    internal static int IndexOfFirstMax(ReadOnlySpan<int> scores)
+    internal static int IndexOfFirstMax(ReadOnlySpan<ScoredMove> moves)
     {
-        if (!Vector128.IsHardwareAccelerated || scores.Length < Vector128<int>.Count)
+        var packed = MemoryMarshal.Cast<ScoredMove, long>(moves);
+        if (!Vector128.IsHardwareAccelerated || packed.Length < Vector128<long>.Count)
         {
             var bestIndex = 0;
-            var bestScore = scores[0];
-            for (var i = 1; i < scores.Length; i++)
+            var bestScore = moves[0].Score;
+            for (var i = 1; i < moves.Length; i++)
             {
-                var score = scores[i];
+                var score = moves[i].Score;
                 bestIndex = score > bestScore ? i : bestIndex;
                 bestScore = Math.Max(score, bestScore);
             }
@@ -172,22 +161,40 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
             return bestIndex;
         }
 
-        ref var first = ref MemoryMarshal.GetReference(scores);
-        var lastOffset = (nuint)(scores.Length - Vector128<int>.Count);
+        ref var first = ref MemoryMarshal.GetReference(packed);
+        var lastOffset = (nuint)(packed.Length - Vector128<long>.Count);
         var max = Vector128.LoadUnsafe(ref first, lastOffset);
-        for (nuint offset = 0; offset < lastOffset; offset += (nuint)Vector128<int>.Count)
+        for (nuint offset = 0; offset < lastOffset; offset += (nuint)Vector128<long>.Count)
         {
             max = Vector128.Max(max, Vector128.LoadUnsafe(ref first, offset));
         }
 
-        var best = Math.Max(Math.Max(max[0], max[1]), Math.Max(max[2], max[3]));
-        return scores.IndexOf(best);
+        var best = (int)(Math.Max(max[0], max[1]) >> 32);
+        var index = 0;
+        while (moves[index].Score != best)
+        {
+            index++;
+        }
+
+        return index;
     }
 
-    private static void Swap(Span<Move> moves, Span<bool> losingCaptures, int first, int second)
+    private int IndexOfBestRootMove(ReadOnlySpan<Move> moves, int startIndex, ReadOnlySpan<Move> losingCaptures, Move tableMove)
     {
-        (moves[first], moves[second]) = (moves[second], moves[first]);
-        (losingCaptures[first], losingCaptures[second]) = (losingCaptures[second], losingCaptures[first]);
+        var bestIndex = startIndex;
+        var bestScore = int.MinValue;
+        for (var i = startIndex; i < moves.Length; i++)
+        {
+            var move = moves[i];
+            var score = ScoreMove(move, move.IsCapture && losingCaptures.Contains(move), tableMove, ply: 0, orderQuiets: true);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+
+        return bestIndex;
     }
 
     private int ScoreMove(Move move, bool losingCapture, Move tableMove, int ply, bool orderQuiets)
