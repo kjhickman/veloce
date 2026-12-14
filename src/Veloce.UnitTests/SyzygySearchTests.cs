@@ -341,13 +341,8 @@ public class SyzygySearchTests
         await Assert.That(bound.ToString()).IsEqualTo(expectedBound);
     }
 
-    private static string[] BestRankedMoves(SearchTablebases tablebases, Game game)
-    {
-        var moves = new Move[SyzygyTablebases.MaxRootMoves];
-        var moveCount = game.WriteLegalMoves(moves);
-        tablebases.SortBestFirst(moves.AsSpan(0, moveCount));
-        return [.. moves[..tablebases.BestRankCount(moves.AsSpan(0, moveCount))].Select(move => move.ToString())];
-    }
+    private static string[] BestRankedMoves(SearchTablebases tablebases, Game game) =>
+        [.. RootMoves.Generate(game, new SearchLimits(), tablebases, threadNumber: 0)!.CandidatesAfter([]).ToArray().Select(move => move.ToString())];
 
     private static Dictionary<string, SyzygyWdl> RootOutcomes(string fen, bool useRule50)
     {

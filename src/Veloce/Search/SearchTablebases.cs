@@ -45,45 +45,6 @@ internal sealed class SearchTablebases
         return new SearchTablebases(rootMoves, winsWithoutDtz ? probing : null);
     }
 
-    public void SortBestFirst(Span<Move> moves)
-    {
-        if (_rootMoves.Length == 0)
-        {
-            return;
-        }
-
-        for (var i = 1; i < moves.Length; i++)
-        {
-            var move = moves[i];
-            var rank = RankOf(move);
-            var insertAt = i;
-            while (insertAt > 0 && RankOf(moves[insertAt - 1]) < rank)
-            {
-                moves[insertAt] = moves[insertAt - 1];
-                insertAt--;
-            }
-
-            moves[insertAt] = move;
-        }
-    }
-
-    public int BestRankCount(ReadOnlySpan<Move> movesBestFirst)
-    {
-        if (_rootMoves.Length == 0)
-        {
-            return movesBestFirst.Length;
-        }
-
-        var bestRank = RankOf(movesBestFirst[0]);
-        var count = 1;
-        while (count < movesBestFirst.Length && RankOf(movesBestFirst[count]) == bestRank)
-        {
-            count++;
-        }
-
-        return count;
-    }
-
     public SearchLine[] SortedBestFirst(List<SearchLine> lines) =>
         [.. lines.OrderByDescending(line => RankOf(line.PrincipalVariation[0])).ThenByDescending(line => line.Score.Value)];
 
@@ -107,7 +68,7 @@ internal sealed class SearchTablebases
         });
     }
 
-    private int RankOf(Move move) => Find(move).Rank;
+    public int RankOf(Move move) => Find(move).Rank;
 
     private SyzygyRootMove Find(Move move)
     {
