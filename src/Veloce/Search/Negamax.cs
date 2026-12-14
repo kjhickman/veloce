@@ -559,7 +559,7 @@ internal sealed class Negamax
             var move = MoveOrderer.PickNextScoredMove(moves, losingCaptures, orderingScores, i);
             if (!inCheck && losingCaptures[i])
             {
-                continue;
+                break;
             }
 
             _game.MakeMoveUnchecked(move);
