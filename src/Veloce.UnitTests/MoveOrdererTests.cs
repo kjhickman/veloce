@@ -32,7 +32,7 @@ public class MoveOrdererTests
         var order = new string[moveCount];
         for (var i = 0; i < moveCount; i++)
         {
-            order[i] = ordering.PickNextMove(moves, losingCaptures, moveCount, i, Move.NullMove, ply: 2, QuietOrdering.KillersAndHistory).ToString();
+            order[i] = ordering.PickNextMove(moves, losingCaptures, moveCount, i, Move.NullMove, ply: 2, orderQuiets: true).ToString();
         }
 
         await Assert.That(order[0]).IsEqualTo("e4d5");
@@ -87,6 +87,6 @@ public class MoveOrdererTests
         var plies = PlyStack.Create();
         plies.SetMoveLeadingTo(1, previous);
         var ordering = new MoveOrderer(history, plies);
-        return ordering.PickNextMove(moves, losingCaptures, moves.Length, 0, Move.NullMove, ply: 1, QuietOrdering.History).ToString();
+        return ordering.PickNextMove(moves, losingCaptures, moves.Length, 0, Move.NullMove, ply: 1, orderQuiets: true).ToString();
     }
 }

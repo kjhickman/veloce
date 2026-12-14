@@ -6,13 +6,6 @@ using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
 
-internal enum QuietOrdering
-{
-    None,
-    History,
-    KillersAndHistory,
-}
-
 internal readonly struct PieceTo
 {
     public const int Count = 12 * 64;
@@ -125,17 +118,17 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
             }
         }
 
-        return PickNextMove(moves, losingCaptures, moveCount, startIndex, tableMove, 0, QuietOrdering.History);
+        return PickNextMove(moves, losingCaptures, moveCount, startIndex, tableMove, 0, orderQuiets: true);
     }
 
-    public Move PickNextMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, int ply, QuietOrdering quietOrdering)
+    public Move PickNextMove(Span<Move> moves, Span<bool> losingCaptures, int moveCount, int startIndex, Move tableMove, int ply, bool orderQuiets)
     {
         var bestIndex = startIndex;
-        var bestScore = ScoreMove(moves[startIndex], losingCaptures[startIndex], tableMove, ply, quietOrdering);
+        var bestScore = ScoreMove(moves[startIndex], losingCaptures[startIndex], tableMove, ply, orderQuiets);
 
         for (var i = startIndex + 1; i < moveCount; i++)
         {
-            var score = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, quietOrdering);
+            var score = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, orderQuiets);
             if (score > bestScore)
             {
                 bestScore = score;
@@ -147,11 +140,11 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
         return moves[startIndex];
     }
 
-    public void ScoreMoves(ReadOnlySpan<Move> moves, ReadOnlySpan<bool> losingCaptures, Span<int> scores, Move tableMove, int ply, QuietOrdering quietOrdering)
+    public void ScoreMoves(ReadOnlySpan<Move> moves, ReadOnlySpan<bool> losingCaptures, Span<int> scores, Move tableMove, int ply, bool orderQuiets)
     {
         for (var i = 0; i < scores.Length; i++)
         {
-            scores[i] = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, quietOrdering);
+            scores[i] = ScoreMove(moves[i], losingCaptures[i], tableMove, ply, orderQuiets);
         }
     }
 
@@ -197,7 +190,7 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
         (losingCaptures[first], losingCaptures[second]) = (losingCaptures[second], losingCaptures[first]);
     }
 
-    private int ScoreMove(Move move, bool losingCapture, Move tableMove, int ply, QuietOrdering quietOrdering)
+    private int ScoreMove(Move move, bool losingCapture, Move tableMove, int ply, bool orderQuiets)
     {
         if (move == tableMove)
         {
@@ -212,24 +205,21 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
             return baseScore + (victimValue * CaptureOrderingVictimMultiplier) - attackerValue;
         }
 
-        if (quietOrdering == QuietOrdering.None)
+        if (!orderQuiets)
         {
             return 0;
         }
 
-        if (quietOrdering == QuietOrdering.KillersAndHistory)
+        var compactMove = new CompactMove(move);
+        ref readonly var state = ref plies[ply];
+        if (compactMove == state.PrimaryKiller)
         {
-            var compactMove = new CompactMove(move);
-            ref readonly var state = ref plies[ply];
-            if (compactMove == state.PrimaryKiller)
-            {
-                return PrimaryKillerMoveScore;
-            }
+            return PrimaryKillerMoveScore;
+        }
 
-            if (compactMove == state.SecondaryKiller)
-            {
-                return SecondaryKillerMoveScore;
-            }
+        if (compactMove == state.SecondaryKiller)
+        {
+            return SecondaryKillerMoveScore;
         }
 
         return QuietHistoryScore(ply, move);

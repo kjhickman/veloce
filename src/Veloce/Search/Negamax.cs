@@ -304,7 +304,7 @@ internal sealed class Negamax
         Span<bool> losingCaptures = stackalloc bool[moveCount];
         StaticExchange.MarkLosingCaptures(_game.Position, moves, losingCaptures);
         Span<int> orderingScores = stackalloc int[moveCount];
-        _ordering.ScoreMoves(moves, losingCaptures, orderingScores, tableMove, ply, QuietOrdering.KillersAndHistory);
+        _ordering.ScoreMoves(moves, losingCaptures, orderingScores, tableMove, ply, orderQuiets: true);
 
         for (var i = 0; i < moveCount; i++)
         {
@@ -552,7 +552,7 @@ internal sealed class Negamax
         Span<bool> losingCaptures = stackalloc bool[moveCount];
         StaticExchange.MarkLosingCaptures(_game.Position, moves, losingCaptures);
         Span<int> orderingScores = stackalloc int[moveCount];
-        _ordering.ScoreMoves(moves, losingCaptures, orderingScores, Move.NullMove, ply, QuietOrdering.None);
+        _ordering.ScoreMoves(moves, losingCaptures, orderingScores, Move.NullMove, ply, orderQuiets: false);
 
         for (var i = 0; i < moveCount; i++)
         {
