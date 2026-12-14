@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using ChessLite;
 using ChessLite.Movement;
 using Veloce.Engine;
@@ -54,33 +53,18 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
         var startDepth = Math.Min(maxDepth, 1 + threadNumber);
         for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits, now); depth++)
         {
-            Negamax.ProvenRootMove? provenBest = null;
-            var depthLines = new List<SearchLine>(rootMoves.LineCount);
+            var rootTableMove = transpositions.TryGet(rootKey, out var rootEntry)
+                ? rootMoves.Find(rootEntry.Move)
+                : Move.NullMove;
+            var root = new RootSearch(rootMoves, depth, lines, rootTableMove);
             try
             {
-                var rootTableMove = transpositions.TryGet(rootKey, out var rootEntry)
-                    ? rootMoves.Find(rootEntry.Move)
-                    : Move.NullMove;
-                while (depthLines.Count < rootMoves.LineCount)
+                while (!root.IsComplete)
                 {
-                    var line = depthLines.Count;
-                    var lineMoves = rootMoves.CandidatesAfter(CollectionsMarshal.AsSpan(depthLines));
-                    var lineTableMove = line == 0 ? rootTableMove : FirstMoveAmong(lines, lineMoves);
-                    var previousLine = line < lines.Length ? lines[line] : null;
-                    var (lineMove, lineScore) = SearchRootWithAspiration(
-                        negamax,
-                        game,
-                        lineMoves,
-                        depth,
-                        previousLine?.Score.Value ?? negamax.RootEvaluation,
-                        previousLine?.PrincipalVariation ?? [],
-                        lineTableMove,
-                        rootMoves.DiversifiedMove,
-                        line,
-                        reporter,
-                        ref provenBest);
+                    var line = root.NextLine();
+                    var (lineMove, lineScore) = SearchRootWithAspiration(negamax, game, line, reporter);
 
-                    if (line == 0)
+                    if (line.Index == 0)
                     {
                         completedDepth = depth;
                         if (rootMoves.CoversEveryLegalMove)
@@ -89,19 +73,19 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
                         }
                     }
 
-                    depthLines.Add(new SearchLine(new Score(lineScore), PrincipalVariation.Build(transpositions, game, lineMove)));
+                    root.Complete(new SearchLine(new Score(lineScore), PrincipalVariation.Build(transpositions, game, lineMove)));
                 }
 
-                lines = tablebases.SortedBestFirst(depthLines);
+                lines = tablebases.SortedBestFirst(root.Lines);
                 reporter?.ReportDepthCompleted(completedDepth, lines);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                if (depthLines.Count > 0)
+                if (root.Lines.Count > 0)
                 {
-                    lines = tablebases.SortedBestFirst(depthLines);
+                    lines = tablebases.SortedBestFirst(root.Lines);
                 }
-                else if (provenBest is { } proven)
+                else if (root.ProvenBest is { } proven)
                 {
                     lines = [new SearchLine(new Score(proven.LowerBound, ScoreBound.Lower), PrincipalVariation.Build(transpositions, game, proven.Move))];
                 }
@@ -123,19 +107,6 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
         return _accumulators;
     }
 
-    private static Move FirstMoveAmong(SearchLine[] lines, ReadOnlySpan<Move> moves)
-    {
-        foreach (var line in lines)
-        {
-            if (moves.Contains(line.PrincipalVariation[0]))
-            {
-                return line.PrincipalVariation[0];
-            }
-        }
-
-        return Move.NullMove;
-    }
-
     private static int MaxDepth(SearchLimits limits, int legalMoveCount) =>
         limits.Time is TimeBudget.Clock && legalMoveCount == 1
             ? 1
@@ -154,36 +125,22 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
     private static (Move BestMove, int BestScore) SearchRootWithAspiration(
         Negamax negamax,
         Game game,
-        Span<Move> moves,
-        int depth,
-        int previousBestScore,
-        Move[] previousPrincipalVariation,
-        Move rootTableMove,
-        Move diversifiedRootMove,
-        int line,
-        SearchReporter? reporter,
-        ref Negamax.ProvenRootMove? provenBest)
+        in RootSearch.Line line,
+        SearchReporter? reporter)
     {
         const int fullAlpha = int.MinValue + 1;
         const int fullBeta = int.MaxValue;
+        var depth = line.Depth;
+        var previousBestScore = line.Previous?.Score.Value ?? negamax.RootEvaluation;
         var useAspiration = depth > 1 && Math.Abs(previousBestScore) < Score.DecisiveThreshold;
         var window = InitialAspirationWindow;
         var alpha = useAspiration ? Math.Max(fullAlpha, previousBestScore - window) : fullAlpha;
         var beta = useAspiration ? Math.Min(fullBeta, previousBestScore + window) : fullBeta;
-        var boundReporter = line == 0 ? reporter : null;
+        var boundReporter = line.Index == 0 ? reporter : null;
 
         while (true)
         {
-            var (bestMove, bestScore) = negamax.SearchRoot(
-                moves,
-                depth,
-                rootTableMove,
-                diversifiedRootMove,
-                alpha,
-                beta,
-                reporter,
-                line,
-                ref provenBest);
+            var (bestMove, bestScore) = negamax.SearchRoot(line, alpha, beta, reporter);
 
             if (!useAspiration || (bestScore > alpha && bestScore < beta))
             {
@@ -192,7 +149,7 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
 
             if (bestScore <= alpha)
             {
-                boundReporter?.ReportFailLow(depth, bestScore, previousPrincipalVariation);
+                boundReporter?.ReportFailLow(depth, bestScore, line.Previous?.PrincipalVariation ?? []);
                 window = Math.Min(window * 2, MaxAspirationWindow);
                 alpha = Math.Max(fullAlpha, previousBestScore - window);
             }

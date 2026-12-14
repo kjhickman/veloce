@@ -89,19 +89,9 @@ internal sealed class Negamax
 
     public int SelectiveDepth => _selectiveDepth;
 
-    internal readonly record struct ProvenRootMove(Move Move, int LowerBound);
-
-    public (Move BestMove, int BestScore) SearchRoot(
-        Span<Move> moves,
-        int depth,
-        Move rootTableMove,
-        Move diversifiedRootMove,
-        int alpha,
-        int beta,
-        SearchReporter? reporter,
-        int moveNumberOffset,
-        ref ProvenRootMove? provenBest)
+    public (Move BestMove, int BestScore) SearchRoot(in RootSearch.Line line, int alpha, int beta, SearchReporter? reporter)
     {
+        var moves = line.Moves;
         var depthBestMove = Move.NullMove;
         var depthBestScore = int.MinValue + 1;
         var searchedMoves = 0;
@@ -113,8 +103,8 @@ internal sealed class Negamax
         {
             _token.ThrowIfCancellationRequested();
 
-            var move = _ordering.PickNextRootMove(moves, losingCaptures, moves.Length, i, rootTableMove, diversifiedRootMove);
-            reporter?.ReportCurrentMove(depth, move, moveNumberOffset + i + 1);
+            var move = _ordering.PickNextRootMove(moves, losingCaptures, moves.Length, i, line.TableMove, line.DiversifiedMove);
+            reporter?.ReportCurrentMove(line.Depth, move, line.Index + i + 1);
             _game.MakeMoveUnchecked(move, out var delta);
             _plies.SetMoveLeadingTo(1, PieceTo.Of(move));
             var searchedPvWindow = searchedMoves == 0;
@@ -122,7 +112,7 @@ internal sealed class Negamax
             try
             {
                 _accumulators.Apply(0, delta, _game.Position);
-                var childDepth = GetChildDepth(depth, _game.IsInCheck());
+                var childDepth = GetChildDepth(line.Depth, _game.IsInCheck());
                 if (searchedPvWindow)
                 {
                     score = -Search(childDepth, -beta, -alpha, 1, true);
@@ -153,9 +143,9 @@ internal sealed class Negamax
             if (score > alpha)
             {
                 alpha = score;
-                if (searchedPvWindow && (provenBest is not { } proven || score > proven.LowerBound))
+                if (searchedPvWindow)
                 {
-                    provenBest = new ProvenRootMove(move, score);
+                    line.Prove(move, score);
                 }
             }
 

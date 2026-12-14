@@ -45,7 +45,7 @@ internal sealed class SearchTablebases
         return new SearchTablebases(rootMoves, winsWithoutDtz ? probing : null);
     }
 
-    public SearchLine[] SortedBestFirst(List<SearchLine> lines) =>
+    public SearchLine[] SortedBestFirst(IEnumerable<SearchLine> lines) =>
         [.. lines.OrderByDescending(line => RankOf(line.PrincipalVariation[0])).ThenByDescending(line => line.Score.Value)];
 
     public SearchLine[] Reported(SearchLine[] lines)
