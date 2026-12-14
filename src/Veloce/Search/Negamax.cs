@@ -504,16 +504,7 @@ internal sealed class Negamax
         return pieces.IsNotEmpty();
     }
 
-    private static bool IsKingAndPawnsSideOutOfMoves(Game game)
-    {
-        if (HasNonPawnMaterial(game))
-        {
-            return false;
-        }
-
-        Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        return game.WriteLegalMoves(moves) == 0;
-    }
+    private static bool IsKingAndPawnsSideOutOfMoves(Game game) => !HasNonPawnMaterial(game) && !game.HasAnyLegalMove();
 
     private int Quiescence(int alpha, int beta, int ply, int qPly)
     {
