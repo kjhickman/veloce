@@ -314,12 +314,12 @@ internal sealed class Negamax
                 continue;
             }
 
-            if (pruneLosingExchanges && PrunesLosingExchange(in node, move, searchedMoves))
+            var givesCheck = _game.Position.GivesCheck(move);
+            if (pruneLosingExchanges && PrunesLosingExchange(in node, move, searchedMoves, givesCheck))
             {
                 continue;
             }
 
-            var givesCheck = _game.Position.GivesCheck(move);
             if (pruneQuietMoves
                 && searchedMoves > 0
                 && !move.IsCapture
@@ -447,15 +447,15 @@ internal sealed class Negamax
 
     private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;
 
-    private bool PrunesLosingExchange(in SearchNode node, Move move, int searchedMoves)
+    private bool PrunesLosingExchange(in SearchNode node, Move move, int searchedMoves, bool givesCheck)
     {
         return searchedMoves > 0
             && move != node.TableMove
+            && !givesCheck
             && !StaticExchange.SeeGe(
                 _game.Position,
                 move,
-                move.IsCapture ? -CaptureSeePruningMargin * node.Depth * node.Depth : -QuietSeePruningMargin * node.Depth)
-            && !_game.Position.GivesCheck(move);
+                move.IsCapture ? -CaptureSeePruningMargin * node.Depth * node.Depth : -QuietSeePruningMargin * node.Depth);
     }
 
     private int GetLateMoveReduction(in SearchNode node, Move move, int searchedMoves, bool givesCheck, int alpha, int beta)
