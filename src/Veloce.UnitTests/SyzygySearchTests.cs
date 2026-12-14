@@ -23,6 +23,7 @@ public class SyzygySearchTests
     private const string PawnPushOrKingMoveWins = "4k3/8/4K3/8/4P3/8/8/8 w - - 0 1";
 
     private static readonly string[] KingAdvances = ["e1d2", "e1f2"];
+    private static readonly string[] KingAndPawnDrawingMoves = ["e2e3", "e2e4", "e1d1", "e1f1"];
     private static readonly string ThreePieceTables = Path.Combine(AppContext.BaseDirectory, "TestData", "Syzygy");
 
     [Test]
@@ -198,6 +199,26 @@ public class SyzygySearchTests
         await Assert.That(result.Lines.Select(line => line.Score.Value)).IsEquivalentTo(
             new[] { Score.TablebaseWin, Score.TablebaseWin, 0, 0, 0, 0 },
             TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(2)]
+    [Arguments(3)]
+    public async Task FindBestMove_WithMultiPvBelowTheRootMoveCount_SearchesEachLineAmongTheBestRemainingRank(int networkSeed)
+    {
+        var engine = RandomEvaluationEngineWithTables(KingAndPawnWinsOnlyByKingAdvance, networkSeed);
+        var completed = new List<SearchResult>();
+
+        engine.FindBestMove(new SearchLimits(Depth: 6, MultiPv: 3), TestReports.OnDepthCompleted(completed.Add));
+
+        await Assert.That(completed.Select(result => result.Depth)).IsEquivalentTo(new[] { 1, 2, 3, 4, 5, 6 }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        foreach (var result in completed)
+        {
+            var firstMoves = result.Lines.Select(line => line.PrincipalVariation[0].ToString()).ToArray();
+            await Assert.That(firstMoves.Take(2)).IsEquivalentTo(KingAdvances);
+            await Assert.That(KingAndPawnDrawingMoves).Contains(firstMoves[2]);
+        }
     }
 
     [Test]
