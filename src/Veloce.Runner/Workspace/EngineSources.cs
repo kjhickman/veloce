@@ -33,11 +33,11 @@ internal sealed class EngineSources(IChildProcesses processes)
         return new Repository(root, Path.GetDirectoryName(commonDir)!);
     }
 
-    public async Task<SourceSnapshots> CaptureAsync(Repository repo, RunRequest request, string scratchRoot, CancellationToken ct)
+    public async Task<SourceSnapshots> CaptureAsync(Repository repo, SourcePolicy source, bool withBaseline, string scratchRoot, CancellationToken ct)
     {
         var head = (await ReadGitAsync(repo.Root, ct, "rev-parse", "--verify", "HEAD^{commit}")).Trim();
         string? baselineCommit = null;
-        if (request is RunRequest.HeadToHead)
+        if (withBaseline)
         {
             var baseline = await processes.CaptureAsync(Git(repo.Root, "rev-parse", "--verify", "refs/heads/baseline^{commit}"), ct);
             ct.ThrowIfCancellationRequested();
@@ -50,7 +50,7 @@ internal sealed class EngineSources(IChildProcesses processes)
         var candidateRoot = Path.Combine(scratchRoot, "candidate");
         Directory.CreateDirectory(candidateRoot);
         HashSet<string> candidateExecutablePaths;
-        if (request.Source == SourcePolicy.Clean)
+        if (source == SourcePolicy.Clean)
         {
             var status = await ReadGitAsync(repo.Root, ct, "status", "--porcelain", "--untracked-files=normal");
             if (status.Length > 0)
@@ -87,15 +87,15 @@ internal sealed class EngineSources(IChildProcesses processes)
             .Select(commit => string.Concat(commit.Select(c => char.IsControl(c) ? ' ' : c)))];
     }
 
-    public async Task<PreparedJob> PublishAsync(SourceSnapshots source, RunId id, MatchPlan plan, string engineRid,
-        string scratchRoot, Action<RunLine> onLine, CancellationToken ct)
+    public async Task<string> PublishAsync(SourceSnapshots source, string engineRid, string scratchRoot, Action<RunLine> onLine,
+        CancellationToken ct)
     {
         var engines = Path.Combine(scratchRoot, "engines");
         await PublishEngineAsync(source.Candidate, "candidate");
-        if (plan is MatchPlan.HeadToHead)
-            await PublishEngineAsync(source.Baseline ?? throw new RunnerException("The baseline snapshot is missing."), "baseline");
+        if (source.Baseline is { } baseline)
+            await PublishEngineAsync(baseline, "baseline");
 
-        return new PreparedJob(id, plan, engines);
+        return engines;
 
         async Task PublishEngineAsync(EngineSnapshot engine, string kind)
         {

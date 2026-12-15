@@ -3,11 +3,20 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Remote;
 using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Execution;
 
 internal sealed record ExecutionProfile(string EngineRid, int Cores, string TargetKey, string RuntimeKey);
+
+internal sealed record RemoteMachine(SshEndpoint Ssh, DateTimeOffset AttachDeadline, string MachineType, string Instance);
+
+internal interface IMachineLease
+{
+    ExecutionProfile Profile { get; }
+    Task<T> WithMachineAsync<T>(RunId id, Func<RemoteMachine, CancellationToken, Task<T>> body, Action<RunLine> onLine, CancellationToken ct);
+}
 
 internal interface IExecutionHost
 {

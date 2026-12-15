@@ -15,6 +15,57 @@ internal sealed record LaunchTarget(string Key, int Cores, int? LeaseSeconds, de
 {
     [JsonIgnore]
     public bool IsRemote => LeaseSeconds is not null;
+
+    public static LaunchTarget From(Target target, string key, int cores) => target.Match(
+        local: _ => new LaunchTarget(key, cores, null, null),
+        remote: remote => new LaunchTarget(key, cores, remote.Spec.LeaseSeconds, remote.Spec.WorstCaseUsd));
+
+    public IEnumerable<string> Rows()
+    {
+        yield return LaunchRows.Row("target", IsRemote
+            ? string.Create(CultureInfo.InvariantCulture, $"remote {Key}, {Cores} cores")
+            : string.Create(CultureInfo.InvariantCulture, $"local, {Cores} cores"));
+        if (LeaseSeconds is { } lease)
+            yield return LaunchRows.Row("lease limit", string.Create(CultureInfo.InvariantCulture,
+                $"{DurationText.Format(TimeSpan.FromSeconds(lease))} (worst-case cost ${WorstCaseUsd:0.00})"));
+    }
+}
+
+internal static class LaunchRows
+{
+    private const int ShownCommits = 20;
+
+    public static string Row(string label, string value) => $"  {label + ":",-13}{value}";
+
+    public static IEnumerable<string> Sources(LaunchSource candidate, bool dirty, LaunchSource? baseline,
+        ImmutableArray<string> candidateCommits, ImmutableArray<string> baselineCommits)
+    {
+        yield return Row("candidate", dirty ? $"{candidate.Commit} + uncommitted worktree files" : candidate.Commit);
+        if (baseline is null)
+            yield break;
+
+        yield return Row("baseline", baseline.Commit);
+        yield return Row("commits", candidateCommits.IsEmpty ? "none over baseline in engine inputs"
+            : string.Create(CultureInfo.InvariantCulture, $"{candidateCommits.Length} over baseline in engine inputs"));
+        foreach (var line in CommitList(candidateCommits))
+            yield return line;
+        if (baselineCommits.IsEmpty)
+            yield break;
+
+        yield return Row("missing", baselineCommits.Length == 1
+            ? "1 baseline commit in engine inputs is not in the candidate"
+            : string.Create(CultureInfo.InvariantCulture, $"{baselineCommits.Length} baseline commits in engine inputs are not in the candidate"));
+        foreach (var line in CommitList(baselineCommits))
+            yield return line;
+    }
+
+    private static IEnumerable<string> CommitList(ImmutableArray<string> commits)
+    {
+        foreach (var commit in commits.Take(ShownCommits))
+            yield return $"    {commit}";
+        if (commits.Length > ShownCommits)
+            yield return string.Create(CultureInfo.InvariantCulture, $"    … and {commits.Length - ShownCommits} more");
+    }
 }
 
 internal sealed record RunnerProcess(int Id, DateTimeOffset StartedAt)
@@ -65,7 +116,6 @@ internal sealed record LaunchPlan(
 {
     public const string FileName = "plan.json";
     public const int CurrentSchemaVersion = 1;
-    private const int ShownCommits = 20;
 
     [JsonIgnore]
     public string Kind => Sprt is not null ? "sprt" : Opponents.IsEmpty ? "match" : "gauntlet";
@@ -94,9 +144,7 @@ internal sealed record LaunchPlan(
                 break;
         }
 
-        var launchTarget = target.Match(
-            local: _ => new LaunchTarget(targetKey, cores, null, null),
-            remote: remote => new LaunchTarget(targetKey, cores, remote.Spec.LeaseSeconds, remote.Spec.WorstCaseUsd));
+        var launchTarget = LaunchTarget.From(target, targetKey, cores);
         var schedule = plan.Schedule;
         return new LaunchPlan(CurrentSchemaVersion, id.Value, now, runner, candidate, dirty, baseline,
             candidateCommits.IsDefault ? [] : candidateCommits, baselineCommits.IsDefault ? [] : baselineCommits,
@@ -108,24 +156,9 @@ internal sealed record LaunchPlan(
     {
         var lines = ImmutableArray.CreateBuilder<string>();
         lines.Add($"Launch plan: {Kind} {RunId}");
-        Row("candidate", Dirty ? $"{Candidate.Commit} + uncommitted worktree files" : Candidate.Commit);
+        lines.AddRange(LaunchRows.Sources(Candidate, Dirty, Baseline, CandidateCommits, BaselineCommits));
         if (Baseline is null)
-        {
             Row("baseline", "none (gauntlet)");
-        }
-        else
-        {
-            Row("baseline", Baseline.Commit);
-            Row("commits", CandidateCommits.IsEmpty ? "none over baseline in engine inputs" : Invariant($"{CandidateCommits.Length} over baseline in engine inputs"));
-            CommitList(CandidateCommits);
-            if (!BaselineCommits.IsEmpty)
-            {
-                Row("missing", BaselineCommits.Length == 1
-                    ? "1 baseline commit in engine inputs is not in the candidate"
-                    : Invariant($"{BaselineCommits.Length} baseline commits in engine inputs are not in the candidate"));
-                CommitList(BaselineCommits);
-            }
-        }
 
         if (Sprt is { } sprt)
             Row("sprt", Invariant($"{sprt.Mode.ToString().ToLowerInvariant()}, elo0 {sprt.Elo0}, elo1 {sprt.Elo1}, alpha {sprt.Alpha}, beta {sprt.Beta}"));
@@ -139,21 +172,11 @@ internal sealed record LaunchPlan(
         Row("tc", TimeControl);
         Row("concurrency", ConcurrencyAuto ? Invariant($"{Concurrency} (auto)") : Invariant($"{Concurrency}"));
         Row("book", OpeningBook.Describe());
-        Row("target", Target.IsRemote ? Invariant($"remote {Target.Key}, {Target.Cores} cores") : Invariant($"local, {Target.Cores} cores"));
-        if (Target.LeaseSeconds is { } lease)
-            Row("lease limit", Invariant($"{DurationText.Format(TimeSpan.FromSeconds(lease))} (worst-case cost ${Target.WorstCaseUsd:0.00})"));
+        lines.AddRange(Target.Rows());
 
         return lines.ToImmutable();
 
-        void Row(string label, string value) => lines.Add($"  {label + ":",-13}{value}");
-
-        void CommitList(ImmutableArray<string> commits)
-        {
-            foreach (var commit in commits.Take(ShownCommits))
-                lines.Add($"    {commit}");
-            if (commits.Length > ShownCommits)
-                lines.Add(Invariant($"    … and {commits.Length - ShownCommits} more"));
-        }
+        void Row(string label, string value) => lines.Add(LaunchRows.Row(label, value));
     }
 
     public void Write(string directory)

@@ -9,7 +9,37 @@ namespace Veloce.Runner.Commands;
 [CliCommand(Name = "veloce-runner", Description = "Run Veloce SPRT matches and CCRL Elo gauntlets")]
 internal sealed class RootCommand;
 
-internal abstract class TournamentOptions(IRemoteProvider remote)
+internal abstract class TargetOptions(IRemoteProvider remote)
+{
+    [CliOption(Name = "--remote", Description = "Run on a leased remote machine (see docs/remote.md)")]
+    public bool Remote { get; set; }
+
+    [CliOption(Name = "--machine", Required = false, Description = "Remote machine type (default: the provider's default)")]
+    public string? Machine { get; set; }
+
+    [CliOption(Name = "--image", Required = false, Description = "Remote runner image ID (default: the image pinned by 'just remote build-image')")]
+    public string? Image { get; set; }
+
+    [CliOption(Name = "--max-seconds", Description = "Remote lease lifetime in seconds (default and limits set by the provider)")]
+    public int? MaxSeconds { get; set; }
+
+    [CliOption(Name = "--ssh-cidr", Required = false, Description = "IPv4 CIDR allowed to SSH (defaults to your public address with /32)")]
+    public string? SshCidr { get; set; }
+
+    protected Target GetTarget()
+    {
+        if (Remote)
+            return new Target.Remote(remote.ParseTarget(new RemoteTargetOptions(Machine, Image, MaxSeconds,
+                SshCidr is null ? null : Domain.SshCidr.Parse(SshCidr))));
+
+        if (Machine is not null || Image is not null || MaxSeconds is not null || SshCidr is not null)
+            throw new UsageException("--machine, --image, --max-seconds and --ssh-cidr require --remote.");
+
+        return new Target.Local();
+    }
+}
+
+internal abstract class TournamentOptions(IRemoteProvider remote) : TargetOptions(remote)
 {
     [CliOption(Name = "--dirty", Description = "Use tracked and non-ignored worktree files")]
     public bool Dirty { get; set; }
@@ -26,37 +56,10 @@ internal abstract class TournamentOptions(IRemoteProvider remote)
     [CliOption(Name = "--hash", Required = false, Description = "Hash table size in MB (default: 16 for sprt and match, 256 for gauntlet)")]
     public int? Hash { get; set; }
 
-    [CliOption(Name = "--remote", Description = "Run on a leased remote machine (see docs/remote.md)")]
-    public bool Remote { get; set; }
-
-    [CliOption(Name = "--machine", Required = false, Description = "Remote machine type (default: the provider's default)")]
-    public string? Machine { get; set; }
-
-    [CliOption(Name = "--image", Required = false, Description = "Remote runner image ID (default: the image pinned by 'just remote build-image')")]
-    public string? Image { get; set; }
-
-    [CliOption(Name = "--max-seconds", Description = "Remote lease lifetime in seconds (default and limits set by the provider)")]
-    public int? MaxSeconds { get; set; }
-
-    [CliOption(Name = "--ssh-cidr", Required = false, Description = "IPv4 CIDR allowed to SSH (defaults to your public address with /32)")]
-    public string? SshCidr { get; set; }
-
     protected SourcePolicy Source => Dirty ? SourcePolicy.Dirty : SourcePolicy.Clean;
 
     protected PlayOptions GetPlayOptions(int rounds, string defaultTimeControl, int defaultHashMegabytes) =>
         PlayOptions.Create(TimeControl ?? defaultTimeControl, rounds, EngineThreads, Concurrency, Hash ?? defaultHashMegabytes);
-
-    protected Target GetTarget()
-    {
-        if (Remote)
-            return new Target.Remote(remote.ParseTarget(new RemoteTargetOptions(Machine, Image, MaxSeconds,
-                SshCidr is null ? null : Domain.SshCidr.Parse(SshCidr))));
-
-        if (Machine is not null || Image is not null || MaxSeconds is not null || SshCidr is not null)
-            throw new UsageException("--machine, --image, --max-seconds and --ssh-cidr require --remote.");
-
-        return new Target.Local();
-    }
 }
 
 internal static class CommandOutput

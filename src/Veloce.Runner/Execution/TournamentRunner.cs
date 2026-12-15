@@ -11,7 +11,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
         var scratch = Directory.CreateTempSubdirectory("veloce-runner-");
         try
         {
-            var snapshots = await sources.CaptureAsync(repo, request, scratch.FullName, ct);
+            var snapshots = await sources.CaptureAsync(repo, request.Source, withBaseline: request is RunRequest.HeadToHead, scratch.FullName, ct);
             OpponentRoster? opponents = null;
             if (request is RunRequest.Gauntlet gauntlet)
             {
@@ -75,7 +75,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
             ExecutionEvidence evidence;
             try
             {
-                var job = await sources.PublishAsync(snapshots, id, plan, profile.EngineRid, scratch.FullName, Forward, ct);
+                var job = new PreparedJob(id, plan, await sources.PublishAsync(snapshots, profile.EngineRid, scratch.FullName, Forward, ct));
                 evidence = await host.ExecuteAsync(job, run.Files, Forward, ct);
             }
             catch (Exception ex) when (ex is RunnerException or IOException or UnauthorizedAccessException)

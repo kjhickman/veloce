@@ -18,8 +18,8 @@ public class EngineSourcesGitTests
         var sources = new EngineSources(new ChildProcesses());
         var repo = await sources.FindRepositoryAsync(Path.Combine(fixture.Candidate, "src"), default);
 
-        var clean = await sources.CaptureAsync(repo, Request(SourcePolicy.Clean), Path.Combine(sandbox.Root, "clean"), default);
-        var dirty = await sources.CaptureAsync(repo, Request(SourcePolicy.Dirty), Path.Combine(sandbox.Root, "dirty"), default);
+        var clean = await sources.CaptureAsync(repo, SourcePolicy.Clean, withBaseline: true, Path.Combine(sandbox.Root, "clean"), default);
+        var dirty = await sources.CaptureAsync(repo, SourcePolicy.Dirty, withBaseline: true, Path.Combine(sandbox.Root, "dirty"), default);
 
         await Assert.That(repo.Root).IsEqualTo(fixture.Candidate);
         await Assert.That(clean.Candidate.ProvenanceCommit).IsEqualTo(fixture.CandidateCommit);
@@ -98,12 +98,12 @@ public class EngineSourcesGitTests
         var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
         var repo = new Repository(fixture.Candidate, fixture.Main);
         var sources = new EngineSources(new ChildProcesses());
-        var before = await sources.CaptureAsync(repo, Request(SourcePolicy.Clean), Path.Combine(sandbox.Root, "before"), default);
+        var before = await sources.CaptureAsync(repo, SourcePolicy.Clean, withBaseline: true, Path.Combine(sandbox.Root, "before"), default);
         RunnerFixture.Write(repo.Root, "README.md", "modified outside scope");
         RunnerFixture.Write(repo.Root, "src/Veloce/bin/example.txt", "ignored");
-        var irrelevant = await sources.CaptureAsync(repo, Request(SourcePolicy.Dirty), Path.Combine(sandbox.Root, "irrelevant"), default);
+        var irrelevant = await sources.CaptureAsync(repo, SourcePolicy.Dirty, withBaseline: true, Path.Combine(sandbox.Root, "irrelevant"), default);
         await Assert.That(irrelevant.Candidate.TreeHash).IsEqualTo(before.Candidate.TreeHash);
-        await Assert.That(async () => await sources.CaptureAsync(repo, Request(SourcePolicy.Clean), Path.Combine(sandbox.Root, "rejected"), default))
+        await Assert.That(async () => await sources.CaptureAsync(repo, SourcePolicy.Clean, withBaseline: true, Path.Combine(sandbox.Root, "rejected"), default))
             .Throws<RunnerException>();
 
         RunnerFixture.Write(repo.Root, "src/Veloce/engine.txt", "staged");
@@ -112,7 +112,7 @@ public class EngineSourcesGitTests
         File.Delete(Path.Combine(repo.Root, "src/Veloce/delete.txt"));
         RunnerFixture.Write(repo.Root, "src/Veloce/extra file, with space.txt", "untracked");
         RunnerFixture.Write(repo.Root, "Directory.Build.props", "<Project />");
-        var after = await sources.CaptureAsync(repo, Request(SourcePolicy.Dirty), Path.Combine(sandbox.Root, "after"), default);
+        var after = await sources.CaptureAsync(repo, SourcePolicy.Dirty, withBaseline: true, Path.Combine(sandbox.Root, "after"), default);
 
         await Assert.That(after.Candidate.TreeHash).IsNotEqualTo(before.Candidate.TreeHash);
         await Assert.That(after.Baseline!.TreeHash).IsEqualTo(before.Baseline!.TreeHash);
@@ -151,7 +151,7 @@ public class EngineSourcesGitTests
         }
 
         var sources = new EngineSources(new ChildProcesses());
-        await Assert.That(async () => await sources.CaptureAsync(repo, Request(SourcePolicy.Dirty), Path.Combine(sandbox.Root, "rejected"), default))
+        await Assert.That(async () => await sources.CaptureAsync(repo, SourcePolicy.Dirty, withBaseline: true, Path.Combine(sandbox.Root, "rejected"), default))
             .Throws<RunnerException>();
     }
 
@@ -162,7 +162,7 @@ public class EngineSourcesGitTests
         var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root, createBaseline: false);
         var sources = new EngineSources(new ChildProcesses());
         var refs = await fixture.GitAsync("show-ref");
-        await Assert.That(async () => await sources.CaptureAsync(new Repository(fixture.Candidate, fixture.Main), Request(SourcePolicy.Clean),
+        await Assert.That(async () => await sources.CaptureAsync(new Repository(fixture.Candidate, fixture.Main), SourcePolicy.Clean, withBaseline: true,
             Path.Combine(sandbox.Root, "missing-baseline"), default)).Throws<RunnerException>();
         await Assert.That(await fixture.GitAsync("show-ref")).IsEqualTo(refs);
     }
@@ -173,7 +173,7 @@ public class EngineSourcesGitTests
         using var sandbox = new RunnerFixture();
         var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
         var scratch = Path.Combine(sandbox.Root, "job");
-        var snapshots = await new EngineSources(new ChildProcesses()).CaptureAsync(new Repository(fixture.Candidate, fixture.Main), Request(SourcePolicy.Clean), scratch, default);
+        var snapshots = await new EngineSources(new ChildProcesses()).CaptureAsync(new Repository(fixture.Candidate, fixture.Main), SourcePolicy.Clean, withBaseline: true, scratch, default);
         RunnerFixture.Write(fixture.Candidate, "src/Veloce/engine.txt", "after capture");
         var calls = new List<ProcessStartInfo>();
         var source = new EngineSources(new FakeProcesses
@@ -185,11 +185,9 @@ public class EngineSourcesGitTests
                 return Task.FromResult(RunnerFixture.Success);
             }
         });
-        var id = RunId.New();
-        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(), SprtBounds.Create(SprtMode.Gain));
-        var job = await source.PublishAsync(snapshots, id, plan, "win-x64", scratch, _ => { }, default);
+        var engines = await source.PublishAsync(snapshots, "win-x64", scratch, _ => { }, default);
 
-        await Assert.That(job).IsEqualTo(new PreparedJob(id, plan, Path.Combine(scratch, "engines")));
+        await Assert.That(engines).IsEqualTo(Path.Combine(scratch, "engines"));
         await Assert.That(calls.Count).IsEqualTo(2);
         foreach (var (index, kind, expected) in new[] { (0, "candidate", snapshots.Candidate), (1, "baseline", snapshots.Baseline!) })
         {
@@ -205,8 +203,31 @@ public class EngineSourcesGitTests
         await Assert.That(File.ReadAllText(Path.Combine(calls[0].WorkingDirectory, "src/Veloce/engine.txt"))).IsEqualTo("candidate");
     }
 
-    private static RunRequest.HeadToHead Request(SourcePolicy policy) => new(policy, PlayOptions.Create("5+0.05", 100),
-        new Target.Local(), OpeningBooks.EightMoves.Book, new SprtRequest(SprtBounds.Create(SprtMode.Gain), Reuse: true));
+    [Test]
+    public async Task ACandidateCapturedWithoutABaselinePublishesOnlyTheCandidate()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var scratch = Path.Combine(sandbox.Root, "job");
+        var snapshots = await new EngineSources(new ChildProcesses()).CaptureAsync(new Repository(fixture.Candidate, fixture.Main), SourcePolicy.Dirty,
+            withBaseline: false, scratch, default);
+        var outputs = new List<string>();
+        var source = new EngineSources(new FakeProcesses
+        {
+            Stream = (start, _, _) =>
+            {
+                var output = start.ArgumentList[start.ArgumentList.IndexOf("--output") + 1];
+                outputs.Add(output);
+                RunnerFixture.Write(output, "Veloce.Uci", "fake apphost");
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        });
+
+        await source.PublishAsync(snapshots, "linux-x64", scratch, _ => { }, default);
+
+        await Assert.That(snapshots.Baseline).IsNull();
+        await Assert.That(outputs.SequenceEqual([Path.Combine(scratch, "engines", "candidate")])).IsTrue();
+    }
 
     private static string[] ObjectFiles(LinkedGitFixture fixture) =>
         [.. Directory.EnumerateFiles(Path.Combine(fixture.Main, ".git", "objects"), "*", SearchOption.AllDirectories)];
