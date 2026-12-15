@@ -79,6 +79,9 @@ internal sealed class EngineSources(IChildProcesses processes)
         return new SourceSnapshots(candidate, baselineSnapshot);
     }
 
+    public async Task<bool> HasUncommittedEngineInputsAsync(Repository repo, CancellationToken ct) =>
+        (await ReadGitAsync(repo.Root, ct, ["status", "--porcelain", "--untracked-files=normal", "--", .. EnginePaths])).Length > 0;
+
     public async Task<ImmutableArray<string>> EngineCommitsAsync(Repository repo, string from, string to, CancellationToken ct)
     {
         var log = await ReadGitAsync(repo.Root, ct,

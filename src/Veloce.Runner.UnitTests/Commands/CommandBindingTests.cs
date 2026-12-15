@@ -2,6 +2,7 @@ using DotMake.CommandLine;
 using Veloce.Runner.Commands;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Providers.Aws;
+using Veloce.Runner.Speed;
 
 namespace Veloce.Runner.UnitTests.Commands;
 
@@ -74,9 +75,13 @@ public class CommandBindingTests
     {
         var sprt = await BindAsync<SprtCommand>("sprt", option, value);
         var gauntlet = await BindAsync<GauntletCommand>("gauntlet", option, value);
+        var benchSpeed = await BindAsync<BenchSpeedCommand>("bench-speed", option, value);
+        var profile = await BindAsync<ProfileCommand>("profile", option, value);
 
         await Assert.That(() => sprt.BuildRequest()).Throws<UsageException>().WithMessageContaining("require --remote");
         await Assert.That(() => gauntlet.BuildRequest()).Throws<UsageException>().WithMessageContaining("require --remote");
+        await Assert.That(() => benchSpeed.BuildRequest()).Throws<UsageException>().WithMessageContaining("require --remote");
+        await Assert.That(() => profile.BuildRequest()).Throws<UsageException>().WithMessageContaining("require --remote");
     }
 
     [Test]
@@ -262,6 +267,50 @@ public class CommandBindingTests
         await Cli.RunAsync<RootCommand>(["status", "--help"], new CliSettings { Output = output });
 
         var row = output.ToString().Split('\n').Single(line => line.TrimStart().StartsWith("<run-id>", StringComparison.Ordinal));
+        await Assert.That(row).DoesNotContain("[required]");
+    }
+
+    [Test]
+    public async Task BenchSpeedAndProfileBindDefaultsPositionalArgsAndThreads()
+    {
+        var defaultCompare = (await BindAsync<BenchSpeedCommand>("bench-speed")).BuildRequest();
+        await Assert.That(defaultCompare.Runs).IsEqualTo(9);
+        await Assert.That(defaultCompare.Workload).IsEqualTo(new SpeedWorkload.Bench());
+        await Assert.That(defaultCompare.Target is Target.Local).IsTrue();
+
+        var customCompare = (await BindAsync<BenchSpeedCommand>("bench-speed", "15")).BuildRequest();
+        await Assert.That(customCompare.Runs).IsEqualTo(15);
+        await Assert.That(customCompare.Workload).IsEqualTo(new SpeedWorkload.Bench());
+
+        var threaded = (await BindAsync<BenchSpeedCommand>("bench-speed", "--threads", "2", "5")).BuildRequest();
+        await Assert.That(threaded.Runs).IsEqualTo(5);
+        await Assert.That(threaded.Workload).IsEqualTo(new SpeedWorkload.Threaded(2));
+
+        var defaultProfile = (await BindAsync<ProfileCommand>("profile")).BuildRequest();
+        await Assert.That(defaultProfile.Depth).IsEqualTo(12);
+        await Assert.That(defaultProfile.Target is Target.Local).IsTrue();
+
+        var customProfile = (await BindAsync<ProfileCommand>("profile", "9")).BuildRequest();
+        await Assert.That(customProfile.Depth).IsEqualTo(9);
+
+        var zeroRuns = await BindAsync<BenchSpeedCommand>("bench-speed", "0");
+        await Assert.That(() => zeroRuns.BuildRequest()).Throws<UsageException>();
+        var zeroThreads = await BindAsync<BenchSpeedCommand>("bench-speed", "--threads", "0");
+        await Assert.That(() => zeroThreads.BuildRequest()).Throws<UsageException>();
+        var zeroDepth = await BindAsync<ProfileCommand>("profile", "0");
+        await Assert.That(() => zeroDepth.BuildRequest()).Throws<UsageException>();
+    }
+
+    [Test]
+    [Arguments("bench-speed", "<runs>")]
+    [Arguments("profile", "<depth>")]
+    public async Task SpeedCommandHelpShowsPositionalArgumentAsOptional(string command, string token)
+    {
+        var output = new StringWriter();
+
+        await Cli.RunAsync<RootCommand>([command, "--help"], new CliSettings { Output = output });
+
+        var row = output.ToString().Split('\n').Single(line => line.TrimStart().StartsWith(token, StringComparison.Ordinal));
         await Assert.That(row).DoesNotContain("[required]");
     }
 

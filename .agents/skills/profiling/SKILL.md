@@ -1,6 +1,6 @@
 ---
 name: profiling
-description: Use when finding where Veloce spends CPU time during search, before or while making a pure speed change: tracing the bench workload with dotnet-trace and analyzing the .nettrace file with pvanalyze.
+description: Use when finding where Veloce spends CPU time during search, before or while making a pure speed change: tracing the bench workload with EventPipe and analyzing the .nettrace file with dotnet-trace report and pvanalyze.
 ---
 
 # Profiling
@@ -9,10 +9,10 @@ Profile the `bench` workload, fix what the profile shows, and confirm the fix wi
 
 ## Tools
 
-- `just profile` publishes the candidate, runs `Veloce.Uci bench` under `dotnet-trace`, prints the top methods by exclusive time, and prints the trace path under `artifacts/profiles/`. `just profile <depth>` changes the bench depth.
-- `dotnet-trace` and `pvanalyze` are not installed. Run them with `dnx dotnet-trace@10.0.750501 --yes -- <args>` and `dnx pvanalyze@0.0.1 --yes -- <args>`. The first run downloads the package.
+- `just profile` prints a launch plan, publishes the candidate, runs `Veloce.Uci bench 12` from process start with EventPipe environment variables, prints the NNUE kernel, saves the trace under `artifacts/profiles/<timestamp>-local-<kernel>.nettrace`, prints the top 25 methods by exclusive time via `dotnet-trace report`, and prints the trace path. `just profile <depth>` changes the bench depth (default 12 so warm, JIT-optimized search dominates the trace).
+- `dotnet-trace` and `pvanalyze` are not installed. Run them with `dnx dotnet-trace@10.0.750501 --yes -- <args>` and `dnx pvanalyze@0.0.1 --yes -- <args>`. The first run downloads the package. `dotnet-trace` is only used for `report`; trace collection uses EventPipe environment variables directly.
 - `pvanalyze calltree <trace> --caller-callee <method>` shows who calls a hot method and where its time goes. Add `--format json` for output you can parse. Run `pvanalyze --help` for the other commands.
-- `bench` runs in one process, so `dotnet-trace collect -- <engine> bench` traces the search itself. There is no child process to miss.
+- `bench` runs in one process with EventPipe sampling enabled from process start, so the trace captures the search itself with no child process to miss.
 
 ## Pitfalls
 

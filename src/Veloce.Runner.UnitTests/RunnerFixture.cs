@@ -114,6 +114,7 @@ internal sealed class FakeProcesses : IChildProcesses
 {
     public Func<ProcessStartInfo, CancellationToken, string?, Task<CapturedChild>>? Capture { get; init; }
     public Func<ProcessStartInfo, Action<RunLine>, CancellationToken, Task<ChildExit>>? Stream { get; set; }
+    public Func<ProcessStartInfo, IChildConversation>? Conversation { get; init; }
 
     public Task<CapturedChild> CaptureAsync(ProcessStartInfo start, CancellationToken ct, string? standardInput = null) =>
         Capture?.Invoke(start, ct, standardInput) ?? throw Unexpected(start);
@@ -121,6 +122,47 @@ internal sealed class FakeProcesses : IChildProcesses
     public Task<ChildExit> StreamAsync(ProcessStartInfo start, Action<RunLine> onLine, CancellationToken ct) =>
         Stream?.Invoke(start, onLine, ct) ?? throw Unexpected(start);
 
+    public IChildConversation Converse(ProcessStartInfo start) => Conversation?.Invoke(start) ?? throw Unexpected(start);
+
     private static InvalidOperationException Unexpected(ProcessStartInfo start) =>
         new($"Unexpected child: {start.FileName} {string.Join(' ', start.ArgumentList)}");
+}
+
+internal sealed class FakeEngine(Func<string, IEnumerable<string>>? reply = null, IEnumerable<string>? output = null, ChildExit? exit = null)
+    : IChildConversation
+{
+    private readonly Queue<string> pending = new(output ?? []);
+
+    public List<string> Sent { get; } = [];
+    public bool Closed { get; private set; }
+    public bool Disposed { get; private set; }
+    public string StandardError { get; init; } = "";
+
+    public static FakeEngine Uci(long nodes, params long[] nps)
+    {
+        var benches = new Queue<long>(nps);
+        return new FakeEngine(line => line == "bench" ? ["info string searching", $"Bench: {nodes} nodes {benches.Dequeue()} nps"] : []);
+    }
+
+    public Task SendAsync(string line, CancellationToken ct)
+    {
+        Sent.Add(line);
+        foreach (var response in reply?.Invoke(line) ?? [])
+            pending.Enqueue(response);
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> ReadLineAsync(CancellationToken ct) => Task.FromResult(pending.TryDequeue(out var line) ? line : null);
+
+    public Task<ChildExit> CloseAsync(CancellationToken ct)
+    {
+        Closed = true;
+        return Task.FromResult(exit ?? RunnerFixture.Success);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Disposed = true;
+        return ValueTask.CompletedTask;
+    }
 }

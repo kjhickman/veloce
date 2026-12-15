@@ -81,6 +81,40 @@ public class ChildProcessesTests
     }
 
     [Test]
+    public async Task ConverseExchangesLinesAndDrainsStandardErrorOnClose()
+    {
+        Skip.When(OperatingSystem.IsWindows(), "This fixture uses POSIX sh.");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var conversation = new ChildProcesses().Converse(Shell(
+            "read line; printf 'got:%s\\n' \"$line\"; printf 'stderr-note\\n' >&2; exit 3"));
+
+        await conversation.SendAsync("ping", cts.Token);
+        var reply = await conversation.ReadLineAsync(cts.Token);
+        var eof = await conversation.ReadLineAsync(cts.Token);
+        var exit = await conversation.CloseAsync(cts.Token);
+
+        await Assert.That(reply).IsEqualTo("got:ping");
+        await Assert.That(eof).IsNull();
+        await Assert.That(exit).IsEqualTo(new ChildExit(3, null, false));
+        await Assert.That(conversation.StandardError).IsEqualTo("stderr-note");
+    }
+
+    [Test]
+    public async Task ConverseEarlyDisposeKillsRunningChildCleanly()
+    {
+        Skip.When(OperatingSystem.IsWindows(), "This fixture uses POSIX sh.");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        int pid;
+        await using (var conversation = new ChildProcesses().Converse(Shell("printf '%s\\n' \"$$\"; sleep 60")))
+        {
+            var line = await conversation.ReadLineAsync(cts.Token);
+            pid = int.Parse(line!, CultureInfo.InvariantCulture);
+        }
+
+        await Assert.That(IsRunning(pid)).IsFalse();
+    }
+
+    [Test]
     public async Task MissingExecutableReportsOperationalFailure()
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N")));

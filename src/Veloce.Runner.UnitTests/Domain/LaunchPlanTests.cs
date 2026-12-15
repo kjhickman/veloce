@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Providers.Aws;
+using Veloce.Runner.Speed;
 
 namespace Veloce.Runner.UnitTests.Domain;
 
@@ -161,6 +162,20 @@ public class LaunchPlanTests
         await Assert.That(self.IsAlive()).IsTrue();
         await Assert.That((self with { StartedAt = self.StartedAt.AddSeconds(-5) }).IsAlive()).IsFalse();
         await Assert.That(new RunnerProcess(exited.Id, self.StartedAt).IsAlive()).IsFalse();
+    }
+
+    [Test]
+    public async Task SpeedPlanTargetRowsMatchLaunchPlan()
+    {
+        var match = MatchLaunch([]);
+        var speed = new SpeedPlan(Id, "bench-speed", Candidate, false, Baseline, [], [],
+            "9 paired runs, 1 thread, bench over UCI (2 warm-up benches, then 1 timed)",
+            LaunchTarget.From(new Target.Local(), "local", 10));
+
+        var rendered = speed.Render();
+        await Assert.That(rendered[0]).IsEqualTo($"Launch plan: bench-speed {Id}");
+        await Assert.That(rendered[^2]).IsEqualTo("  workload:    9 paired runs, 1 thread, bench over UCI (2 warm-up benches, then 1 timed)");
+        await Assert.That(rendered[^1]).IsEqualTo(match.Render()[^1]);
     }
 
     private static LaunchPlan MatchLaunch(ImmutableArray<string> candidateCommits, ImmutableArray<string> baselineCommits = default) =>

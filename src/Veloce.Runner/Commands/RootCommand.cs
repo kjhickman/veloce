@@ -6,7 +6,7 @@ using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Commands;
 
-[CliCommand(Name = "veloce-runner", Description = "Run Veloce SPRT matches and CCRL Elo gauntlets")]
+[CliCommand(Name = "veloce-runner", Description = "Run Veloce SPRT matches, CCRL Elo gauntlets, speed comparisons and profiles")]
 internal sealed class RootCommand;
 
 internal abstract class TargetOptions(IRemoteProvider remote)

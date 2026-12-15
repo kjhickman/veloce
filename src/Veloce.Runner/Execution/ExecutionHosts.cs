@@ -70,7 +70,7 @@ internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker
             new WorkerEnvironment(fastchess, ordo, book, opponentsDirectory, rid, cores), worker);
     }
 
-    private static string DetectRid()
+    internal static string DetectRid()
     {
         var platform = OperatingSystem.IsMacOS() ? "osx" : OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsLinux() ? "linux" : null;
         var architecture = RuntimeInformation.ProcessArchitecture switch
@@ -85,7 +85,7 @@ internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker
         return $"{platform}-{architecture}";
     }
 
-    private async Task<int> DetectCoresAsync(CancellationToken ct)
+    internal async Task<int> DetectCoresAsync(CancellationToken ct)
     {
         if (OperatingSystem.IsMacOS())
         {

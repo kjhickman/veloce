@@ -8,10 +8,19 @@ namespace Veloce.Runner.Processes;
 internal sealed record ChildExit(int? Code, string? Signal, bool Canceled);
 internal sealed record CapturedChild(ChildExit Exit, string StandardOutput, string StandardError);
 
+internal interface IChildConversation : IAsyncDisposable
+{
+    string StandardError { get; }
+    Task SendAsync(string line, CancellationToken ct);
+    Task<string?> ReadLineAsync(CancellationToken ct);
+    Task<ChildExit> CloseAsync(CancellationToken ct);
+}
+
 internal interface IChildProcesses
 {
     Task<CapturedChild> CaptureAsync(ProcessStartInfo start, CancellationToken ct, string? standardInput = null);
     Task<ChildExit> StreamAsync(ProcessStartInfo start, Action<RunLine> onLine, CancellationToken ct);
+    IChildConversation Converse(ProcessStartInfo start);
 }
 
 internal sealed class ChildProcesses : IChildProcesses
@@ -58,6 +67,119 @@ internal sealed class ChildProcesses : IChildProcesses
         catch (Win32Exception ex)
         {
             throw new RunnerException($"Cannot run '{start.FileName}': {ex.Message}", ex);
+        }
+    }
+
+    public IChildConversation Converse(ProcessStartInfo start)
+    {
+        start.UseShellExecute = false;
+        start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
+        try
+        {
+            return new Conversation(Process.Start(start)!);
+        }
+        catch (Win32Exception ex)
+        {
+            throw new RunnerException($"Cannot run '{start.FileName}': {ex.Message}", ex);
+        }
+    }
+
+    private sealed class Conversation : IChildConversation
+    {
+        private readonly Process process;
+        private readonly CancellationTokenSource errorDrain = new();
+        private readonly Task<string> standardError;
+        private bool disposed;
+
+        public Conversation(Process process)
+        {
+            this.process = process;
+            standardError = ReadStandardErrorAsync(process, errorDrain.Token);
+        }
+
+        public string StandardError => standardError.IsCompletedSuccessfully ? standardError.Result : "";
+
+        public async Task SendAsync(string line, CancellationToken ct)
+        {
+            try
+            {
+                await process.StandardInput.WriteLineAsync(line.AsMemory(), ct);
+                await process.StandardInput.FlushAsync(ct);
+            }
+            catch (IOException ex)
+            {
+                try
+                {
+                    await standardError.WaitAsync(DrainTimeout, ct);
+                }
+                catch (TimeoutException)
+                {
+                }
+
+                throw new RunnerException($"Cannot send '{line}' to '{process.StartInfo.FileName}': {ex.Message} {StandardError}".TrimEnd(), ex);
+            }
+        }
+
+        public Task<string?> ReadLineAsync(CancellationToken ct) => process.StandardOutput.ReadLineAsync(ct).AsTask();
+
+        public async Task<ChildExit> CloseAsync(CancellationToken ct)
+        {
+            process.StandardInput.Close();
+            await process.StandardOutput.ReadToEndAsync(ct);
+            var exit = await process.WaitForExitStatusAsync(ct);
+            await standardError.WaitAsync(ct);
+            return ToChildExit(exit);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (disposed)
+                return;
+
+            disposed = true;
+            if (!process.HasExited)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException) when (process.HasExited)
+                {
+                }
+
+                using var reap = new CancellationTokenSource(DrainTimeout);
+                try
+                {
+                    await process.WaitForExitAsync(reap.Token);
+                }
+                catch (OperationCanceledException) when (reap.IsCancellationRequested)
+                {
+                }
+            }
+
+            errorDrain.Cancel();
+            process.Dispose();
+            try
+            {
+                await standardError.WaitAsync(DrainTimeout);
+            }
+            catch (TimeoutException)
+            {
+            }
+
+            errorDrain.Dispose();
+        }
+
+        private static async Task<string> ReadStandardErrorAsync(Process process, CancellationToken ct)
+        {
+            try
+            {
+                return (await process.StandardError.ReadToEndAsync(ct)).Trim();
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException)
+            {
+                return "";
+            }
         }
     }
 

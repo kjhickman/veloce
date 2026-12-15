@@ -15,17 +15,17 @@ bench:
 bench-check:
     dotnet scripts/bench-check.cs
 
-bench-speed runs="9":
-    dotnet scripts/bench-speed.cs {{runs}}
+bench-speed *args:
+    {{runner}} bench-speed "$@"
 
-bench-speed-threads threads="4" runs="9":
-    dotnet scripts/bench-speed.cs {{runs}} {{threads}}
+bench-speed-threads threads="4" runs="9" *args:
+    {{runner}} bench-speed --threads "$@"
 
 uci *args:
     dotnet scripts/uci.cs "$@"
 
-profile depth="":
-    dotnet scripts/profile.cs {{depth}}
+profile *args:
+    {{runner}} profile "$@"
 
 sprt *args:
     {{runner}} sprt "$@"
