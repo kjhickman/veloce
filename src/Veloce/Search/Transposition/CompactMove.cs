@@ -1,3 +1,4 @@
+using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Primitives;
 
@@ -37,29 +38,41 @@ internal readonly struct CompactMove : IEquatable<CompactMove>
 
     public static bool operator !=(CompactMove left, CompactMove right) => !(left == right);
 
+    private Square From => (Square)(_packed & 0x3F);
+
+    private Square To => (Square)((_packed >> 6) & 0x3F);
+
+    private PromotedPieceType Promotion => (PromotedPieceType)((_packed >> 12) & 0xF);
+
     public Move FindMatchingMove(ReadOnlySpan<Move> moveList, int moveCount)
     {
         if (_packed == 0) return Move.NullMove;
 
-        var from = (Square)(_packed & 0x3F);
-        var to = (Square)((_packed >> 6) & 0x3F);
-        var promotedType = (PromotedPieceType)((_packed >> 12) & 0xF);
-
         for (var i = 0; i < moveCount; i++)
         {
             var move = moveList[i];
-            if (move.From != from || move.To != to)
+            if (move.From != From || move.To != To)
             {
                 continue;
             }
 
-            if (promotedType == PromotedPieceType.None || move.PromotedPieceType == promotedType)
+            if (Promotion == PromotedPieceType.None || move.PromotedPieceType == Promotion)
             {
                 return move;
             }
         }
 
         return Move.NullMove;
+    }
+
+    public Move FindLegalMove(Game game)
+    {
+        if (_packed == 0)
+        {
+            return Move.NullMove;
+        }
+
+        return game.TryGetLegalMove(From, To, Promotion, out var move) ? move : Move.NullMove;
     }
 
     public bool Equals(CompactMove other) => _packed == other._packed;

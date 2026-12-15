@@ -270,7 +270,7 @@ internal sealed class Negamax
         }
 
         var tableMove = _transpositions.TryGet(key, out entry)
-            ? entry.Move.FindMatchingMove(moves, moveCount)
+            ? entry.Move.FindLegalMove(_game)
             : Move.NullMove;
 
         var extendTableMove = false;
