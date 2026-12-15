@@ -11,6 +11,8 @@ internal static class StaticExchange
 
     private static ReadOnlySpan<int> PieceValues => [0, 100, 300, 300, 500, 900, KingValue, 100, 300, 300, 500, 900, KingValue];
 
+    public static int PieceValue(PieceType pieceType) => PieceValues[(int)pieceType];
+
     public static int WriteLosingCaptures(Position position, ReadOnlySpan<Move> moves, Span<Move> losingCaptures)
     {
         var count = 0;

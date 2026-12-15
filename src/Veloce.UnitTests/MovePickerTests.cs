@@ -171,6 +171,16 @@ public class MovePickerTests
     }
 
     [Test]
+    public async Task TryPick_OrdersAKingCaptureAfterACaptureByALesserPiece()
+    {
+        var game = new Game(Fen.Parse("7k/8/8/2p5/1P6/8/3r4/4K3 w - - 0 1"));
+
+        var order = DrainSearch(new Scenario(game, new QuietHistory(), PlyStack.Create(), Move.NullMove)).Select(pick => pick.Move.ToString()).ToArray();
+
+        await Assert.That(order[..2]).IsEquivalentTo(new[] { "b4c5", "e1d2" }, CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task TryPick_PrefersTheQuietThatRefutedTheOpponentsPreviousMove()
     {
         const string afterE4E5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";

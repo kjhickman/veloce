@@ -92,12 +92,6 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
     internal const int LosingCaptureOrderingBaseScore = -200_000;
     private const int TranspositionMoveScore = 1_000_000;
     private const int CaptureOrderingVictimMultiplier = 16;
-    private const int PawnOrderingValue = 100;
-    private const int KnightOrderingValue = 320;
-    private const int BishopOrderingValue = 330;
-    private const int RookOrderingValue = 500;
-    private const int QueenOrderingValue = 900;
-    private const int KingOrderingValue = 20_000;
 
     public Move PickNextRootMove(Span<Move> moves, int startIndex, ReadOnlySpan<Move> losingCaptures, Move tableMove, Move diversifiedRootMove)
     {
@@ -108,7 +102,7 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
     }
 
     internal static int CaptureScore(Move capture) =>
-        GetPieceValue(capture.CapturedPieceType) * CaptureOrderingVictimMultiplier - GetPieceValue(capture.PieceType);
+        StaticExchange.PieceValue(capture.CapturedPieceType) * CaptureOrderingVictimMultiplier - StaticExchange.PieceValue(capture.PieceType);
 
     private int IndexOfBestRootMove(ReadOnlySpan<Move> moves, int startIndex, ReadOnlySpan<Move> losingCaptures, Move tableMove)
     {
@@ -155,19 +149,5 @@ internal sealed class MoveOrderer(QuietHistory history, PlyStack plies)
 
         var (previous, beforePrevious) = plies.PreviousMoves(ply);
         history.RecordCutoff(move, failedQuiets, depth, previous, beforePrevious);
-    }
-
-    private static int GetPieceValue(PieceType pieceType)
-    {
-        return pieceType switch
-        {
-            PieceType.WhitePawn or PieceType.BlackPawn => PawnOrderingValue,
-            PieceType.WhiteKnight or PieceType.BlackKnight => KnightOrderingValue,
-            PieceType.WhiteBishop or PieceType.BlackBishop => BishopOrderingValue,
-            PieceType.WhiteRook or PieceType.BlackRook => RookOrderingValue,
-            PieceType.WhiteQueen or PieceType.BlackQueen => QueenOrderingValue,
-            PieceType.WhiteKing or PieceType.BlackKing => KingOrderingValue,
-            _ => 0,
-        };
     }
 }
