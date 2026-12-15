@@ -54,6 +54,7 @@ internal sealed class Negamax
 
     private readonly TranspositionTable _transpositions;
     private readonly PlyStack _plies;
+    private readonly QuietHistory _history;
     private readonly MoveOrderer _ordering;
     private readonly PawnCorrectionHistory _corrections;
     private readonly AccumulatorStack<PlatformKernel> _accumulators;
@@ -70,6 +71,7 @@ internal sealed class Negamax
     {
         _transpositions = transpositions;
         _plies = PlyStack.Create();
+        _history = history;
         _ordering = new MoveOrderer(history, _plies);
         _corrections = corrections;
         _accumulators = accumulators;
@@ -262,13 +264,6 @@ internal sealed class Negamax
             depth--;
         }
 
-        Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = _game.WriteLegalMoves(moves);
-        if (moveCount == 0)
-        {
-            return EvaluateTerminal(_game, ply);
-        }
-
         var tableMove = _transpositions.TryGet(key, out entry)
             ? entry.Move.FindLegalMove(_game)
             : Move.NullMove;
@@ -301,12 +296,11 @@ internal sealed class Negamax
         var lateMovePruningThreshold = (LateMovePruningBaseThreshold + depth * depth) / (improving ? 1 : 2);
         Span<Move> failedQuiets = stackalloc Move[MaxFailedQuietsTracked];
         var failedQuietCount = 0;
-        Span<ScoredMove> scoredMoves = stackalloc ScoredMove[moveCount];
-        _ordering.ScoreMoves(_game.Position, moves[..moveCount], scoredMoves, tableMove, ply, orderQuiets: true);
+        Span<ScoredMove> pickerBuffer = stackalloc ScoredMove[MovePicker.Capacity];
+        var picker = MovePicker.ForSearch(_game, _history, _plies, pickerBuffer, tableMove, ply);
 
-        for (var i = 0; i < moveCount; i++)
+        while (picker.TryPick(out var move))
         {
-            var move = MoveOrderer.PickNextScoredMove(scoredMoves, i);
             if (move == excludedMove)
             {
                 continue;
@@ -324,7 +318,7 @@ internal sealed class Negamax
                 && move.PromotedPieceType == PromotedPieceType.None
                 && !givesCheck
                 && move != tableMove
-                && (i >= lateMovePruningThreshold
+                && (picker.PickedCount > lateMovePruningThreshold
                     || staticEval + FutilityMargin * depth <= alpha))
             {
                 continue;
@@ -388,6 +382,11 @@ internal sealed class Negamax
             {
                 failedQuiets[failedQuietCount++] = move;
             }
+        }
+
+        if (picker.PickedCount == 0)
+        {
+            return EvaluateTerminal(_game, ply);
         }
 
         if (isSingularSearch)
@@ -540,20 +539,10 @@ internal sealed class Negamax
             }
         }
 
-        Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = inCheck ? _game.WriteLegalMoves(moves) : _game.WriteLegalCaptures(moves);
-        if (moveCount == 0)
+        Span<ScoredMove> pickerBuffer = stackalloc ScoredMove[MovePicker.Capacity];
+        var picker = MovePicker.ForQuiescence(_game, pickerBuffer, inCheck);
+        while (picker.TryPick(out var move))
         {
-            return inCheck ? EvaluateTerminal(_game, ply) : alpha;
-        }
-
-        Span<ScoredMove> scoredMoves = stackalloc ScoredMove[moveCount];
-        var losingCaptureCount = _ordering.ScoreMoves(_game.Position, moves[..moveCount], scoredMoves, Move.NullMove, ply, orderQuiets: false);
-        var searchedMoveCount = inCheck ? moveCount : moveCount - losingCaptureCount;
-
-        for (var i = 0; i < searchedMoveCount; i++)
-        {
-            var move = MoveOrderer.PickNextScoredMove(scoredMoves, i);
             _game.MakeMoveUnchecked(move);
             int score;
             try
@@ -577,7 +566,7 @@ internal sealed class Negamax
             }
         }
 
-        return alpha;
+        return inCheck && picker.PickedCount == 0 ? EvaluateTerminal(_game, ply) : alpha;
     }
 
     public static int EvaluateTerminal(Game game, int ply)
