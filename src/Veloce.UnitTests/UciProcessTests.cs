@@ -1026,8 +1026,11 @@ public class UciProcessTests
         var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(60));
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 
-        var lastLine = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[^1];
-        await Assert.That(Regex.IsMatch(lastLine, "^Bench: \\d+ nodes \\d+ nps$")).IsTrue();
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        await Assert.That(Regex.IsMatch(lines[^1], "^Bench: \\d+ nodes \\d+ nps$")).IsTrue();
+        await Assert.That(lines[^2]).StartsWith("NNUE kernel: ");
+        var kernel = typeof(IKernel).Assembly.GetType($"{typeof(IKernel).Namespace}.{lines[^2]["NNUE kernel: ".Length..]}");
+        await Assert.That(kernel is not null && kernel != typeof(PlatformKernel) && kernel.IsAssignableTo(typeof(IKernel))).IsTrue();
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 

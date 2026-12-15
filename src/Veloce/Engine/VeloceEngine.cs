@@ -54,6 +54,8 @@ public class VeloceEngine
 
     public static int MaximumThreadCount => LazySmpSearch.MaximumThreadCount;
 
+    public static string NnueKernel => PlatformKernel.Name;
+
     public void LoadNetwork(string? path)
     {
         if (path is null)

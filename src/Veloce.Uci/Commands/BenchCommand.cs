@@ -11,6 +11,7 @@ internal static class BenchCommand
             : VeloceEngine.DefaultBenchDepth;
 
         var result = VeloceEngine.Bench(depth);
+        output.WriteLine($"NNUE kernel: {VeloceEngine.NnueKernel}");
         output.WriteLine($"Bench: {result.Nodes} nodes {result.Nps} nps");
     }
 }

@@ -4,6 +4,12 @@ namespace Veloce.Evaluation.Nnue;
 
 internal readonly struct PlatformKernel : IKernel
 {
+    public static string Name =>
+        Vector512.IsHardwareAccelerated ? nameof(Vector512Kernel)
+        : Vector256.IsHardwareAccelerated ? nameof(Vector256Kernel)
+        : Vector128.IsHardwareAccelerated ? nameof(Vector128Kernel)
+        : nameof(ScalarKernel);
+
     public static void UpdateRows(ref HiddenLayer layer, ReadOnlySpan<HiddenLayer> weights, ReadOnlySpan<int> removed, ReadOnlySpan<int> added)
     {
         if (Vector512.IsHardwareAccelerated)
