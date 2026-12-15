@@ -9,7 +9,8 @@ using Veloce.Runner.Execution;
 namespace Veloce.Runner.Remote;
 
 internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot = RemoteLayout.WorkRoot, string imageRoot = RemoteLayout.ImageRoot,
-    string fastchessPath = RemoteLayout.Fastchess, string ordoPath = RemoteLayout.Ordo) : IRemoteWorkerProtocol
+    string fastchessPath = RemoteLayout.Fastchess, string ordoPath = RemoteLayout.Ordo, string runnerPath = RemoteLayout.Worker)
+    : IRemoteWorkerProtocol
 {
     private const int ProtocolVersion = 3;
     private const UnixFileMode FileModeBits = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
@@ -130,8 +131,8 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             plan = job switch
             {
                 { Kind: "headToHead", Gauntlet: null } => new MatchPlan.HeadToHead(schedule, book,
-                    job.Sprt is { } sprt ? SprtBounds.Create(sprt.Mode, sprt.Elo0, sprt.Elo1) : null),
-                { Kind: "gauntlet", Sprt: null, Gauntlet: { } gauntlet } => new MatchPlan.Gauntlet(schedule, book,
+                    job.Sprt is { } sprt ? SprtBounds.Create(sprt.Mode, sprt.Elo0, sprt.Elo1) : null, job.Ponder),
+                { Kind: "gauntlet", Sprt: null, Ponder: false, Gauntlet: { } gauntlet } => new MatchPlan.Gauntlet(schedule, book,
                     await ResolveOpponentsAsync(gauntlet.Opponents, opponentsDirectory, ct), gauntlet.AnchorMode, gauntlet.Simulations),
                 _ => throw new RunnerException("Remote job must contain exactly one matching head-to-head or gauntlet plan.")
             };
@@ -142,7 +143,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         }
 
         var prepared = new PreparedJob(id, plan, Path.Combine(jobRoot, "engines"));
-        var host = new WorkerEnvironment(fastchessPath, ordoPath, RemoteLayout.BookPath(imageRoot, plan.Book), opponentsDirectory,
+        var host = new WorkerEnvironment(fastchessPath, runnerPath, ordoPath, RemoteLayout.BookPath(imageRoot, plan.Book), opponentsDirectory,
             RemoteLayout.EngineRid, Environment.ProcessorCount);
         var evidence = await worker.ExecuteAsync(prepared, host, new EvidenceFiles(jobRoot), onLine, ct);
         return evidence.Receipt.Stop switch
@@ -196,7 +197,8 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
 
     private sealed record WireJob(int ProtocolVersion, int RulesVersion, string RunId, string Kind, WireSchedule Schedule,
         string Book, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WireSprt? Sprt = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WireGauntlet? Gauntlet = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WireGauntlet? Gauntlet = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Ponder = false)
     {
         public static WireJob FromJob(PreparedJob job)
         {
@@ -206,8 +208,9 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
                 schedule.HashMegabytes);
             return match switch
             {
-                MatchPlan.HeadToHead { Sprt: var bounds } => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
-                    "headToHead", wireSchedule, match.Book.Token, Sprt: bounds is null ? null : new WireSprt(bounds.Mode, bounds.Elo0, bounds.Elo1)),
+                MatchPlan.HeadToHead { Sprt: var bounds, Ponder: var ponder } => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion,
+                    job.Id.Value, "headToHead", wireSchedule, match.Book.Token,
+                    Sprt: bounds is null ? null : new WireSprt(bounds.Mode, bounds.Elo0, bounds.Elo1), Ponder: ponder),
                 MatchPlan.Gauntlet gauntlet => new WireJob(RemoteJobProtocol.ProtocolVersion, MatchPlan.RulesVersion, job.Id.Value,
                     "gauntlet", wireSchedule, match.Book.Token, Gauntlet: new WireGauntlet(gauntlet.AnchorMode, gauntlet.Simulations,
                         [.. gauntlet.Roster.Engines.Select(opponent => new WireOpponent(opponent.Id, opponent.PgnName, opponent.ReleaseIdentity,

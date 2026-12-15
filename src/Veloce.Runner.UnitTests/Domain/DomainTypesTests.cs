@@ -173,7 +173,15 @@ public class DomainTypesTests
     [Arguments(0, 0, 1)]
     [Arguments(6, -1, 5)]
     public async Task AutomaticConcurrencyReservesOneCoreAndFitsWholeGames(int cores, int threads, int concurrency) =>
-        await Assert.That(ConcurrencyPolicy.Compute(cores, threads)).IsEqualTo(concurrency);
+        await Assert.That(ConcurrencyPolicy.Compute(cores, threads, ponder: false)).IsEqualTo(concurrency);
+
+    [Test]
+    [Arguments(16, 1, 7)]
+    [Arguments(64, 1, 31)]
+    [Arguments(16, 4, 1)]
+    [Arguments(2, 1, 1)]
+    public async Task PonderingHalvesAutomaticConcurrencyBecauseBothEnginesOfAGameSearch(int cores, int threads, int concurrency) =>
+        await Assert.That(ConcurrencyPolicy.Compute(cores, threads, ponder: true)).IsEqualTo(concurrency);
 
     [Test]
     public async Task RunIdsAreSafeTimestampedNames()

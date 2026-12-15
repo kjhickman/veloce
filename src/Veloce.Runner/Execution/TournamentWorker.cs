@@ -2,13 +2,14 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using Veloce.Runner.Domain;
+using Veloce.Runner.Ponder;
 using Veloce.Runner.Processes;
 using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Execution;
 
 internal sealed record WorkerEnvironment(
-    string FastchessPath, string? OrdoPath, string BookPath, string? OpponentsDirectory, string EngineRid, int Cores);
+    string FastchessPath, string RunnerPath, string? OrdoPath, string BookPath, string? OpponentsDirectory, string EngineRid, int Cores);
 
 internal sealed record WorkerEngine(string PgnName, string ExePath, string WorkingDirectory,
     ImmutableSortedDictionary<string, string> UciOptions);
@@ -104,14 +105,22 @@ internal sealed class TournamentWorker(IChildProcesses processes)
     internal static ProcessStartInfo BuildFastchessStartInfo(MatchPlan plan, IReadOnlyList<WorkerEngine> engines,
         WorkerEnvironment host, EvidenceFiles files)
     {
+        var ponder = plan is MatchPlan.HeadToHead { Ponder: true };
         var args = new List<string>();
         foreach (var engine in engines)
         {
-            args.AddRange(["-engine", $"name={engine.PgnName}", $"cmd={engine.ExePath}", "proto=uci"]);
+            args.AddRange(["-engine", $"name={engine.PgnName}"]);
+            if (ponder)
+                args.AddRange([$"cmd={host.RunnerPath}", $"args={PonderRelay.CommandName} \"{engine.ExePath}\""]);
+            else
+                args.Add($"cmd={engine.ExePath}");
+            args.Add("proto=uci");
             if (!string.IsNullOrEmpty(engine.WorkingDirectory))
                 args.Add($"dir={engine.WorkingDirectory}");
             foreach (var (name, value) in engine.UciOptions)
                 args.Add($"option.{name}={value}");
+            if (ponder)
+                args.Add("option.Ponder=true");
         }
 
         var schedule = plan.Schedule;

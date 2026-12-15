@@ -9,7 +9,7 @@ internal sealed record ReuseKey
     private const NumberStyles EloStyle = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
     public ReuseKey(string candidateTree, string baselineTree, SprtBounds bounds, MatchSchedule schedule,
-        OpeningBook book, string target, string runtime)
+        OpeningBook book, string target, string runtime, bool ponder = false)
     {
         if (!IsTree(candidateTree) || !IsTree(baselineTree))
             throw new ArgumentException("Expected lowercase Git tree hashes for candidate and baseline.");
@@ -23,6 +23,7 @@ internal sealed record ReuseKey
         Book = book;
         Target = target;
         Runtime = runtime;
+        Ponder = ponder;
     }
 
     public string CandidateTree { get; }
@@ -32,11 +33,12 @@ internal sealed record ReuseKey
     public OpeningBook Book { get; }
     public string Target { get; }
     public string Runtime { get; }
+    public bool Ponder { get; }
 
-    public MatchPlan.HeadToHead Plan => new(Schedule, Book, Bounds);
+    public MatchPlan.HeadToHead Plan => new(Schedule, Book, Bounds, Ponder);
 
     public string Format() => string.Create(CultureInfo.InvariantCulture,
-        $"{Prefix}v={MatchPlan.RulesVersion} candidate={CandidateTree} baseline={BaselineTree} mode={ModeToken(Bounds.Mode)} tc={Schedule.TimeControl} rounds={Schedule.Rounds} threads={Schedule.EngineThreads} concurrency={Schedule.Concurrency} hash={Schedule.HashMegabytes} elo0={Bounds.Elo0:0.############################} elo1={Bounds.Elo1:0.############################} book={Book.Token} target={Target} runtime={Runtime}");
+        $"{Prefix}v={MatchPlan.RulesVersion} candidate={CandidateTree} baseline={BaselineTree} mode={ModeToken(Bounds.Mode)} tc={Schedule.TimeControl} rounds={Schedule.Rounds} threads={Schedule.EngineThreads} concurrency={Schedule.Concurrency} hash={Schedule.HashMegabytes}{(Ponder ? " ponder=on" : "")} elo0={Bounds.Elo0:0.############################} elo1={Bounds.Elo1:0.############################} book={Book.Token} target={Target} runtime={Runtime}");
 
     public static bool TryParse(string line, [NotNullWhen(true)] out ReuseKey? key)
     {
@@ -51,6 +53,10 @@ internal sealed record ReuseKey
             if (split <= 0 || !IsToken(token[(split + 1)..]) || !fields.TryAdd(token[..split], token[(split + 1)..]))
                 return false;
         }
+
+        var ponder = fields.Remove("ponder", out var ponderToken);
+        if (ponder && ponderToken != "on")
+            return false;
 
         if (fields.Count != 14
             || fields.GetValueOrDefault("v") != MatchPlan.RulesVersion.ToString(CultureInfo.InvariantCulture)
@@ -74,7 +80,7 @@ internal sealed record ReuseKey
             var bounds = SprtBounds.Create(fields["mode"] == "gain" ? SprtMode.Gain : SprtMode.Nonreg, elo0, elo1);
             key = new ReuseKey(candidate, baseline, bounds,
                 new MatchSchedule(TimeControl.Parse(timeControl), rounds, threads, concurrency, hashMegabytes), OpeningBook.ParseToken(book),
-                target, runtime);
+                target, runtime, ponder);
             return true;
         }
         catch (Exception ex) when (ex is UsageException or ArgumentException)

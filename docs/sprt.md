@@ -37,6 +37,7 @@ The runner fails the run if fastchess fails, if any game ends by illegal move, a
 - The time control is `5+0.05`.
 - Adjudication uses `-resign movecount=3 score=1000 twosided=true` and `-maxmoves 200`. It does not use `-draw`.
 - Concurrency defaults to the host's cores minus one, divided by engine threads. Use `--concurrency` to override it.
+- Pondering is off. `--ponder` turns it on for `sprt` and `match`. fastchess cannot ponder, so each engine runs behind the runner's `__ponder` proxy, which plays the GUI side of pondering. After each move the proxy starts `go ponder` on the expected reply. It sends `ponderhit` when the opponent plays that move, and `stop` followed by the real search when the opponent plays anything else. Both engines of a game then search at once, so automatic concurrency is halved and an explicit `--concurrency` must fit twice the engine threads per game. Ponder and non-ponder SPRT results never reuse each other.
 - Gain SPRT uses `elo0=0 elo1=10 alpha=0.05 beta=0.05 model=normalized`. Tighten the bounds to `[0, 5]` with `--elo1 5` once gains get small.
 - Non-regression SPRT uses `elo0=-10 elo1=0 alpha=0.05 beta=0.05 model=normalized`.
 

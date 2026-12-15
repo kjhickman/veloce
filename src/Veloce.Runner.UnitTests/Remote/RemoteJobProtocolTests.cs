@@ -156,6 +156,7 @@ public class RemoteJobProtocolTests
         {
             await Assert.That(document.RootElement.GetProperty("kind").GetString()).IsEqualTo("headToHead");
             await Assert.That(document.RootElement.TryGetProperty("sprt", out _)).IsFalse();
+            await Assert.That(document.RootElement.TryGetProperty("ponder", out _)).IsFalse();
         }
 
         var calls = new List<ProcessStartInfo>();
@@ -177,6 +178,33 @@ public class RemoteJobProtocolTests
     }
 
     [Test]
+    public async Task APonderMatchCrossesTheWireAndRunsEachEngineBehindTheImageRunner()
+    {
+        using var sandbox = new RunnerFixture();
+        var (sprtJob, work, image) = await PrepareAsync(sandbox, false);
+        var job = sprtJob with { Match = new MatchPlan.HeadToHead(sprtJob.Match.Schedule, sprtJob.Match.Book, Sprt: null, Ponder: true) };
+        var files = await StageAsync(job, work);
+        var calls = new List<ProcessStartInfo>();
+        var protocol = new RemoteJobProtocol(new TournamentWorker(new FakeProcesses
+        {
+            Stream = (start, _, _) =>
+            {
+                calls.Add(start);
+                if (start.ArgumentList[0] != "--compliance")
+                    RunnerFixture.WriteMatch(files, "completed");
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        }), work, image, "image-fastchess", "image-ordo", "image-runner");
+
+        await Assert.That(await protocol.ExecuteAsync(job.Id, _ => { }, default)).IsEqualTo(0);
+
+        var candidate = Path.Combine(files.Root, "engines", "candidate", "Veloce.Uci");
+        await Assert.That(calls[0].ArgumentList.SequenceEqual(["--compliance", candidate])).IsTrue();
+        await Assert.That(calls[2].ArgumentList.Take(4).SequenceEqual(["-engine", "name=candidate", "cmd=image-runner", $"args=__ponder \"{candidate}\""])).IsTrue();
+        await Assert.That(calls[2].ArgumentList.Count(argument => argument == "option.Ponder=true")).IsEqualTo(2);
+    }
+
+    [Test]
     [Arguments("protocolVersion", "Rebuild")]
     [Arguments("rulesVersion", "Rebuild")]
     [Arguments("futureSchema", "Rebuild")]
@@ -192,10 +220,11 @@ public class RemoteJobProtocolTests
     [Arguments("nullSchedule", "Invalid remote job")]
     [Arguments("bookTraversal", "Invalid remote job")]
     [Arguments("epdBookWithPlies", "Invalid remote job")]
+    [Arguments("ponderingGauntlet", "exactly one matching")]
     public async Task RejectsInvalidWireJobBeforeStartingChildren(string mutation, string diagnostic)
     {
         using var sandbox = new RunnerFixture();
-        var gauntlet = mutation is "releaseIdentity" or "pgnName" or "missingBinary";
+        var gauntlet = mutation is "releaseIdentity" or "pgnName" or "missingBinary" or "ponderingGauntlet";
         var (job, work, image) = await PrepareAsync(sandbox, gauntlet);
         var files = await StageAsync(job, work);
         if (mutation == "duplicate")
@@ -223,6 +252,7 @@ public class RemoteJobProtocolTests
                     case "futureSchema": node["protocolVersion"] = 4; node["newJobSchema"] = true; break;
                     case "bookTraversal": node["book"] = "../8moves_v3.pgn:16:" + job.Match.Book.Sha256; break;
                     case "epdBookWithPlies": node["book"] = "8moves_v3.epd:16:" + job.Match.Book.Sha256; break;
+                    case "ponderingGauntlet": node["ponder"] = true; break;
                     default: node[mutation] = 999; break;
                 }
             });

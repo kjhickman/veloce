@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using TUnit.Assertions.Enums;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
@@ -223,6 +224,40 @@ public class TournamentWorkerTests
     }
 
     [Test]
+    public async Task APonderMatchRunsEachVeloceBehindTheRunnerProxyAndChecksComplianceOnTheRawEngine()
+    {
+        using var sandbox = new RunnerFixture();
+        var (files, host, engines, digest) = await SetupAsync(sandbox);
+        var plan = new MatchPlan.HeadToHead(RunnerFixture.Schedule(), RunnerFixture.Book(digest), Sprt: null, Ponder: true);
+        var calls = new List<ProcessStartInfo>();
+        var worker = new TournamentWorker(new FakeProcesses
+        {
+            Stream = (start, _, _) =>
+            {
+                calls.Add(start);
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        });
+
+        var evidence = await worker.ExecuteAsync(new PreparedJob(RunId.New(), plan, engines), host, files, _ => { }, default);
+
+        var candidate = Path.Combine(engines, "candidate");
+        var baseline = Path.Combine(engines, "baseline");
+        string[] engineArgs =
+        [
+            "-engine", "name=candidate", $"cmd={host.RunnerPath}", $"args=__ponder \"{Path.Combine(candidate, "Veloce.Uci")}\"", "proto=uci",
+            $"dir={candidate}", "option.Hash=16", "option.Threads=1", "option.Ponder=true",
+            "-engine", "name=baseline", $"cmd={host.RunnerPath}", $"args=__ponder \"{Path.Combine(baseline, "Veloce.Uci")}\"", "proto=uci",
+            $"dir={baseline}", "option.Hash=16", "option.Threads=1", "option.Ponder=true",
+            "-each"
+        ];
+        await Assert.That(evidence.Receipt.Stop).IsEqualTo(WorkerStop.Finished);
+        await Assert.That(calls[0].ArgumentList.SequenceEqual(["--compliance", Path.Combine(candidate, "Veloce.Uci")])).IsTrue();
+        await Assert.That(calls[1].ArgumentList.SequenceEqual(["--compliance", Path.Combine(baseline, "Veloce.Uci")])).IsTrue();
+        await Assert.That(calls[2].ArgumentList.Take(engineArgs.Length)).IsEquivalentTo(engineArgs, CollectionOrdering.Matching);
+    }
+
+    [Test]
     [Arguments(false, "does not match the pinned SHA-256 of 8moves_v3.pgn")]
     [Arguments(true, "8moves_v3.pgn is not on this host")]
     public async Task WrongOrMissingBookStopsBeforeStartingAnyChild(bool missing, string diagnostic)
@@ -251,7 +286,7 @@ public class TournamentWorkerTests
         RunnerFixture.Write(opponents, "first/first", "fake apphost");
         RunnerFixture.Write(opponents, "second/second", "fake apphost");
         var files = new EvidenceFiles(Directory.CreateDirectory(Path.Combine(sandbox.Root, "result evidence")).FullName);
-        var host = new WorkerEnvironment("fastchess", "ordo", book, opponents, "linux-x64", 8);
+        var host = new WorkerEnvironment("fastchess", "runner", "ordo", book, opponents, "linux-x64", 8);
         return (files, host, engines, await EngineSources.Sha256Async(book, default));
     }
 }

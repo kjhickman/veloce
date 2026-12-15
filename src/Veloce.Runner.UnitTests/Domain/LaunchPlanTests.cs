@@ -128,6 +128,29 @@ public class LaunchPlanTests
     }
 
     [Test]
+    public async Task APonderPlanSaysSoAfterTheTimeControlAndAPlanWrittenBeforePonderStillReads()
+    {
+        using var sandbox = new RunnerFixture();
+        var launch = LaunchPlan.Create(Id, DateTimeOffset.UnixEpoch, RunnerProcess.Current(),
+            new MatchPlan.HeadToHead(RunnerFixture.Schedule(), OpeningBooks.UhoLichess.Book, Sprt: null, Ponder: true),
+            new Target.Local(), "local", 10, concurrencyAuto: true, Candidate, dirty: false, Baseline, [], []);
+
+        var rows = launch.Render();
+        launch.Write(sandbox.Root);
+        var read = LaunchPlan.Read(sandbox.Root, Id)!.Render();
+        var path = Path.Combine(sandbox.Root, LaunchPlan.FileName);
+        var json = File.ReadAllText(path);
+        File.WriteAllText(path, json.Replace(",\"ponder\":true", "", StringComparison.Ordinal));
+        var withoutPonder = LaunchPlan.Read(sandbox.Root, Id);
+
+        await Assert.That(rows[rows.IndexOf("  tc:          5+0.05") + 1]).IsEqualTo("  ponder:      on, both engines");
+        await Assert.That(MatchLaunch([]).Render().Any(row => row.StartsWith("  ponder:", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(read.SequenceEqual(rows)).IsTrue();
+        await Assert.That(json).Contains(",\"ponder\":true");
+        await Assert.That(withoutPonder!.Render().SequenceEqual(rows.Remove("  ponder:      on, both engines"))).IsTrue();
+    }
+
+    [Test]
     [Arguments("missing")]
     [Arguments("not json")]
     [Arguments("unknown property")]

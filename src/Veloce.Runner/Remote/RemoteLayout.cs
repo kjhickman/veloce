@@ -10,6 +10,7 @@ internal static class RemoteLayout
     public const string WorkRoot = "/work";
     public const string ImageRoot = "/opt/veloce";
     public const string Script = ImageRoot + "/remote-job.sh";
+    public const string Worker = ImageRoot + "/worker/Veloce.Runner";
     public const string Fastchess = "/usr/local/bin/fastchess";
     public const string Ordo = "/usr/local/bin/ordo";
     public const string StageWatchdogUnit = "veloce-stage-watchdog";

@@ -136,6 +136,40 @@ public class TournamentRunnerTests
     }
 
     [Test]
+    public async Task APonderSprtHalvesAutomaticConcurrencyAndNeverReusesANonPonderDecision()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var setup = CreateRunner(fixture);
+        var lines = new List<RunLine>();
+
+        await setup.Runner.RunAsync(Request(), _ => { }, default);
+        var pondered = (RunOutcome.Decided)await setup.Runner.RunAsync(Request() with { Ponder = true }, lines.Add, default);
+        var reused = await setup.Runner.RunAsync(Request() with { Ponder = true }, _ => { }, default);
+
+        var printed = lines.Select(line => line.Text).ToList();
+        await Assert.That(pondered.Reused).IsFalse();
+        await Assert.That(printed).Contains("  ponder:      on, both engines");
+        await Assert.That(printed).Contains("  concurrency: 31 (auto)");
+        await Assert.That(reused).IsEqualTo(pondered with { Reused = true });
+        await Assert.That(setup.Host.Executions).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task AnExplicitConcurrencyMustFitBothPonderingEnginesOfEveryGame()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var setup = CreateRunner(fixture);
+        var request = new RunRequest.HeadToHead(SourcePolicy.Clean, PlayOptions.Create("5+0.05", 100, concurrency: 40),
+            new Target.Remote(new TestRemoteSpec()), OpeningBooks.EightMoves.Book, Sprt: null, Ponder: true);
+
+        await Assert.That(async () => await setup.Runner.RunAsync(request, _ => { }, default))
+            .Throws<UsageException>().WithMessageContaining("Concurrency 40 with 1 engine threads and pondering exceeds 64 host cores.");
+        await Assert.That(setup.Host.Executions).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task ARemoteRunFailsBeforePublishingWhenThePinnedImageLacksTheBook()
     {
         using var sandbox = new RunnerFixture();

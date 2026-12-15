@@ -26,20 +26,22 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
             var host = await hosts.ResolveAsync(request, repo, opponents, onLine, ct);
             var profile = host.Profile;
             var play = request.Play;
-            if (play.Concurrency is { } explicitConcurrency && (long)explicitConcurrency * play.EngineThreads > profile.Cores)
-                throw new UsageException($"Concurrency {explicitConcurrency} with {play.EngineThreads} engine threads exceeds {profile.Cores} host cores.");
+            var ponder = request is RunRequest.HeadToHead { Ponder: true };
+            if (play.Concurrency is { } explicitConcurrency
+                && (long)explicitConcurrency * ConcurrencyPolicy.CoresPerGame(play.EngineThreads, ponder) > profile.Cores)
+                throw new UsageException($"Concurrency {explicitConcurrency} with {play.EngineThreads} engine threads{(ponder ? " and pondering" : "")} exceeds {profile.Cores} host cores.");
 
             var schedule = new MatchSchedule(play.TimeControl, play.Rounds, play.EngineThreads,
-                play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads), play.HashMegabytes);
+                play.Concurrency ?? ConcurrencyPolicy.Compute(profile.Cores, play.EngineThreads, ponder), play.HashMegabytes);
             MatchPlan plan;
             ReuseKey? key = null;
             if (request is RunRequest.HeadToHead headToHead)
             {
-                plan = new MatchPlan.HeadToHead(schedule, request.Book, headToHead.Sprt?.Bounds);
+                plan = new MatchPlan.HeadToHead(schedule, request.Book, headToHead.Sprt?.Bounds, ponder);
                 if (headToHead.Sprt is { } sprt)
                 {
                     key = new ReuseKey(snapshots.Candidate.TreeHash, snapshots.Baseline!.TreeHash, sprt.Bounds, schedule,
-                        request.Book, profile.TargetKey, profile.RuntimeKey);
+                        request.Book, profile.TargetKey, profile.RuntimeKey, ponder);
                     if (sprt.Reuse && await results.FindReusableAsync(repo, key, ct) is { } hit)
                     {
                         ct.ThrowIfCancellationRequested();

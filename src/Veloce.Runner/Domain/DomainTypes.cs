@@ -190,8 +190,8 @@ internal abstract record RunRequest
     public Target Target { get; }
     public abstract OpeningBook Book { get; }
 
-    public sealed record HeadToHead(SourcePolicy Source, PlayOptions Play, Target Target, OpeningBook Book, SprtRequest? Sprt)
-        : RunRequest(Source, Play, Target)
+    public sealed record HeadToHead(SourcePolicy Source, PlayOptions Play, Target Target, OpeningBook Book, SprtRequest? Sprt,
+        bool Ponder = false) : RunRequest(Source, Play, Target)
     {
         public override OpeningBook Book { get; } = Book;
     }
@@ -231,8 +231,10 @@ internal sealed record MatchSchedule
 
 internal static class ConcurrencyPolicy
 {
-    public static int Compute(int availableCores, int engineThreads) =>
-        Math.Max(1, (Math.Max(1, availableCores) - 1) / Math.Max(1, engineThreads));
+    public static int Compute(int availableCores, int engineThreads, bool ponder) =>
+        Math.Max(1, (Math.Max(1, availableCores) - 1) / CoresPerGame(engineThreads, ponder));
+
+    public static int CoresPerGame(int engineThreads, bool ponder) => Math.Max(1, engineThreads) * (ponder ? 2 : 1);
 }
 
 internal abstract record MatchPlan
@@ -254,7 +256,7 @@ internal abstract record MatchPlan
         _ => 2 * Schedule.Rounds
     };
 
-    public sealed record HeadToHead(MatchSchedule Schedule, OpeningBook Book, SprtBounds? Sprt)
+    public sealed record HeadToHead(MatchSchedule Schedule, OpeningBook Book, SprtBounds? Sprt, bool Ponder = false)
         : MatchPlan(Schedule, Book);
 
     public sealed record Gauntlet : MatchPlan

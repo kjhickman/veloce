@@ -223,6 +223,15 @@ public class CommandBindingTests
     }
 
     [Test]
+    public async Task PonderIsOffByDefaultAndBindsForSprtAndMatchButNotGauntlet()
+    {
+        await Assert.That((await BindAsync<SprtCommand>("sprt")).BuildRequest().Ponder).IsFalse();
+        await Assert.That((await BindAsync<SprtCommand>("sprt", "--ponder")).BuildRequest().Ponder).IsTrue();
+        await Assert.That((await BindAsync<MatchCommand>("match", "--rounds", "10", "--ponder")).BuildRequest().Ponder).IsTrue();
+        await Assert.That(Cli.Parse<RootCommand>(["gauntlet", "--ponder"]).ParseResult.Errors.Count).IsGreaterThan(0);
+    }
+
+    [Test]
     public async Task MatchRequiresRoundsAndSharesEverySprtDefault()
     {
         await Assert.That(Cli.Parse<RootCommand>(["match"]).ParseResult.Errors.Count).IsGreaterThan(0);

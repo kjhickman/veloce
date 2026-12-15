@@ -112,7 +112,8 @@ internal sealed record LaunchPlan(
     int Concurrency,
     bool ConcurrencyAuto,
     string Book,
-    LaunchTarget Target)
+    LaunchTarget Target,
+    bool Ponder = false)
 {
     public const string FileName = "plan.json";
     public const int CurrentSchemaVersion = 1;
@@ -149,7 +150,8 @@ internal sealed record LaunchPlan(
         return new LaunchPlan(CurrentSchemaVersion, id.Value, now, runner, candidate, dirty, baseline,
             candidateCommits.IsDefault ? [] : candidateCommits, baselineCommits.IsDefault ? [] : baselineCommits,
             sprt, opponents, schedule.Rounds, plan.GameCap, schedule.TimeControl.Value, schedule.EngineThreads,
-            schedule.HashMegabytes, schedule.Concurrency, concurrencyAuto, plan.Book.Token, launchTarget);
+            schedule.HashMegabytes, schedule.Concurrency, concurrencyAuto, plan.Book.Token, launchTarget,
+            plan is MatchPlan.HeadToHead { Ponder: true });
     }
 
     public ImmutableArray<string> Render()
@@ -170,6 +172,8 @@ internal sealed record LaunchPlan(
         Row("threads", Invariant($"{EngineThreads} per engine"));
         Row("hash", Invariant($"{HashMegabytes} MB"));
         Row("tc", TimeControl);
+        if (Ponder)
+            Row("ponder", "on, both engines");
         Row("concurrency", ConcurrencyAuto ? Invariant($"{Concurrency} (auto)") : Invariant($"{Concurrency}"));
         Row("book", OpeningBook.Describe());
         lines.AddRange(Target.Rows());

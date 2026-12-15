@@ -44,6 +44,16 @@ public class ReuseKeyTests
         await Assert.That(Parsed(Key(book: new OpeningBook.Epd("8moves_v3.epd", Book.Sha256)))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(elo0: -4))).IsNotEqualTo(original);
         await Assert.That(Parsed(Key(mode: SprtMode.Gain))).IsNotEqualTo(original);
+        await Assert.That(Parsed(Key(ponder: true))).IsNotEqualTo(original);
+    }
+
+    [Test]
+    public async Task APonderKeyNamesPonderAndRoundTrips()
+    {
+        var key = Key(ponder: true);
+
+        await Assert.That(key.Format()).Contains(" hash=16 ponder=on elo0=-4.5 ");
+        await Assert.That(Parsed(key)).IsEqualTo(key);
     }
 
     [Test]
@@ -70,6 +80,8 @@ public class ReuseKeyTests
     [Arguments("book=8moves_v3.pgn:16:", "book=8moves_v3.pgn:0:")]
     [Arguments("book=8moves_v3.pgn:16:", "book=8moves_v3.epd:16:")]
     [Arguments("book=8moves_v3.pgn:16:", "book=../8moves_v3.pgn:16:")]
+    [Arguments("hash=16", "hash=16 ponder=off")]
+    [Arguments("hash=16", "hash=16 ponder=true")]
     public async Task ReuseKeyRejectsInexactOrInvalidFields(string original, string replacement)
     {
         var invalid = Key().Format().Replace(original, replacement, StringComparison.Ordinal);
@@ -85,7 +97,7 @@ public class ReuseKeyTests
     }
 
     private static ReuseKey Key(int threads = 1, string target = "local", string runtime = Runtime,
-        OpeningBook? book = null, decimal elo0 = -4.5m, SprtMode mode = SprtMode.Nonreg, int hash = 16) =>
+        OpeningBook? book = null, decimal elo0 = -4.5m, SprtMode mode = SprtMode.Nonreg, int hash = 16, bool ponder = false) =>
         new(Candidate, Baseline, SprtBounds.Create(mode, elo0, 0), new MatchSchedule(TimeControl.Parse("5+0.05"),
-            1000, threads, 5, hash), book ?? Book, target, runtime);
+            1000, threads, 5, hash), book ?? Book, target, runtime, ponder);
 }

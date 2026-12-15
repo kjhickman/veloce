@@ -67,8 +67,9 @@ internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker
         }
 
         var book = await books.LocalPathAsync(repo, request.Book, onLine, ct);
+        var runner = Environment.ProcessPath ?? throw new RunnerException("Cannot locate the runner executable.");
         return new LocalHost(new ExecutionProfile(rid, cores, "local", $"{rid}:{fastchessHash[..16]}"),
-            new WorkerEnvironment(fastchess, ordo, book, opponentsDirectory, rid, cores), worker);
+            new WorkerEnvironment(fastchess, runner, ordo, book, opponentsDirectory, rid, cores), worker);
     }
 
     internal static string DetectRid()
