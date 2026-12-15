@@ -28,6 +28,7 @@ internal interface IRemoteProvider
 {
     RemoteSpec ParseTarget(RemoteTargetOptions options);
     IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book);
+    IMachineLease ResolveMachine(RemoteSpec spec, Repository repo);
     Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct);
     Task<IReadOnlyList<RemoteResource>> StatusAsync(CancellationToken ct);
     Task<IReadOnlyList<RemoteResource>> CleanupAsync(RemoteCleanup scope, bool dryRun, CancellationToken ct);

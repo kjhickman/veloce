@@ -25,9 +25,11 @@ public class AwsTypesTests
     }
 
     [Test]
-    public async Task LeaseLifetimeDefaultsToFourHoursAndCapsAtTwelve()
+    public async Task LeaseLifetimeDefaultsToFourHoursForMatchesThirtyMinutesForSpeedAndCapsAtTwelve()
     {
         await Assert.That(LeaseLifetime.Default.Seconds).IsEqualTo(14_400);
+        await Assert.That(LeaseLifetime.SpeedDefault.Seconds).IsEqualTo(1_800);
+        await Assert.That(Ec2InstanceType.ForMatch(null).WorstCaseUsd(LeaseLifetime.SpeedDefault)).IsEqualTo(1.64m);
         await Assert.That(LeaseLifetime.FromSeconds(300).Seconds).IsEqualTo(300);
         await Assert.That(LeaseLifetime.FromSeconds(43_200).Seconds).IsEqualTo(43_200);
         await Assert.That(() => LeaseLifetime.FromSeconds(299)).Throws<UsageException>();

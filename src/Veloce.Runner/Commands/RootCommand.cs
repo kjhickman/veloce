@@ -26,11 +26,11 @@ internal abstract class TargetOptions(IRemoteProvider remote)
     [CliOption(Name = "--ssh-cidr", Required = false, Description = "IPv4 CIDR allowed to SSH (defaults to your public address with /32)")]
     public string? SshCidr { get; set; }
 
-    protected Target GetTarget()
+    protected Target GetTarget(RemoteWorkload workload = RemoteWorkload.Match)
     {
         if (Remote)
             return new Target.Remote(remote.ParseTarget(new RemoteTargetOptions(Machine, Image, MaxSeconds,
-                SshCidr is null ? null : Domain.SshCidr.Parse(SshCidr))));
+                SshCidr is null ? null : Domain.SshCidr.Parse(SshCidr), workload)));
 
         if (Machine is not null || Image is not null || MaxSeconds is not null || SshCidr is not null)
             throw new UsageException("--machine, --image, --max-seconds and --ssh-cidr require --remote.");

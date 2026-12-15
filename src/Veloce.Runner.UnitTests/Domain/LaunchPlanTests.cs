@@ -176,6 +176,19 @@ public class LaunchPlanTests
         await Assert.That(rendered[0]).IsEqualTo($"Launch plan: bench-speed {Id}");
         await Assert.That(rendered[^2]).IsEqualTo("  workload:    9 paired runs, 1 thread, bench over UCI (2 warm-up benches, then 1 timed)");
         await Assert.That(rendered[^1]).IsEqualTo(match.Render()[^1]);
+
+        var remoteTarget = new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.SpeedDefault, null));
+        var remoteMatch = LaunchPlan.Create(Id, DateTimeOffset.UnixEpoch, RunnerProcess.Current(),
+            new MatchPlan.HeadToHead(RunnerFixture.Schedule(), OpeningBooks.UhoLichess.Book, Sprt: null),
+            remoteTarget, "aws:us-east-2:c7a.16xlarge", 64, concurrencyAuto: true, Candidate, dirty: false, Baseline, [], []);
+        var remoteSpeed = new SpeedPlan(Id, "profile", Candidate, false, null, [], [],
+            "bench 12 from process start, EventPipe CPU sampling",
+            LaunchTarget.From(remoteTarget, "aws:us-east-2:c7a.16xlarge", 64));
+
+        var remoteRendered = remoteSpeed.Render();
+        await Assert.That(remoteRendered[^2]).IsEqualTo("  target:      remote aws:us-east-2:c7a.16xlarge, 64 cores");
+        await Assert.That(remoteRendered[^1]).IsEqualTo("  lease limit: 30m 00s (worst-case cost $1.64)");
+        await Assert.That(remoteRendered.TakeLast(2).SequenceEqual(remoteMatch.Render().TakeLast(2))).IsTrue();
     }
 
     private static LaunchPlan MatchLaunch(ImmutableArray<string> candidateCommits, ImmutableArray<string> baselineCommits = default) =>

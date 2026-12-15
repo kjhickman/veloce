@@ -39,22 +39,35 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
         }
     }
 
+    public static async Task<string> PackEnginesAsync(string engineDirectory, bool withBaseline, string archivePath, CancellationToken ct)
+    {
+        await using var bundle = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write);
+        await using var zip = new GZipStream(bundle, CompressionLevel.Fastest);
+        await using var tar = new TarWriter(zip);
+        await WriteEnginesAsync(tar, engineDirectory, withBaseline, "", ct);
+        return archivePath;
+    }
+
     private static async Task<string> PackAsync(PreparedJob job, string scratchDirectory, CancellationToken ct)
     {
         var wire = WireJob.FromJob(job);
-        var engines = new DirectoryInfo(job.EngineDirectory);
-        RequireNotLink(engines);
         var path = Path.Combine(scratchDirectory, $"{job.Id}.bundle.tar.gz");
         await using var bundle = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         await using var zip = new GZipStream(bundle, CompressionLevel.Fastest);
         await using var tar = new TarWriter(zip);
         using var json = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(wire, JsonOptions));
         await tar.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, "job.json") { DataStream = json, Mode = FileModeBits }, ct);
-        await AddEngineAsync("candidate");
-        if (job.Match is MatchPlan.HeadToHead)
-            await AddEngineAsync("baseline");
-
+        await WriteEnginesAsync(tar, job.EngineDirectory, job.Match is MatchPlan.HeadToHead, "engines", ct);
         return path;
+    }
+
+    private static async Task WriteEnginesAsync(TarWriter tar, string engineDirectory, bool withBaseline, string prefix, CancellationToken ct)
+    {
+        var engines = new DirectoryInfo(engineDirectory);
+        RequireNotLink(engines);
+        await AddEngineAsync("candidate");
+        if (withBaseline)
+            await AddEngineAsync("baseline");
 
         async Task AddEngineAsync(string kind)
         {
@@ -63,10 +76,10 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
             if (!File.Exists(Path.Combine(directory.FullName, "Veloce.Uci")))
                 throw new RunnerException($"Published {kind} executable was not found in '{directory.FullName}'.");
 
-            await AddDirectoryAsync(directory, $"engines/{kind}");
+            await AddDirectoryAsync(directory, prefix.Length == 0 ? kind : $"{prefix}/{kind}");
         }
 
-        async Task AddDirectoryAsync(DirectoryInfo directory, string prefix)
+        async Task AddDirectoryAsync(DirectoryInfo directory, string root)
         {
             foreach (var item in directory.EnumerateFileSystemInfos())
             {
@@ -75,7 +88,7 @@ internal sealed class RemoteJobProtocol(TournamentWorker worker, string workRoot
                 if (item.Name is "." or ".." || item.Name.AsSpan().ContainsAny('/', '\\', ':'))
                     throw new RunnerException($"Unsafe bundle entry name '{item.Name}'.");
 
-                var name = $"{prefix}/{item.Name}";
+                var name = $"{root}/{item.Name}";
                 if (item is DirectoryInfo child)
                 {
                     await tar.WriteEntryAsync(new PaxTarEntry(TarEntryType.Directory, name) { Mode = ExecutableModeBits }, ct);

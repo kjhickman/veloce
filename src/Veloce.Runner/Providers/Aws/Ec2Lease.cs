@@ -92,7 +92,7 @@ internal static class CloudInit
             ["systemctl", "enable", "--now", "veloce-deadline.timer"]
         ];
         if (lease.Kind == LeaseKind.Run && now + Ec2Lease.StageWindow < lease.Deadline)
-            commands.Add(["systemd-run", "--unit=veloce-stage-watchdog",
+            commands.Add(["systemd-run", $"--unit={RemoteLayout.StageWatchdogUnit}",
                 $"--on-active={Ec2Lease.StageWindow.TotalSeconds.ToString(CultureInfo.InvariantCulture)}s", "/usr/sbin/shutdown", "-P", "now"]);
 
         return "#cloud-config\n" + JsonSerializer.Serialize(new

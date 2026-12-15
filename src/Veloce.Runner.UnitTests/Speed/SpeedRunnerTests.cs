@@ -3,7 +3,10 @@ using System.Diagnostics;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
+using Veloce.Runner.Providers.Aws;
+using Veloce.Runner.Remote;
 using Veloce.Runner.Speed;
+using Veloce.Runner.UnitTests.Providers.Aws;
 using Veloce.Runner.UnitTests.Workspace;
 using Veloce.Runner.Workspace;
 
@@ -235,11 +238,189 @@ public class SpeedRunnerTests
         return lines.Select(line => line.Text).ToList();
     }
 
-    private static SpeedRunner CreateRunner(IChildProcesses commands, TimeProvider clock) => new(
-        new EngineSources(commands),
-        new ExecutionHosts(commands, new TournamentWorker(commands), new UnusedRemoteProvider(),
-            new OpeningBookStore(new HttpClient(), clock, OpeningBooks.All)),
-        commands, clock);
+    [Test]
+    public async Task RemoteSpeedRunFailsBeforePublishingOrLeasingWhenNoImageIsPinned()
+    {
+        using var sandbox = new RunnerFixture();
+        using var aws = new AwsFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var realGit = new ChildProcesses();
+        var publishes = 0;
+        var commands = new FakeProcesses
+        {
+            Capture = (start, ct, input) =>
+            {
+                if (start.ArgumentList.Contains("--show-toplevel"))
+                {
+                    start.WorkingDirectory = fixture.Candidate;
+                    start.ArgumentList[1] = fixture.Candidate;
+                }
+
+                return realGit.CaptureAsync(start, ct, input);
+            },
+            Stream = (_, _, _) =>
+            {
+                publishes++;
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        };
+        var spec = aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, null, null, RemoteWorkload.Speed));
+        var lines = new List<RunLine>();
+
+        await Assert.That(async () => await CreateRunner(commands, new FixedClock(FixedNow), aws.Provider)
+            .RunAsync(new SpeedRequest.Compare(new SpeedWorkload.Bench(), 3, new Target.Remote(spec)), lines.Add, default))
+            .Throws<UsageException>();
+
+        await Assert.That(publishes).IsEqualTo(0);
+        await Assert.That(lines.Count).IsEqualTo(0);
+        await Assert.That(aws.Calls.Count).IsEqualTo(0);
+        await Assert.That(aws.HttpRequests).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task RemoteProfilePrintsPlanBeforePublishAndLeaseFetchesBeforeReleaseAndReportsAfterRelease()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var clock = new FixedClock(FixedNow);
+        var events = new List<string>();
+        var lines = new List<RunLine>();
+        var realGit = new ChildProcesses();
+        var ssh = new SshEndpoint("198.51.100.20", Path.Combine(sandbox.Root, "client"), Path.Combine(sandbox.Root, "known_hosts"));
+        var remoteMachine = new RemoteMachine(ssh, FixedNow.AddMinutes(27), "c7a.16xlarge", "i-0123456789abcdef0 (us-east-2a)");
+        RunId? leasedRunId = null;
+        string? publishedRid = null;
+        var commands = new FakeProcesses
+        {
+            Capture = (start, ct, input) =>
+            {
+                if (start.FileName == "scp")
+                {
+                    if (start.ArgumentList[^1].StartsWith("ubuntu@", StringComparison.Ordinal))
+                    {
+                        events.Add("upload");
+                        return Task.FromResult(new CapturedChild(RunnerFixture.Success, "", ""));
+                    }
+
+                    events.Add("fetch");
+                    File.WriteAllText(start.ArgumentList[^1], "remote-nettrace");
+                    return Task.FromResult(new CapturedChild(RunnerFixture.Success, "", ""));
+                }
+
+                if (start.FileName == "ssh")
+                {
+                    var cmd = start.ArgumentList[^1];
+                    events.Add(cmd == RemoteLayout.StopStageWatchdog ? "stop-watchdog" : "extract");
+                    return Task.FromResult(new CapturedChild(RunnerFixture.Success, "", ""));
+                }
+
+                if (start.ArgumentList.Contains("--show-toplevel"))
+                {
+                    start.WorkingDirectory = fixture.Candidate;
+                    start.ArgumentList[1] = fixture.Candidate;
+                }
+
+                return realGit.CaptureAsync(start, ct, input);
+            },
+            Stream = (start, onLine, _) =>
+            {
+                if (start.FileName == "dotnet" && start.ArgumentList[0] == "publish")
+                {
+                    events.Add("publish");
+                    publishedRid = start.ArgumentList[start.ArgumentList.IndexOf("--runtime") + 1];
+                    RunnerFixture.Write(start.ArgumentList[start.ArgumentList.IndexOf("--output") + 1], "Veloce.Uci", "linux-apphost");
+                    return Task.FromResult(RunnerFixture.Success);
+                }
+
+                if (start.FileName == "dotnet" && start.ArgumentList[0] == "tool")
+                {
+                    events.Add("report");
+                    onLine(new RunLine("Top 25 Remote Methods", false));
+                    return Task.FromResult(RunnerFixture.Success);
+                }
+
+                throw new InvalidOperationException($"Unexpected stream: {start.FileName}");
+            },
+            Conversation = _ =>
+            {
+                events.Add("profile");
+                return new FakeEngine(output: ["NNUE kernel: Vector512Kernel", "Bench: 323850 nodes 2500000 nps"]);
+            }
+        };
+        var provider = new RecordingRemoteProvider(
+            new ExecutionProfile("linux-x64", 64, "aws:us-east-2:c7a.16xlarge", "ami-0123456789abcdef0"),
+            async (id, body, ct) =>
+            {
+                leasedRunId = id;
+                events.Add("lease-start");
+                try
+                {
+                    return await body(remoteMachine, ct);
+                }
+                finally
+                {
+                    events.Add("lease-release");
+                }
+            });
+        var spec = new AwsSpec(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.SpeedDefault, null);
+
+        await CreateRunner(commands, clock, provider).RunAsync(new SpeedRequest.Profile(12, new Target.Remote(spec)), line =>
+        {
+            if (line.Text.StartsWith("Launch plan:", StringComparison.Ordinal))
+                events.Add("plan");
+            lines.Add(line);
+        }, default);
+
+        var printed = lines.Select(line => line.Text).ToList();
+        var expectedTrace = Path.Combine(fixture.Candidate, "artifacts", "profiles",
+            $"{clock.GetLocalNow():yyyyMMdd-HHmmss}-c7a.16xlarge-Vector512Kernel.nettrace");
+        await Assert.That(events.SequenceEqual([
+            "plan", "publish", "lease-start", "upload", "extract", "stop-watchdog", "profile", "fetch", "lease-release", "report"
+        ])).IsTrue();
+        await Assert.That(publishedRid).IsEqualTo("linux-x64");
+        await Assert.That(printed[0]).IsEqualTo($"Launch plan: profile {leasedRunId}");
+        await Assert.That(printed).Contains("  target:      remote aws:us-east-2:c7a.16xlarge, 64 cores");
+        await Assert.That(printed).Contains("  lease limit: 30m 00s (worst-case cost $1.64)");
+        await Assert.That(printed).Contains("machine: c7a.16xlarge i-0123456789abcdef0 (us-east-2a), NNUE kernel Vector512Kernel");
+        await Assert.That(printed.Any(line => line.Contains("different runner inputs", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(printed[^1]).IsEqualTo($"trace: {expectedTrace}");
+        await Assert.That(await File.ReadAllTextAsync(expectedTrace)).IsEqualTo("remote-nettrace");
+    }
+
+    private static SpeedRunner CreateRunner(IChildProcesses commands, TimeProvider clock, IRemoteProvider? remote = null)
+    {
+        var provider = remote ?? new UnusedRemoteProvider();
+        return new(
+            new EngineSources(commands),
+            new ExecutionHosts(commands, new TournamentWorker(commands), provider,
+                new OpeningBookStore(new HttpClient(), clock, OpeningBooks.All)),
+            provider, commands, clock);
+    }
+
+    private sealed class RecordingRemoteProvider(ExecutionProfile profile,
+        Func<RunId, Func<RemoteMachine, CancellationToken, Task<string?>>, CancellationToken, Task<string?>> withMachine)
+        : IRemoteProvider, IMachineLease
+    {
+        public ExecutionProfile Profile => profile;
+        public RemoteSpec ParseTarget(RemoteTargetOptions options) => throw new NotSupportedException();
+        public IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book) => throw new NotSupportedException();
+        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo) => this;
+        public Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<RemoteResource>> StatusAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<RemoteResource>> CleanupAsync(RemoteCleanup scope, bool dryRun, CancellationToken ct) => throw new NotSupportedException();
+
+        public async Task<T> WithMachineAsync<T>(RunId id, Func<RemoteMachine, CancellationToken, Task<T>> body, Action<RunLine> onLine,
+            CancellationToken ct)
+        {
+            T result = default!;
+            await withMachine(id, async (machine, leaseCt) =>
+            {
+                result = await body(machine, leaseCt);
+                return null;
+            }, ct);
+            return result;
+        }
+    }
 
     private sealed class FakeBenchMachine(string name, string label,
         Func<EngineSide, ImmutableArray<string>, IReadOnlyDictionary<string, string>?, IChildConversation> start,
@@ -262,6 +443,7 @@ public class SpeedRunnerTests
     {
         public RemoteSpec ParseTarget(RemoteTargetOptions options) => throw new NotSupportedException();
         public IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book) => throw new NotSupportedException();
+        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo) => throw new NotSupportedException();
         public Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<RemoteResource>> StatusAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<RemoteResource>> CleanupAsync(RemoteCleanup scope, bool dryRun, CancellationToken ct) => throw new NotSupportedException();

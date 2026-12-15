@@ -302,6 +302,21 @@ public class CommandBindingTests
     }
 
     [Test]
+    public async Task RemoteSpeedCommandsDefaultToThirtyMinuteLeaseAndAllowOverrides()
+    {
+        var expectedDefault = new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.SpeedDefault, null));
+        var remoteCompare = (await BindAsync<BenchSpeedCommand>("bench-speed", "--remote")).BuildRequest();
+        var remoteProfile = (await BindAsync<ProfileCommand>("profile", "--remote")).BuildRequest();
+        var customProfile = (await BindAsync<ProfileCommand>("profile", "10", "--remote", "--max-seconds", "900")).BuildRequest();
+
+        await Assert.That(remoteCompare.Target).IsEqualTo(expectedDefault);
+        await Assert.That(remoteProfile.Target).IsEqualTo(expectedDefault);
+        await Assert.That(customProfile.Depth).IsEqualTo(10);
+        await Assert.That(customProfile.Target)
+            .IsEqualTo(new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.FromSeconds(900), null)));
+    }
+
+    [Test]
     [Arguments("bench-speed", "<runs>")]
     [Arguments("profile", "<depth>")]
     public async Task SpeedCommandHelpShowsPositionalArgumentAsOptional(string command, string token)

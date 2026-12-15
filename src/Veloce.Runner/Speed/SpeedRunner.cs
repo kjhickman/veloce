@@ -8,7 +8,7 @@ using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.Speed;
 
-internal sealed class SpeedRunner(EngineSources sources, ExecutionHosts hosts, IChildProcesses processes, TimeProvider time)
+internal sealed class SpeedRunner(EngineSources sources, ExecutionHosts hosts, IRemoteProvider remote, IChildProcesses processes, TimeProvider time)
 {
     public const string DotnetTrace = "dotnet-trace@10.0.750501";
     private const int ReportedMethods = 25;
@@ -17,31 +17,23 @@ internal sealed class SpeedRunner(EngineSources sources, ExecutionHosts hosts, I
     public async Task RunAsync(SpeedRequest request, Action<RunLine> onLine, CancellationToken ct)
     {
         var repo = await sources.FindRepositoryAsync(Environment.CurrentDirectory, ct);
-        var profile = await request.Target.Match(
-            local: _ => LocalProfileAsync(ct),
-            remote: _ => throw new UsageException("Speed runs on a remote machine are not supported yet."));
+        SpeedHost host = await request.Target.Match<Task<SpeedHost>>(
+            local: async _ => new SpeedHost.Local(await LocalProfileAsync(ct)),
+            remote: target => Task.FromResult<SpeedHost>(new SpeedHost.Remote(remote.ResolveMachine(target.Spec, repo))));
         var scratch = Directory.CreateTempSubdirectory("veloce-speed-");
         try
         {
             var snapshots = await sources.CaptureAsync(repo, SourcePolicy.Dirty, withBaseline: request is SpeedRequest.Compare, scratch.FullName, ct);
             var fens = request is SpeedRequest.Compare { Workload: SpeedWorkload.Threaded }
                 ? BenchProcedures.ReadBenchPositions(snapshots.Candidate.Root) : [];
-            var plan = await PlanAsync(request, repo, snapshots, profile, fens.Length, ct);
+            var plan = await PlanAsync(request, repo, snapshots, host.Profile, fens.Length, ct);
             foreach (var line in plan.Render())
                 Print(onLine, line);
 
-            var engines = await sources.PublishAsync(snapshots, profile.EngineRid, scratch.FullName, onLine, ct);
-            var machine = new LocalBenchMachine(processes, engines, scratch.FullName, profile.EngineRid);
-            switch (request)
-            {
-                case SpeedRequest.Compare compare:
-                    await CompareAsync(machine, compare, fens, onLine, ct);
-                    break;
-                case SpeedRequest.Profile profiled:
-                    var trace = await ProfileAsync(machine, profiled, Path.Combine(repo.Root, "artifacts", "profiles"), onLine, ct);
-                    await ReportAsync(trace, onLine, ct);
-                    break;
-            }
+            var engines = await sources.PublishAsync(snapshots, host.Profile.EngineRid, scratch.FullName, onLine, ct);
+            var trace = await ExecuteOnHostAsync(host, plan.Id, engines, scratch.FullName, request, repo, fens, onLine, ct);
+            if (trace is not null)
+                await ReportAsync(trace, onLine, ct);
         }
         finally
         {
@@ -54,6 +46,40 @@ internal sealed class SpeedRunner(EngineSources sources, ExecutionHosts hosts, I
                 onLine(new RunLine($"Cannot remove scratch directory '{scratch.FullName}': {ex.Message}", true));
             }
         }
+    }
+
+    private Task<string?> ExecuteOnHostAsync(SpeedHost host, RunId id, string engines, string scratch, SpeedRequest request,
+        Repository repo, ImmutableArray<string> fens, Action<RunLine> onLine, CancellationToken ct)
+    {
+        return host switch
+        {
+            SpeedHost.Local => RunOnMachineAsync(new LocalBenchMachine(processes, engines, scratch, host.Profile.EngineRid), ct),
+            SpeedHost.Remote remoteHost => remoteHost.Lease.WithMachineAsync(id,
+                (machine, leaseCt) => SshBenchMachine.RunAsync(processes, time, machine, id, engines, request is SpeedRequest.Compare,
+                    scratch, RunOnMachineAsync, leaseCt),
+                onLine, ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(host))
+        };
+
+        async Task<string?> RunOnMachineAsync(IBenchMachine machine, CancellationToken runCt)
+        {
+            switch (request)
+            {
+                case SpeedRequest.Compare compare:
+                    await CompareAsync(machine, compare, fens, onLine, runCt);
+                    return null;
+                case SpeedRequest.Profile profiled:
+                    return await ProfileAsync(machine, profiled, Path.Combine(repo.Root, "artifacts", "profiles"), onLine, runCt);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(request));
+            }
+        }
+    }
+
+    private abstract record SpeedHost(ExecutionProfile Profile)
+    {
+        public sealed record Local(ExecutionProfile Profile) : SpeedHost(Profile);
+        public sealed record Remote(IMachineLease Lease) : SpeedHost(Lease.Profile);
     }
 
     private async Task<ExecutionProfile> LocalProfileAsync(CancellationToken ct)

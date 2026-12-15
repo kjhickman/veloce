@@ -71,5 +71,61 @@ public class AwsProviderTests
         var repo = new Repository(sandbox.Root, sandbox.Root);
 
         await Assert.That(() => aws.Provider.Resolve(new TestRemoteSpec(), repo, OpeningBooks.EightMoves.Book)).Throws<ArgumentException>();
+        await Assert.That(() => aws.Provider.ResolveMachine(new TestRemoteSpec(), repo)).Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task SpeedWorkloadDefaultsToThirtyMinuteLeaseAndDollarSixtyFourWorstCase()
+    {
+        using var aws = new AwsFixture();
+        var speed = (AwsSpec)aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, null, null, RemoteWorkload.Speed));
+        var custom = (AwsSpec)aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, 600, null, RemoteWorkload.Speed));
+        var match = (AwsSpec)aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, null, null, RemoteWorkload.Match));
+
+        await Assert.That(speed.LeaseSeconds).IsEqualTo(1_800);
+        await Assert.That(speed.WorstCaseUsd).IsEqualTo(1.64m);
+        await Assert.That(custom.LeaseSeconds).IsEqualTo(600);
+        await Assert.That(match.LeaseSeconds).IsEqualTo(14_400);
+        await Assert.That(match.WorstCaseUsd).IsEqualTo(13.14m);
+    }
+
+    [Test]
+    public async Task ResolveMachineFailsBeforeAnyAwsCallWithoutAPinnedImage()
+    {
+        using var sandbox = new RunnerFixture();
+        using var aws = new AwsFixture();
+        var repo = new Repository(sandbox.Root, sandbox.Root);
+        var spec = aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, null, null, RemoteWorkload.Speed));
+
+        await Assert.That(() => aws.Provider.ResolveMachine(spec, repo)).Throws<UsageException>();
+        await Assert.That(aws.Calls.Count).IsEqualTo(0);
+        await Assert.That(aws.HttpRequests).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ResolveMachineLeasesARunInstanceFromThePinnedImage()
+    {
+        using var sandbox = new RunnerFixture();
+        using var aws = new AwsFixture();
+        var repo = new Repository(sandbox.Root, sandbox.Root);
+        RunnerFixture.Write(sandbox.Root, "artifacts/runner/images/aws/us-east-2.json",
+            $$"""{"image":"{{AwsFixture.Image}}","sourceHash":"stale-hash","books":[]}""");
+        var spec = aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, null, null, RemoteWorkload.Speed));
+        var lease = aws.Provider.ResolveMachine(spec, repo);
+        await Assert.That(lease.Profile.EngineRid).IsEqualTo("linux-x64");
+        await Assert.That(lease.Profile.Cores).IsEqualTo(64);
+        await Assert.That(lease.Profile.TargetKey).IsEqualTo("aws:us-east-2:c7a.16xlarge");
+        await Assert.That(aws.Calls.Count).IsEqualTo(0);
+
+        var observed = await lease.WithMachineAsync(AwsFixture.Id, (machine, _) => Task.FromResult(machine), aws.Lines.Add, default);
+
+        await Assert.That(observed.MachineType).IsEqualTo("c7a.16xlarge");
+        await Assert.That(observed.Instance).IsEqualTo($"{AwsFixture.Instance} (us-east-2a)");
+        await Assert.That(observed.AttachDeadline).IsEqualTo(AwsFixture.Now.AddSeconds(1_800) - Ec2Lease.AttachMargin);
+        using var launch = JsonDocument.Parse(aws.Launches.Single().Json);
+        await Assert.That(launch.RootElement.GetProperty("ImageId").GetString()).IsEqualTo(AwsFixture.Image);
+        await Assert.That(aws.Launches.Single().Json).Contains("veloce-run-");
+        await Assert.That(aws.Index("terminate-instances")).IsGreaterThan(aws.Index("run-instances"));
+        await Assert.That(aws.Lines.Any(line => line.Text.Contains("different runner inputs", StringComparison.Ordinal))).IsFalse();
     }
 }

@@ -37,12 +37,14 @@ internal sealed record Ec2InstanceType
 internal sealed record LeaseLifetime
 {
     public const int DefaultSeconds = 14_400;
+    public const int SpeedDefaultSeconds = 1_800;
     public const int MinSeconds = 300;
     public const int MaxSeconds = 43_200;
 
     private LeaseLifetime(int seconds) => Seconds = seconds;
 
     public static LeaseLifetime Default { get; } = new(DefaultSeconds);
+    public static LeaseLifetime SpeedDefault { get; } = new(SpeedDefaultSeconds);
 
     public int Seconds { get; }
 

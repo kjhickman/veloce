@@ -1,10 +1,10 @@
 # Running on a remote machine
 
-The runner can stream an SPRT, match or gauntlet from a leased remote machine. A provider leases the machine, and the runner image on that machine plays the games. The current provider is AWS EC2. Its setup and limits are in [Current provider: AWS EC2](#current-provider-aws-ec2).
+The runner can run an SPRT, match, gauntlet, speed comparison or profile on a leased remote machine. A provider leases the machine, and the runner image hosts the run. The current provider is AWS EC2. Its setup and limits are in [Current provider: AWS EC2](#current-provider-aws-ec2).
 
 ## Running
 
-Run `just remote build-image` once per checkout to bake and pin the runner image. Then add `--remote` to `just sprt`, `just match` or `just gauntlet` (see `docs/sprt.md` and `docs/gauntlet.md`).
+Run `just remote build-image` once per checkout to bake and pin the runner image. Then add `--remote` to `just sprt`, `just match`, `just gauntlet`, `just bench-speed`, `just bench-speed-threads <threads> <runs>` or `just profile` (see `docs/sprt.md`, `docs/gauntlet.md`, `docs/bench.md` and `docs/multi-threaded.md`).
 
 A remote run accepts these options:
 
@@ -17,7 +17,7 @@ A run that passes one of these options without `--remote` fails. `--no-reuse` is
 
 ## Runner image
 
-Rebuild the image with `just remote build-image` when the worker, the opening book catalog in `src/Veloce.Runner/Domain/OpeningBooks.cs`, or the packaged engine releases change. The bake downloads and verifies every pinned book, and a run fails before leasing if the pinned image lacks its book.
+Rebuild the image with `just remote build-image` when the worker, the opening book catalog in `src/Veloce.Runner/Domain/OpeningBooks.cs`, or the packaged engine releases change. The bake downloads and verifies every pinned book, and a match run fails before leasing if the pinned image lacks its book. Remote `bench-speed` and `profile` upload self-contained engine binaries over SSH and do not run the worker, so they do not require rebuilding the image.
 
 ## Cleanup
 
@@ -52,7 +52,7 @@ The Standard vCPU quota must fit the default match host and the `t3.medium` buil
 
 ### Lease lifetime
 
-Leases default to 14,400 seconds, and `--max-seconds` accepts 300 to 43,200.
+Match leases (`sprt`, `match`, `gauntlet`) default to 14,400 seconds, speed leases (`bench-speed`, `profile`) default to 1,800 seconds, and `--max-seconds` accepts 300 to 43,200.
 
 ### Cleanup
 

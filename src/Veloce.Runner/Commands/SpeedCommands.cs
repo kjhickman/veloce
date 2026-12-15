@@ -1,4 +1,5 @@
 using DotMake.CommandLine;
+using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
 using Veloce.Runner.Speed;
 
@@ -20,7 +21,7 @@ internal sealed class BenchSpeedCommand(SpeedRunner runner, IRemoteProvider remo
         return 0;
     }
 
-    internal SpeedRequest.Compare BuildRequest() => new(SpeedWorkload.From(Threads), Runs, GetTarget());
+    internal SpeedRequest.Compare BuildRequest() => new(SpeedWorkload.From(Threads), Runs, GetTarget(RemoteWorkload.Speed));
 }
 
 [CliCommand(Name = "profile", Parent = typeof(RootCommand),
@@ -36,5 +37,5 @@ internal sealed class ProfileCommand(SpeedRunner runner, IRemoteProvider remote)
         return 0;
     }
 
-    internal SpeedRequest.Profile BuildRequest() => new(Depth, GetTarget());
+    internal SpeedRequest.Profile BuildRequest() => new(Depth, GetTarget(RemoteWorkload.Speed));
 }

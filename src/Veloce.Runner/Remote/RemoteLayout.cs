@@ -12,6 +12,8 @@ internal static class RemoteLayout
     public const string Script = ImageRoot + "/remote-job.sh";
     public const string Fastchess = "/usr/local/bin/fastchess";
     public const string Ordo = "/usr/local/bin/ordo";
+    public const string StageWatchdogUnit = "veloce-stage-watchdog";
+    public const string StopStageWatchdog = "sudo -n /usr/bin/systemctl stop " + StageWatchdogUnit + ".timer";
 
     public static string StagedUpload(RunId id, int attempt) =>
         string.Create(CultureInfo.InvariantCulture, $"{WorkRoot}/{id}.{attempt}.tar.gz.partial");
