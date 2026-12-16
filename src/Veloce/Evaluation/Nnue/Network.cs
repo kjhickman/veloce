@@ -9,6 +9,7 @@ internal sealed class Network
     public const int OutputBucketCount = 8;
     public const int QA = 255;
     public const int QB = 64;
+    public const short MaxOutputWeight = short.MaxValue / QA;
     public const int EvalScale = (int)(TrainingEvalScale * GainOverFittedScale / OutputPerPestoCentipawn + 0.5);
     public const int FileLength = (OutputBiasOffset + OutputBucketCount * sizeof(short) + FileAlignment - 1) / FileAlignment * FileAlignment;
 
@@ -52,9 +53,23 @@ internal sealed class Network
         }
 
         var bytes = buffer.GetBuffer().AsSpan(0, FileLength);
+        var layers = MemoryMarshal.Cast<byte, HiddenLayer>(bytes[..OutputBiasOffset]);
+        ValidateOutputWeights(layers[(InputCount + 1)..]);
         return new Network(
-            MemoryMarshal.Cast<byte, HiddenLayer>(bytes[..OutputBiasOffset]),
+            layers,
             MemoryMarshal.Cast<byte, short>(bytes.Slice(OutputBiasOffset, OutputBucketCount * sizeof(short))));
+    }
+
+    private static void ValidateOutputWeights(ReadOnlySpan<HiddenLayer> outputLayers)
+    {
+        foreach (var weight in MemoryMarshal.Cast<HiddenLayer, short>(outputLayers))
+        {
+            if (weight < -MaxOutputWeight || weight > MaxOutputWeight)
+            {
+                throw new InvalidDataException(
+                    $"NNUE output weight {weight} is outside the supported bound of +/-{MaxOutputWeight}.");
+            }
+        }
     }
 
     private static Network LoadEmbedded()

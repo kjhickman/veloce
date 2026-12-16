@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
@@ -66,14 +67,15 @@ public class AccumulatorStackTests
     [Test]
     [Arguments((short)127)]
     [Arguments((short)-127)]
-    public async Task ScreluDot_With1024SaturatedNeurons_ReturnsFullSum(short weight)
+    [Arguments(Network.MaxOutputWeight)]
+    [Arguments((short)-Network.MaxOutputWeight)]
+    public async Task ScreluDot_WithSaturatedNeurons_ReturnsFullSum(short weight)
     {
-        const int width = 1024;
-        var hidden = new short[width];
-        var weights = new short[width];
+        var hidden = new short[Network.HiddenSize];
+        var weights = new short[Network.HiddenSize];
         Array.Fill(hidden, (short)Network.QA);
         Array.Fill(weights, weight);
-        var expected = (long)width * Network.QA * Network.QA * weight;
+        var expected = (long)Network.HiddenSize * Network.QA * Network.QA * weight;
 
         long[] dots =
         [
@@ -84,6 +86,15 @@ public class AccumulatorStackTests
             PlatformKernel.ScreluDot(hidden, weights),
         ];
         await Assert.That(dots).IsEquivalentTo(Enumerable.Repeat(expected, dots.Length));
+    }
+
+    [Test]
+    public async Task ScreluDot_WithNetworkHiddenSize_FitsInVector128IntLane()
+    {
+        var productsPerIntLane = (long)Network.HiddenSize / Vector128<int>.Count;
+        var maxLaneSum = productsPerIntLane * Network.QA * Network.QA * Network.MaxOutputWeight;
+
+        await Assert.That(maxLaneSum).IsLessThanOrEqualTo(int.MaxValue);
     }
 
     [Test]

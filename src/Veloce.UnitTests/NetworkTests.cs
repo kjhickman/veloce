@@ -18,7 +18,9 @@ public class NetworkTests
         var random = new Random(20_261_207);
         for (var i = 0; i < OutputBiasIndex + 8; i++)
         {
-            values[i] = (short)random.Next(short.MinValue, short.MaxValue + 1);
+            values[i] = i is >= OutputWeightsIndex and < OutputBiasIndex
+                ? (short)random.Next(-Network.MaxOutputWeight, Network.MaxOutputWeight + 1)
+                : (short)random.Next(short.MinValue, short.MaxValue + 1);
         }
 
         var network = TestNetworks.Load(values);
@@ -55,5 +57,34 @@ public class NetworkTests
         var stream = new MemoryStream(new byte[length]);
 
         await Assert.That(() => Network.Load(stream)).Throws<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task Load_WithBoundaryOutputWeights_ReadsBothBounds()
+    {
+        var values = new short[BulletFileLength / sizeof(short)];
+        values[OutputWeightsIndex] = Network.MaxOutputWeight;
+        values[OutputBiasIndex - 1] = -Network.MaxOutputWeight;
+
+        var network = TestNetworks.Load(values);
+
+        await Assert.That(network.GetOutputBucket(2).UsWeights[0]).IsEqualTo(Network.MaxOutputWeight);
+        await Assert.That(network.GetOutputBucket(32).ThemWeights[HiddenSize - 1]).IsEqualTo((short)-Network.MaxOutputWeight);
+    }
+
+    [Test]
+    [Arguments(0, (short)(Network.MaxOutputWeight + 1))]
+    [Arguments(0, (short)-(Network.MaxOutputWeight + 1))]
+    [Arguments(16 * HiddenSize - 1, (short)(Network.MaxOutputWeight + 1))]
+    [Arguments(16 * HiddenSize - 1, short.MaxValue)]
+    [Arguments(16 * HiddenSize - 1, short.MinValue)]
+    public async Task Load_WhenOutputWeightExceedsBound_ThrowsInvalidDataNamingBound(int offset, short weight)
+    {
+        var values = new short[BulletFileLength / sizeof(short)];
+        values[OutputWeightsIndex + offset] = weight;
+
+        var exception = await Assert.That(() => TestNetworks.Load(values)).Throws<InvalidDataException>();
+
+        await Assert.That(exception!.Message).Contains(Network.MaxOutputWeight.ToString());
     }
 }
