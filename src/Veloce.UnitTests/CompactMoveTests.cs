@@ -63,6 +63,43 @@ public class CompactMoveTests
     }
 
     [Test]
+    [Arguments("rk5r/8/8/8/8/8/8/RK5R w HAha - 0 1")]
+    [Arguments("rk5r/8/8/8/8/8/8/RK5R b HAha - 0 1")]
+    [Arguments("r4kr1/8/8/8/8/8/8/R4KR1 w GAga - 0 1")]
+    [Arguments("r5kr/8/8/8/8/8/8/R5KR w HAha - 0 1")]
+    public async Task FindLegalMove_RoundTripsEveryChess960Move(string fen)
+    {
+        var game = new Game(Fen.Parse(fen));
+        var legalMoves = game.GetLegalMoves();
+
+        var found = legalMoves.Select(move => new CompactMove(move).FindLegalMove(game));
+
+        await Assert.That(found).IsEquivalentTo(legalMoves, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("rk5r/8/8/8/8/8/8/RK5R w HAha - 0 1")]
+    [Arguments("r4kr1/8/8/8/8/8/8/R4KR1 w GAga - 0 1")]
+    [Arguments("r5kr/8/8/8/8/8/8/R5KR w HAha - 0 1")]
+    public async Task FindMatchingMove_MatchesEveryChess960Move(string fen)
+    {
+        var legalMoves = new Game(Fen.Parse(fen)).GetLegalMoves();
+
+        var found = legalMoves.Select(move => new CompactMove(move).FindMatchingMove(legalMoves, legalMoves.Length));
+
+        await Assert.That(found).IsEquivalentTo(legalMoves, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task FindLegalMove_WhenTheChess960CastleIsNotLegalHere_ReturnsNullMove()
+    {
+        var castle = TestMoves.Find(new Game(Fen.Parse("rk5r/8/8/8/8/8/8/RK5R w HAha - 0 1")), "b1a1", chess960: true);
+        var withoutTheRight = new Game(Fen.Parse("rk5r/8/8/8/8/8/8/RK5R w Hha - 0 1"));
+
+        await Assert.That(new CompactMove(castle).FindLegalMove(withoutTheRight)).IsEqualTo(Move.NullMove);
+    }
+
+    [Test]
     public async Task FindLegalMove_WhenEmpty_ReturnsNullMove()
     {
         var compactMove = new CompactMove(Move.NullMove);

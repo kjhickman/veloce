@@ -6,6 +6,9 @@ namespace Veloce.Search.Transposition;
 
 internal readonly struct CompactMove : IEquatable<CompactMove>
 {
+    private const int CastleFlag = 1 << 15;
+    private const int ShortCastleKingFile = 6;
+
     private readonly ushort _packed;
 
     public CompactMove(ushort packed)
@@ -21,13 +24,13 @@ internal readonly struct CompactMove : IEquatable<CompactMove>
             return;
         }
 
-        var compact = (ushort)((int)move.From | ((int)move.To << 6));
-        if (move.PromotedPieceType != PromotedPieceType.None)
+        var compact = (int)move.From | ((int)move.To << 6) | ((int)move.PromotedPieceType << 12);
+        if (IsCastleMove(move))
         {
-            compact |= (ushort)((int)move.PromotedPieceType << 12);
+            compact |= CastleFlag;
         }
 
-        _packed = compact;
+        _packed = (ushort)compact;
     }
 
     public static implicit operator CompactMove(ushort value) => new(value);
@@ -42,7 +45,9 @@ internal readonly struct CompactMove : IEquatable<CompactMove>
 
     private Square To => (Square)((_packed >> 6) & 0x3F);
 
-    private PromotedPieceType Promotion => (PromotedPieceType)((_packed >> 12) & 0xF);
+    private PromotedPieceType Promotion => (PromotedPieceType)((_packed >> 12) & 0x7);
+
+    private bool IsCastle => (_packed & CastleFlag) != 0;
 
     public Move FindMatchingMove(ReadOnlySpan<Move> moveList, int moveCount)
     {
@@ -51,7 +56,7 @@ internal readonly struct CompactMove : IEquatable<CompactMove>
         for (var i = 0; i < moveCount; i++)
         {
             var move = moveList[i];
-            if (move.From != From || move.To != To)
+            if (move.From != From || move.To != To || IsCastleMove(move) != IsCastle)
             {
                 continue;
             }
@@ -72,8 +77,40 @@ internal readonly struct CompactMove : IEquatable<CompactMove>
             return Move.NullMove;
         }
 
-        return game.TryGetLegalMove(From, To, Promotion, out var move) ? move : Move.NullMove;
+        if (IsCastle)
+        {
+            return FindLegalCastle(game);
+        }
+
+        return game.TryGetLegalMove(From, To, Promotion, out var move) && !IsCastleMove(move) ? move : Move.NullMove;
     }
+
+    private Move FindLegalCastle(Game game)
+    {
+        var position = game.Position;
+        var rook = (position.SideToMove, To.GetFile() == ShortCastleKingFile) switch
+        {
+            (PlayerColor.White, true) => position.WhiteKingsideRook,
+            (PlayerColor.White, false) => position.WhiteQueensideRook,
+            (_, true) => position.BlackKingsideRook,
+            _ => position.BlackQueensideRook,
+        };
+
+        if (rook == Square.None)
+        {
+            return Move.NullMove;
+        }
+
+        Span<char> uci = [FileLetter(From), RankDigit(From), FileLetter(rook), RankDigit(rook)];
+        return game.TryParseUciMove(uci, chess960: true, out var castle) ? castle : Move.NullMove;
+    }
+
+    private static char FileLetter(Square square) => (char)('a' + square.GetFile());
+
+    private static char RankDigit(Square square) => (char)('1' + square.GetRank());
+
+    private static bool IsCastleMove(Move move) =>
+        move.SpecialMoveType is SpecialMoveType.ShortCastle or SpecialMoveType.LongCastle;
 
     public bool Equals(CompactMove other) => _packed == other._packed;
 
