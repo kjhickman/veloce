@@ -21,6 +21,9 @@ bench-speed *args:
 bench-speed-threads threads="4" runs="9" *args:
     {{runner}} bench-speed --threads "$@"
 
+microbench *args:
+    dotnet run -c Release --project src/Veloce.Benchmarks -- "$@"
+
 uci *args:
     dotnet scripts/uci.cs "$@"
 

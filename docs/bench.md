@@ -18,6 +18,14 @@ To sanity-check `baseline` against itself on remote hardware, detach a worktree 
 dotnet run --project <this checkout>/src/Veloce.Runner -- bench-speed --remote --image <pinned ami>
 ```
 
+## NNUE kernel microbenchmarks
+
+`just microbench` runs BenchmarkDotNet microbenchmarks in `src/Veloce.Benchmarks` for the NNUE kernels (`ScreluDot`, `SubAdd`, `SubSubAdd`, `SubSubAddAdd`, `UpdateRows` for a small diff and a full rebuild) and `AccumulatorStack<TKernel>.Apply` followed by `Evaluate` over a fixed move sequence with the embedded network.
+
+Pass an optional filter or BenchmarkDotNet arguments, for example `just microbench UpdateRows`, `just microbench '*Vector128*ScreluDot*'`, or `just microbench --list flat`. Only kernels accelerated by the host CPU are registered: `ScalarKernel` plus whichever `Vector128Kernel`, `Vector256Kernel`, and `Vector512Kernel` widths the host supports in hardware.
+
+Each run captures allocations and JIT disassembly (`artifacts/benchmarks/results/`) so you can compare kernel variants and inspect generated instructions directly. Use microbenchmarks to iterate on kernel codegen; `just bench-speed` still decides whether a speed change helps the engine, and SPRT still decides strength.
+
 ## Profiling
 
 To find where search time goes before a speed change, run `just profile` (default bench depth 12) or `just profile --remote`, and follow `.agents/skills/profiling/SKILL.md`. It runs `Veloce.Uci bench <depth>` from process start with EventPipe sampling, prints the NNUE kernel, saves the trace under `artifacts/profiles/<timestamp>-<label>-<kernel>.nettrace` (`local` or the remote machine type), and runs `dotnet-trace report` locally. On remote runs, the trace downloads before the lease is released, and `dotnet-trace report` runs after release.

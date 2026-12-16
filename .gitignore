@@ -7,6 +7,7 @@ packages/
 TestResults/
 artifacts/
 worktrees/
+.bdn/
 config.json
 *.user
 *.suo

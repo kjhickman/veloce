@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="src/Veloce.Benchmarks/Veloce.Benchmarks.csproj" />
   <Project Path="src/Veloce.Runner.UnitTests/Veloce.Runner.UnitTests.csproj" />
   <Project Path="src/Veloce.Runner/Veloce.Runner.csproj" />
   <Project Path="src/Veloce.Uci/Veloce.Uci.csproj" />
