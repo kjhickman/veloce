@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Veloce.Evaluation.Nnue;
 
@@ -104,8 +105,10 @@ internal readonly struct Vector512Kernel : IKernel
         {
             var clamped = Vector512.Clamp(values[i], Vector512<short>.Zero, max);
             var weighted = clamped * factors[i];
-            sum += Vector512.WidenLower(clamped) * Vector512.WidenLower(weighted)
-                + Vector512.WidenUpper(clamped) * Vector512.WidenUpper(weighted);
+            sum += Avx512BW.IsSupported
+                ? Avx512BW.MultiplyAddAdjacent(clamped, weighted)
+                : Vector512.WidenLower(clamped) * Vector512.WidenLower(weighted)
+                    + Vector512.WidenUpper(clamped) * Vector512.WidenUpper(weighted);
         }
 
         return Vector512.Sum(Vector512.WidenLower(sum) + Vector512.WidenUpper(sum));
