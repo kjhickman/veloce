@@ -286,7 +286,7 @@ public class GoCommandTests
         await session.StopAsync();
 
         await Assert.That(searched.Count).IsEqualTo(1);
-        await Assert.That(searched[0].SearchMoves?.Select(UciFormatting.FormatMove)).IsEquivalentTo(new[] { "h2h3" });
+        await Assert.That(searched[0].SearchMoves?.Select(move => UciFormatting.FormatMove(move, chess960: false))).IsEquivalentTo(new[] { "h2h3" });
     }
 
     [Test]
@@ -350,6 +350,70 @@ public class GoCommandTests
         await Assert.That(bestMoveIndex).IsGreaterThanOrEqualTo(0);
         await Assert.That(bestMoveIndex).IsLessThan(firstRootCountIndex);
         await Assert.That(lines).Contains("Nodes searched: 20");
+    }
+
+    [Test]
+    [Arguments("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w HFhf - 0 1", 9006)]
+    [Arguments("nrnkrqbb/pppppppp/8/8/8/8/PPPPPPPP/NRNKRQBB w KQkq - 0 1", 7782)]
+    [Arguments("rk5r/pppppppp/8/8/8/8/PPPPPPPP/RK5R w KQkq - 0 1", 13518)]
+    [Arguments("1r4kr/pppppppp/8/8/8/8/PPPPPPPP/1R4KR w HBhb - 0 1", 13518)]
+    public async Task GoPerft_Chess960Position_MatchesTheChessLitePerftSuiteAtDepthThree(string fen, long nodes)
+    {
+        var lines = await Transcript(new VeloceEngine(), "true", $"position fen {fen}", "go perft 3");
+
+        await Assert.That(lines).Contains($"Nodes searched: {nodes}");
+    }
+
+    [Test]
+    [Arguments("false", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1 e1c1")]
+    [Arguments("true", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1h1 e1a1")]
+    [Arguments("true", "rk5r/pppppppp/8/8/8/8/PPPPPPPP/RK5R w HAha - 0 1", "b1h1 b1a1 b1c1")]
+    public async Task GoPerft_RootCastles_UseTheNotationUciChess960Selects(string chess960, string fen, string expectedMoves)
+    {
+        var lines = await Transcript(new VeloceEngine(), chess960, $"position fen {fen}", "go perft 1");
+
+        foreach (var move in expectedMoves.Split(' '))
+        {
+            await Assert.That(lines).Contains($"{move}: 1");
+        }
+    }
+
+    [Test]
+    public async Task Go_Chess960SearchMovesCastle_ReportsTheCastleInKingToRookNotation()
+    {
+        var lines = await Transcript(new VeloceEngine(), "true", "position fen rk5r/pppppppp/8/8/8/8/PPPPPPPP/RK5R w HAha - 0 1", "go depth 3 searchmoves b1a1");
+
+        await Assert.That(lines.Any(line => line.Contains(" currmove b1a1 ", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(lines.Any(line => line.Contains(" pv b1a1", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(lines[^1]).StartsWith("bestmove b1a1");
+    }
+
+    [Test]
+    public async Task Go_AfterAChess960Castle_ReturnsALegalBestMove()
+    {
+        var engine = new VeloceEngine();
+
+        var lines = await Transcript(engine, "true", "position fen rk5r/pppppppp/8/8/8/8/PPPPPPPP/RK5R w HAha - 0 1 moves b1a1", "go depth 6");
+
+        await Assert.That(lines.Where(line => line.StartsWith("info string ", StringComparison.Ordinal))).IsEmpty();
+        await Assert.That(engine.WhiteToMove).IsFalse();
+        await Assert.That(engine.TryParseUciMove(lines[^1].Split(' ')[1], out _)).IsTrue();
+    }
+
+    private static async Task<string[]> Transcript(VeloceEngine engine, string chess960, string position, string go)
+    {
+        var options = new UciOptions(engine);
+        options.Set("UCI_Chess960", chess960);
+        using var transcript = new StringWriter();
+        var output = new UciWriter(transcript);
+        var session = new SearchSession(output, engine, (limits, reporting, token, _) =>
+            engine.FindBestMove(limits, reporting with { ProgressDelay = TimeSpan.Zero }, token));
+
+        PositionCommand.Handle(engine, output, position.Split(' '));
+        await GoCommand.HandleAsync(engine, session, output, options, go.Split(' '));
+        await session.WaitForSearchAsync();
+
+        return transcript.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static GoRequest Parse(string command, int multiPv = 1)

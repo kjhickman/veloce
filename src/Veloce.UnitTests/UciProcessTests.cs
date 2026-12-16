@@ -32,7 +32,7 @@ public class UciProcessTests
         var expected = new VeloceEngine().FindBestMove(new SearchLimits(Depth: 5));
         var nodes = Regex.Match(output[^2], @"\bnodes (\d+)\b").Groups[1].Value;
         await Assert.That(nodes).IsEqualTo(expected.Nodes.ToString(CultureInfo.InvariantCulture));
-        await Assert.That(output[^1].Split(' ')[1]).IsEqualTo(UciFormatting.FormatMove(expected.PrincipalVariation[0]));
+        await Assert.That(output[^1].Split(' ')[1]).IsEqualTo(UciFormatting.FormatMove(expected.PrincipalVariation[0], chess960: false));
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -123,6 +123,7 @@ public class UciProcessTests
             "option name Hash type spin default 16 min 1 max 16384",
             "option name Clear Hash type button",
             "option name Ponder type check default false",
+            "option name UCI_Chess960 type check default false",
             "option name MultiPV type spin default 1 min 1 max 256",
             "option name Move Overhead type spin default 10 min 0 max 5000",
             "option name EvalFile type string default <empty>",

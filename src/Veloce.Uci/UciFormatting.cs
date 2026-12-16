@@ -5,26 +5,26 @@ namespace Veloce.Uci;
 
 internal static class UciFormatting
 {
-    public static string FormatMove(Move move) => move == Move.NullMove ? "0000" : move.ToString();
+    public static string FormatMove(Move move, bool chess960) => ChessLite.Parsing.Uci.Format(move, chess960);
 
     public static string FormatInfoString(string message)
     {
         return $"info string {message.ReplaceLineEndings(" ")}";
     }
 
-    public static string[] FormatReport(SearchReport report)
+    public static string[] FormatReport(SearchReport report, bool chess960)
     {
         return report switch
         {
-            SearchReport.DepthCompleted completed => FormatInfoLines(completed.Result),
-            SearchReport.WindowFailed failed => FormatInfoLines(failed.Result),
-            SearchReport.CurrentMove(var depth, var move, var number) => [$"info depth {depth} currmove {FormatMove(move)} currmovenumber {number}"],
+            SearchReport.DepthCompleted completed => FormatInfoLines(completed.Result, chess960),
+            SearchReport.WindowFailed failed => FormatInfoLines(failed.Result, chess960),
+            SearchReport.CurrentMove(var depth, var move, var number) => [$"info depth {depth} currmove {FormatMove(move, chess960)} currmovenumber {number}"],
             SearchReport.Progress progress => [$"info {FormatNodeStatistics(progress.Nodes, progress.Elapsed, progress.HashFull, progress.TablebaseHits)}"],
             _ => throw new ArgumentOutOfRangeException(nameof(report), "Unknown search report."),
         };
     }
 
-    public static string[] FormatInfoLines(SearchResult result)
+    public static string[] FormatInfoLines(SearchResult result, bool chess960)
     {
         var nodeStatistics = FormatNodeStatistics(result.Nodes, result.Elapsed, result.HashFull, result.TablebaseHits);
 
@@ -33,18 +33,18 @@ internal static class UciFormatting
             var line = $"info depth {result.Depth} seldepth {result.SelectiveDepth} multipv {index + 1} score {FormatScore(searchLine.Score)} {nodeStatistics}";
 
             return searchLine.PrincipalVariation.Length > 0
-                ? $"{line} pv {string.Join(' ', searchLine.PrincipalVariation.Select(FormatMove))}"
+                ? $"{line} pv {string.Join(' ', searchLine.PrincipalVariation.Select(move => FormatMove(move, chess960)))}"
                 : line;
         })];
     }
 
-    public static string FormatBestMove(SearchResult result)
+    public static string FormatBestMove(SearchResult result, bool chess960)
     {
         return result.PrincipalVariation switch
         {
             [] => "bestmove 0000",
-            [var bestMove] => $"bestmove {FormatMove(bestMove)}",
-            [var bestMove, var ponderMove, ..] => $"bestmove {FormatMove(bestMove)} ponder {FormatMove(ponderMove)}",
+            [var bestMove] => $"bestmove {FormatMove(bestMove, chess960)}",
+            [var bestMove, var ponderMove, ..] => $"bestmove {FormatMove(bestMove, chess960)} ponder {FormatMove(ponderMove, chess960)}",
         };
     }
 

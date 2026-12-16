@@ -18,6 +18,7 @@ internal sealed class UciOptions
             new SpinOption("Hash", 16, 1, 16384, engine.SetHashSize),
             new ButtonOption("Clear Hash", engine.ClearHash),
             new CheckOption("Ponder", false, enabled => Ponder = enabled),
+            new CheckOption("UCI_Chess960", false, enabled => engine.Chess960 = enabled),
             new SpinOption("MultiPV", DefaultMultiPv, 1, 256, lines => MultiPv = lines),
             new SpinOption("Move Overhead", DefaultMoveOverheadMilliseconds, 0, 5000, milliseconds => MoveOverheadMilliseconds = milliseconds),
             new StringOption("EvalFile", engine.LoadNetwork),

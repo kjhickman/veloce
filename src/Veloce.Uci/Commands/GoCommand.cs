@@ -142,7 +142,7 @@ internal static class GoCommand
     {
         var nodes = engine.Perft(depth, (move, moveNodes) =>
         {
-            output.WriteLine($"{move}: {moveNodes}");
+            output.WriteLine($"{UciFormatting.FormatMove(move, engine.Chess960)}: {moveNodes}");
         });
 
         output.WriteLine(string.Empty);

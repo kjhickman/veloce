@@ -111,14 +111,16 @@ public class VeloceEngine
 
     public bool WhiteToMove => _game.Position.SideToMove == PlayerColor.White;
 
+    public bool Chess960 { get; set; }
+
     public bool TryParseUciMove(ReadOnlySpan<char> uciMove, out Move move)
     {
-        return _game.TryParseUciMove(uciMove, out move);
+        return _game.TryParseUciMove(uciMove, Chess960, out move);
     }
 
     public bool TryMakeUciMove(ReadOnlySpan<char> uciMove)
     {
-        if (!_game.TryParseUciMove(uciMove, out var move))
+        if (!_game.TryParseUciMove(uciMove, Chess960, out var move))
         {
             return false;
         }

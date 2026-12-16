@@ -71,6 +71,7 @@ public class UciOptionTests
     [Arguments("setoption name Hash value 64")]
     [Arguments("setoption name ponder value true")]
     [Arguments("setoption name Ponder value FALSE")]
+    [Arguments("setoption name UCI_Chess960 value true")]
     [Arguments("setoption name Clear Hash")]
     public async Task SetOption_Applied_PrintsNothing(string command)
     {

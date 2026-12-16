@@ -73,7 +73,7 @@ internal sealed class SearchSession(
         try
         {
             var result = _search(search.Limits, new SearchReporting(WriteReport), search.Stop, search.PonderHitSignal);
-            return [.. UciFormatting.FormatInfoLines(result), UciFormatting.FormatBestMove(result)];
+            return [.. UciFormatting.FormatInfoLines(result, engine.Chess960), UciFormatting.FormatBestMove(result, engine.Chess960)];
         }
         catch (Exception exception)
         {
@@ -83,7 +83,7 @@ internal sealed class SearchSession(
 
     private void WriteReport(SearchReport report)
     {
-        foreach (var line in UciFormatting.FormatReport(report))
+        foreach (var line in UciFormatting.FormatReport(report, engine.Chess960))
         {
             _output.WriteLine(line);
         }
@@ -94,7 +94,7 @@ internal sealed class SearchSession(
     private string FirstLegalMove()
     {
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        return engine.WriteLegalMoves(moves) > 0 ? UciFormatting.FormatMove(moves[0]) : "0000";
+        return engine.WriteLegalMoves(moves) > 0 ? UciFormatting.FormatMove(moves[0], engine.Chess960) : "0000";
     }
 
     private sealed class RunningSearch
