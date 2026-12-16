@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Veloce.Evaluation.Nnue;
 
@@ -30,16 +31,22 @@ public class NetworkTests
         var featureBiasMatches = ((ReadOnlySpan<short>)network.FeatureBias)
             .SequenceEqual(values.AsSpan(FeatureBiasIndex, HiddenSize));
 
-        await Assert.That(featureWeightsMatch).IsTrue();
-        await Assert.That(featureBiasMatches).IsTrue();
+        var mismatchedBuckets = new List<int>();
         for (var bucketIndex = 0; bucketIndex < 8; bucketIndex++)
         {
             var start = OutputWeightsIndex + bucketIndex * 2 * HiddenSize;
             var bucket = network.GetOutputBucket(2 + 4 * bucketIndex);
-            await Assert.That(((ReadOnlySpan<short>)bucket.UsWeights).SequenceEqual(values.AsSpan(start, HiddenSize))).IsTrue();
-            await Assert.That(((ReadOnlySpan<short>)bucket.ThemWeights).SequenceEqual(values.AsSpan(start + HiddenSize, HiddenSize))).IsTrue();
-            await Assert.That(bucket.Bias).IsEqualTo(values[OutputBiasIndex + bucketIndex]);
+            if (!((ReadOnlySpan<short>)bucket.UsWeights).SequenceEqual(values.AsSpan(start, HiddenSize))
+                || !((ReadOnlySpan<short>)bucket.ThemWeights).SequenceEqual(values.AsSpan(start + HiddenSize, HiddenSize))
+                || bucket.Bias != values[OutputBiasIndex + bucketIndex])
+            {
+                mismatchedBuckets.Add(bucketIndex);
+            }
         }
+
+        await Assert.That(featureWeightsMatch).IsTrue();
+        await Assert.That(featureBiasMatches).IsTrue();
+        await Assert.That(mismatchedBuckets).IsEmpty();
     }
 
     [Test]
@@ -74,6 +81,26 @@ public class NetworkTests
     }
 
     [Test]
+    public async Task Load_StartsEveryWeightLayerOnACacheLine()
+    {
+        var network = TestNetworks.Random(seed: 1);
+        var layerAddresses = new List<nint>();
+        foreach (ref readonly var layer in network.FeatureWeights)
+        {
+            layerAddresses.Add(Address(in layer));
+        }
+
+        for (var pieceCount = 2; pieceCount <= 32; pieceCount += 4)
+        {
+            var bucket = network.GetOutputBucket(pieceCount);
+            layerAddresses.Add(Address(in bucket.UsWeights));
+            layerAddresses.Add(Address(in bucket.ThemWeights));
+        }
+
+        await Assert.That(layerAddresses.Count(address => address % 64 != 0)).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task Load_WithOutputWeightsAtTheBound_Loads()
     {
         var values = new short[BulletFileLength / sizeof(short)];
@@ -85,4 +112,7 @@ public class NetworkTests
         await Assert.That(network.GetOutputBucket(2).UsWeights[0]).IsEqualTo(Network.MaxOutputWeight);
         await Assert.That(network.GetOutputBucket(32).ThemWeights[HiddenSize - 1]).IsEqualTo((short)-Network.MaxOutputWeight);
     }
+
+    private static nint Address(ref readonly HiddenLayer layer) =>
+        Unsafe.ByteOffset(ref Unsafe.NullRef<byte>(), ref Unsafe.As<HiddenLayer, byte>(ref Unsafe.AsRef(in layer)));
 }

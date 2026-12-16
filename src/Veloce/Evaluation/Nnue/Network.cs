@@ -20,26 +20,28 @@ internal sealed class Network
     private const int OutputBiasOffset = LayerCount * HiddenSize * sizeof(short);
     private const int FileAlignment = 64;
 
-    private readonly HiddenLayer[] _featureWeights;
+    private readonly CacheAlignedArray<HiddenLayer> _featureWeights = new(InputCount);
     private readonly HiddenLayer _featureBias;
-    private readonly OutputBucket[] _outputBuckets = new OutputBucket[OutputBucketCount];
+    private readonly CacheAlignedArray<HiddenLayer> _outputWeights = new(2 * OutputBucketCount);
+    private readonly short[] _outputBiases;
 
     private Network(ReadOnlySpan<HiddenLayer> layers, ReadOnlySpan<short> outputBiases)
     {
-        _featureWeights = layers[..InputCount].ToArray();
+        layers[..InputCount].CopyTo(_featureWeights.AsSpan());
         _featureBias = layers[InputCount];
-        for (var bucket = 0; bucket < OutputBucketCount; bucket++)
-        {
-            var row = InputCount + 1 + 2 * bucket;
-            _outputBuckets[bucket] = new OutputBucket(layers[row], layers[row + 1], outputBiases[bucket]);
-        }
+        layers[(InputCount + 1)..].CopyTo(_outputWeights.AsSpan());
+        _outputBiases = outputBiases.ToArray();
     }
 
-    public ReadOnlySpan<HiddenLayer> FeatureWeights => _featureWeights;
+    public ReadOnlySpan<HiddenLayer> FeatureWeights => _featureWeights.AsSpan();
 
     public ref readonly HiddenLayer FeatureBias => ref _featureBias;
 
-    public ref readonly OutputBucket GetOutputBucket(int pieceCount) => ref _outputBuckets[(pieceCount - 2) / (32 / OutputBucketCount)];
+    public OutputBucket GetOutputBucket(int pieceCount)
+    {
+        var bucket = (pieceCount - 2) / (32 / OutputBucketCount);
+        return new OutputBucket(in _outputWeights[2 * bucket], in _outputWeights[2 * bucket + 1], _outputBiases[bucket]);
+    }
 
     public static Network Embedded { get; } = LoadEmbedded();
 
@@ -71,10 +73,17 @@ internal sealed class Network
         return Load(stream);
     }
 
-    internal readonly struct OutputBucket(HiddenLayer usWeights, HiddenLayer themWeights, short bias)
+    internal readonly ref struct OutputBucket
     {
-        public readonly HiddenLayer UsWeights = usWeights;
-        public readonly HiddenLayer ThemWeights = themWeights;
-        public readonly short Bias = bias;
+        public readonly ref readonly HiddenLayer UsWeights;
+        public readonly ref readonly HiddenLayer ThemWeights;
+        public readonly short Bias;
+
+        public OutputBucket(ref readonly HiddenLayer usWeights, ref readonly HiddenLayer themWeights, short bias)
+        {
+            UsWeights = ref usWeights;
+            ThemWeights = ref themWeights;
+            Bias = bias;
+        }
     }
 }

@@ -10,8 +10,11 @@ namespace Veloce.Evaluation.Nnue;
 internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
     where TKernel : IKernel
 {
+    private const int RefreshSlotCount = 2 * KingBucket.CacheSlotCount;
+
     private readonly CacheAlignedArray<Accumulator> _entries = new(capacity);
-    private readonly RefreshSlot[] _refreshSlots = CreateRefreshSlots(network.FeatureBias);
+    private readonly CacheAlignedArray<HiddenLayer> _refreshLayers = CreateRefreshLayers(network.FeatureBias);
+    private readonly PiecePlacement[] _refreshPieces = new PiecePlacement[RefreshSlotCount];
 
     public Network Network => network;
 
@@ -57,7 +60,7 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         var whiteToMove = position.SideToMove == PlayerColor.White;
         ref readonly var us = ref whiteToMove ? ref entry.White : ref entry.Black;
         ref readonly var them = ref whiteToMove ? ref entry.Black : ref entry.White;
-        ref readonly var bucket = ref network.GetOutputBucket(position.AllPieces.Count());
+        var bucket = network.GetOutputBucket(position.AllPieces.Count());
         var sum = TKernel.ScreluDot(us, bucket.UsWeights) + TKernel.ScreluDot(them, bucket.ThemWeights);
         var scaled = (sum / Network.QA + bucket.Bias) * Network.EvalScale / (Network.QA * Network.QB);
         return (int)Math.Clamp(scaled, -Score.MaxStaticEvaluation, Score.MaxStaticEvaluation);
@@ -87,7 +90,9 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
 
     private void Rebuild(ref HiddenLayer target, Position position, bool white, KingBucket king)
     {
-        ref var slot = ref _refreshSlots[king.CacheSlot + (white ? 0 : KingBucket.CacheSlotCount)];
+        var slot = king.CacheSlot + (white ? 0 : KingBucket.CacheSlotCount);
+        ref var layer = ref _refreshLayers[slot];
+        ref var placement = ref _refreshPieces[slot];
         var features = white ? FeatureTable.White : FeatureTable.Black;
         Span<int> removed = stackalloc int[FeatureTable.SquareCount];
         Span<int> added = stackalloc int[FeatureTable.SquareCount];
@@ -96,22 +101,22 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         for (var pieceType = PieceType.WhitePawn; pieceType <= PieceType.BlackKing; pieceType++)
         {
             var index = pieceType - PieceType.WhitePawn;
-            var previous = slot.Pieces[index];
+            var previous = placement[index];
             var pieces = position.GetPieceBitboard(pieceType);
             if (pieces != previous)
             {
                 AppendRows(removed, ref removedCount, pieceType, previous & ~pieces, features, king);
                 AppendRows(added, ref addedCount, pieceType, pieces & ~previous, features, king);
-                slot.Pieces[index] = pieces;
+                placement[index] = pieces;
             }
         }
 
         if (removedCount + addedCount != 0)
         {
-            TKernel.UpdateRows(ref slot.Layer, network.FeatureWeights, removed[..removedCount], added[..addedCount]);
+            TKernel.UpdateRows(ref layer, network.FeatureWeights, removed[..removedCount], added[..addedCount]);
         }
 
-        target = slot.Layer;
+        target = layer;
     }
 
     private static void AppendRows(Span<int> rows, ref int count, PieceType pieceType, Bitboard pieces, ReadOnlySpan<int> features, KingBucket king)
@@ -124,15 +129,11 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         }
     }
 
-    private static RefreshSlot[] CreateRefreshSlots(in HiddenLayer bias)
+    private static CacheAlignedArray<HiddenLayer> CreateRefreshLayers(in HiddenLayer bias)
     {
-        var slots = new RefreshSlot[2 * KingBucket.CacheSlotCount];
-        foreach (ref var slot in slots.AsSpan())
-        {
-            slot.Layer = bias;
-        }
-
-        return slots;
+        var layers = new CacheAlignedArray<HiddenLayer>(RefreshSlotCount);
+        layers.AsSpan().Fill(bias);
+        return layers;
     }
 
     private FeatureRows Rows(SquarePiece piece, KingBuckets kings)
@@ -140,12 +141,6 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         var index = FeatureTable.Index(piece.PieceType, piece.Square);
         var rows = network.FeatureWeights;
         return new FeatureRows(in rows[kings.White.Row(FeatureTable.White[index])], in rows[kings.Black.Row(FeatureTable.Black[index])]);
-    }
-
-    private struct RefreshSlot
-    {
-        public HiddenLayer Layer;
-        public PiecePlacement Pieces;
     }
 
     [InlineArray((int)PieceType.BlackKing - (int)PieceType.WhitePawn + 1)]

@@ -380,7 +380,7 @@ public class AccumulatorStackTests
         where TKernel : IKernel
     {
         ref readonly var expected = ref scalar[ply];
-        ref readonly var bucket = ref RandomNetwork.GetOutputBucket(position.AllPieces.Count());
+        var bucket = RandomNetwork.GetOutputBucket(position.AllPieces.Count());
         return AreEqual(candidate[ply], expected)
             && TKernel.ScreluDot(expected.White, bucket.UsWeights) == ScalarKernel.ScreluDot(expected.White, bucket.UsWeights)
             && TKernel.ScreluDot(expected.Black, bucket.ThemWeights) == ScalarKernel.ScreluDot(expected.Black, bucket.ThemWeights)

@@ -19,5 +19,7 @@ internal readonly struct CacheAlignedArray<T>
         }
     }
 
-    public ref T this[int index] => ref MemoryMarshal.Cast<byte, T>(_bytes.AsSpan(_offset, _bytes.Length - (CacheLineSize - 1)))[index];
+    public ref T this[int index] => ref AsSpan()[index];
+
+    public Span<T> AsSpan() => MemoryMarshal.Cast<byte, T>(_bytes.AsSpan(_offset, _bytes.Length - (CacheLineSize - 1)));
 }
