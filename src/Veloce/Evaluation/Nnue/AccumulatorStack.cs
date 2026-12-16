@@ -31,7 +31,8 @@ internal sealed class AccumulatorStack<TKernel>(Network network, int capacity)
         ref var target = ref _entries[ply + 1];
         if (delta.IsEmpty)
         {
-            target = source;
+            target.White = source.White;
+            target.Black = source.Black;
             return;
         }
 
