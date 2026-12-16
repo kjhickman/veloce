@@ -2,58 +2,10 @@
   "schemaVersion": 1,
   "ccrl": {
     "list": "Blitz",
-    "snapshot": "2026-12-05",
+    "snapshot": "2026-12-10",
     "url": "https://computerchess.org.uk/ccrl/404/rating_list_all.html"
   },
   "engines": [
-    {
-      "id": "topple-0-7-5",
-      "pgnName": "Topple 0.7.5 64-bit",
-      "elo": 3004,
-      "uncertainty": 16,
-      "supportsThreads": true,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/konsolas/ToppleChess",
-        "tag": "v0.7.5",
-        "commit": "2ce25ac05508b64165b150a8007b213d464ad784",
-        "license": "MIT"
-      }
-    },
-    {
-      "id": "stash-32-0",
-      "pgnName": "Stash 32.0 64-bit",
-      "elo": 3241,
-      "uncertainty": 14,
-      "supportsThreads": true,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/mhouppin/stash-bot",
-        "tag": "v32.0",
-        "commit": "fe709bd43a78d83d335e09c6c04b4e218d018ba4",
-        "license": "GPL-3.0"
-      }
-    },
-    {
-      "id": "weiss-2-0",
-      "pgnName": "Weiss 2.0 64-bit",
-      "elo": 3318,
-      "uncertainty": 7,
-      "supportsThreads": true,
-      "supportsHash": true,
-      "enabled": true,
-      "uciOptions": {},
-      "source": {
-        "repo": "https://github.com/TerjeKir/Weiss",
-        "tag": "v2.0",
-        "commit": "0db49c7270f5c6286a983390a5ea2780e1e0c9f4",
-        "license": "GPL-3.0"
-      }
-    },
     {
       "id": "ethereal-12-75",
       "pgnName": "Ethereal 12.75 64-bit",
@@ -83,6 +35,54 @@
         "repo": "https://github.com/Disservin/Smallbrain",
         "tag": "7.0.0",
         "commit": "f1192fbafd94cf16035548effb3fc9cab6570f17",
+        "license": "GPL-3.0"
+      }
+    },
+    {
+      "id": "altair-7-0-0",
+      "pgnName": "Altair 7.0.0 64-bit",
+      "elo": 3578,
+      "uncertainty": 9,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/Alex2262/AltairChessEngine",
+        "tag": "v7.0.0",
+        "commit": "9b52e0e14963acf6409cc183fda01455d8059b7b",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "lizard-11-2",
+      "pgnName": "Lizard 11.2 64-bit",
+      "elo": 3695,
+      "uncertainty": 11,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/liamt19/Lizard",
+        "tag": "v11.2",
+        "commit": "460248d5bf5c5b6a07428c5b300fb8b83094a11c",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "stockfish-19",
+      "pgnName": "Stockfish 19 64-bit",
+      "elo": 3791,
+      "uncertainty": 9,
+      "supportsThreads": true,
+      "supportsHash": true,
+      "enabled": true,
+      "uciOptions": {},
+      "source": {
+        "repo": "https://github.com/official-stockfish/Stockfish",
+        "tag": "sf_19",
+        "commit": "edb0d9db6731067ec50ce619ff372b463bc4dd5d",
         "license": "GPL-3.0"
       }
     }

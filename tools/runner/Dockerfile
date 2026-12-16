@@ -28,12 +28,16 @@ COPY global.json .
 COPY src/Veloce.Runner/ src/Veloce.Runner/
 RUN dotnet publish src/Veloce.Runner/Veloce.Runner.csproj -c Release -r linux-x64 --self-contained true -o /out/worker
 
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:8.0 AS dotnet8
+
 FROM --platform=$BUILDPLATFORM ubuntu:24.04 AS engines
 ARG BUILDARCH
 RUN apt-get update \
     && if [ "$BUILDARCH" = amd64 ]; then cc_pkgs="gcc g++"; else cc_pkgs="gcc-x86-64-linux-gnu g++-x86-64-linux-gnu"; fi \
-    && apt-get install -y --no-install-recommends ca-certificates cmake $cc_pkgs git jq make \
+    && apt-get install -y --no-install-recommends ca-certificates curl $cc_pkgs git jq libicu74 make \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=dotnet8 /usr/share/dotnet /usr/share/dotnet
+ENV PATH=/usr/share/dotnet:$PATH
 WORKDIR /src
 COPY tools/runner/build-engines.sh tools/runner/engines.json tools/runner/
 RUN if [ "$BUILDARCH" = amd64 ]; then export CC=gcc CXX=g++; else export CC=x86_64-linux-gnu-gcc CXX=x86_64-linux-gnu-g++; fi \
