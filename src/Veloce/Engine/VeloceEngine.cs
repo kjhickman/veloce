@@ -29,10 +29,16 @@ public class VeloceEngine
         SearchReporting? reporting = null,
         CancellationToken cancellationToken = default)
     {
-        var probing = _tablebases is { MaxPieces: > 0 } tables && _syzygyProbeLimit > 0
-            ? new SyzygyProbing(tables, _syzygyProbeDepth, _syzygyProbeLimit, _syzygy50MoveRule)
-            : null;
-        return _search.FindBestMove(_game, _network, limits, probing, reporting, cancellationToken);
+        return RunSearch(limits, reporting, cancellationToken, ponderHit: null);
+    }
+
+    public SearchResult Ponder(
+        SearchLimits limits,
+        CancellationToken ponderHit,
+        SearchReporting? reporting = null,
+        CancellationToken cancellationToken = default)
+    {
+        return RunSearch(limits, reporting, cancellationToken, ponderHit);
     }
 
     public void SetHashSize(int megabytes)
@@ -186,6 +192,14 @@ public class VeloceEngine
         }
 
         return nodes;
+    }
+
+    private SearchResult RunSearch(SearchLimits limits, SearchReporting? reporting, CancellationToken cancellationToken, CancellationToken? ponderHit)
+    {
+        var probing = _tablebases is { MaxPieces: > 0 } tables && _syzygyProbeLimit > 0
+            ? new SyzygyProbing(tables, _syzygyProbeDepth, _syzygyProbeLimit, _syzygy50MoveRule)
+            : null;
+        return _search.FindBestMove(_game, _network, limits, probing, reporting, cancellationToken, ponderHit);
     }
 
     private long CountPerftNodes(int depth)

@@ -31,7 +31,7 @@ public abstract record TimeBudget
 
         public override TimeSpan Hard { get; } = Hard;
 
-        public static Clock Allocate(long remainingMilliseconds, long incrementMilliseconds, int? movesToGo, int moveOverheadMilliseconds)
+        public static Clock Allocate(long remainingMilliseconds, long incrementMilliseconds, int? movesToGo, int moveOverheadMilliseconds, bool ponder = false)
         {
             var remaining = Math.Max(0L, remainingMilliseconds);
             var increment = Math.Max(0L, incrementMilliseconds);
@@ -41,6 +41,11 @@ public abstract record TimeBudget
             var usable = Math.Max(1L, available - reserve);
             var baseTime = usable / Math.Max(1, movesToGo ?? DefaultMovesToGo);
             var timeWithIncrement = baseTime + (Int128)increment * 3 / 4;
+            if (ponder)
+            {
+                timeWithIncrement += timeWithIncrement / 4;
+            }
+
             var hard = ToTimeSpan((long)Int128.Clamp(timeWithIncrement, 1, usable));
             return new Clock(TimeSpan.FromTicks(hard.Ticks / 2), hard);
         }

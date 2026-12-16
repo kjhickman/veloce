@@ -17,7 +17,7 @@ internal sealed class UciOptions
             new SpinOption("Threads", 1, 1, VeloceEngine.MaximumThreadCount, engine.SetThreadCount),
             new SpinOption("Hash", 16, 1, 16384, engine.SetHashSize),
             new ButtonOption("Clear Hash", engine.ClearHash),
-            new CheckOption("Ponder", false),
+            new CheckOption("Ponder", false, enabled => Ponder = enabled),
             new SpinOption("MultiPV", DefaultMultiPv, 1, 256, lines => MultiPv = lines),
             new SpinOption("Move Overhead", DefaultMoveOverheadMilliseconds, 0, 5000, milliseconds => MoveOverheadMilliseconds = milliseconds),
             new StringOption("EvalFile", engine.LoadNetwork),
@@ -31,6 +31,8 @@ internal sealed class UciOptions
     public int MoveOverheadMilliseconds { get; private set; } = DefaultMoveOverheadMilliseconds;
 
     public int MultiPv { get; private set; } = DefaultMultiPv;
+
+    public bool Ponder { get; private set; }
 
     public IEnumerable<string> Declarations => _all.Select(option => option.Declaration);
 

@@ -607,7 +607,7 @@ public class UciProcessTests
 
         await SendLine(process, $"position fen {OnlyMoveInstantDraw}");
         await SendLine(process, "go ponder wtime 60000 btime 60000");
-        await AssertCappedSearchHoldsBestMove(process);
+        await AssertCappedSearchHoldsBestMove(process, cappedDepth: 1);
 
         await SendLine(process, "ponderhit");
         var output = await ReadUntilBestMove(process);
@@ -617,6 +617,38 @@ public class UciProcessTests
 
         await AssertOnlyFirstDepth(output);
         await Assert.That(output[^1]).IsEqualTo("bestmove a1a2");
+        await Assert.That(process.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(4)]
+    public async Task UciProcess_PonderHit_ContinuesFromTheDepthReachedWhilePondering(int threads)
+    {
+        using var process = StartUciProcess();
+
+        await SendLine(process, $"setoption name Threads value {threads}");
+        await SendLine(process, "position startpos moves e2e4 e7e5");
+        await SendLine(process, "isready");
+        await ReadUntil(process, line => line == "readyok");
+
+        await SendLine(process, "go ponder wtime 60000 btime 60000");
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await SendLine(process, "isready");
+        var beforePonderHit = await ReadUntilOutput(process, line => line == "readyok");
+        await SendLine(process, "ponderhit");
+        var afterPonderHit = await ReadUntilBestMove(process);
+
+        await SendLine(process, "quit");
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var lastDepthBeforePonderHit = ExactDepths(beforePonderHit).DefaultIfEmpty().Max();
+        var depthsAfterPonderHit = ExactDepths(afterPonderHit).ToArray();
+        await Assert.That(beforePonderHit.Any(line => line.StartsWith("bestmove ", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(lastDepthBeforePonderHit).IsGreaterThan(1);
+        await Assert.That(depthsAfterPonderHit).IsNotEmpty();
+        await Assert.That(depthsAfterPonderHit.Min()).IsGreaterThanOrEqualTo(lastDepthBeforePonderHit);
+        await AssertBestMoveLine(afterPonderHit[^1]);
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -695,7 +727,7 @@ public class UciProcessTests
 
         await SendLine(process, $"position fen {OnlyMoveInstantDraw}");
         await SendLine(process, "go infinite");
-        await AssertCappedSearchHoldsBestMove(process);
+        await AssertCappedSearchHoldsBestMove(process, Negamax.MaxSearchPly);
 
         await SendLine(process, "stop");
         var output = await ReadUntilBestMove(process);
@@ -1122,15 +1154,15 @@ public class UciProcessTests
         return await ReadUntilOutput(process, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
     }
 
-    private static async Task AssertCappedSearchHoldsBestMove(Process process)
+    private static async Task AssertCappedSearchHoldsBestMove(Process process, int cappedDepth)
     {
-        var output = await ReadUntilOutput(process, line => line.StartsWith($"info depth {Negamax.MaxSearchPly} ", StringComparison.Ordinal)
+        var output = await ReadUntilOutput(process, line => line.StartsWith($"info depth {cappedDepth} ", StringComparison.Ordinal)
             || line.StartsWith("bestmove ", StringComparison.Ordinal));
         await SendLine(process, "isready");
         output.AddRange(await ReadUntilOutput(process, line => line == "readyok"));
 
         await Assert.That(output.Any(line => line.StartsWith("bestmove ", StringComparison.Ordinal))).IsFalse();
-        await Assert.That(SearchDepths(output).Max()).IsEqualTo(Negamax.MaxSearchPly);
+        await Assert.That(SearchDepths(output).Max()).IsEqualTo(cappedDepth);
     }
 
     private static async Task AssertOnlyFirstDepth(List<string> output)
@@ -1181,6 +1213,13 @@ public class UciProcessTests
     {
         return output.Where(line => line.StartsWith("info depth ", StringComparison.Ordinal))
             .Select(line => int.Parse(line.Split(' ')[2], CultureInfo.InvariantCulture));
+    }
+
+    private static IEnumerable<int> ExactDepths(IEnumerable<string> output)
+    {
+        return output.Select(line => Regex.Match(line, @"^info depth (\d+) seldepth \d+ multipv 1 score (cp|mate) -?\d+ nodes "))
+            .Where(match => match.Success)
+            .Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
     }
 
     private static async Task AssertBestMoveLine(string bestMove)

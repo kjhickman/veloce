@@ -74,7 +74,7 @@ internal static class Program
             ["ucinewgame"] = AfterStop(_ => engine.NewGame()),
             ["position"] = AfterStop(parts => PositionCommand.Handle(engine, output, parts)),
             ["go"] = parts => GoCommand.HandleAsync(engine, session, output, options, parts),
-            ["ponderhit"] = _ => session.PonderHitAsync(),
+            ["ponderhit"] = Now(_ => session.PonderHit()),
             ["bench"] = AfterStop(parts => BenchCommand.Handle(output, parts)),
             ["eval"] = Now(_ => output.WriteLine($"nnue {engine.Evaluate()}")),
             ["d"] = Now(_ => WriteBoard(engine, output)),

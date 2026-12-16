@@ -783,6 +783,65 @@ public class VeloceEngineTests
     }
 
     [Test]
+    [Arguments(1)]
+    [Arguments(4)]
+    public async Task Ponder_WithExpiredClockBeforePonderHit_KeepsSearchingUntilPonderHit(int threads)
+    {
+        var engine = TestNetworks.MaterialEngine();
+        engine.SetThreadCount(threads);
+        var budget = new TimeBudget.Clock(Soft: TimeSpan.FromMilliseconds(1), Hard: TimeSpan.FromMilliseconds(1));
+        using var ponderHit = new CancellationTokenSource();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var pondering = Task.Run(() => engine.Ponder(new SearchLimits(Time: budget), ponderHit.Token, cancellationToken: timeout.Token));
+        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        var searchingPastTheBudget = !pondering.IsCompleted;
+        ponderHit.Cancel();
+        var result = await pondering;
+
+        await Assert.That(searchingPastTheBudget).IsTrue();
+        await Assert.That(timeout.IsCancellationRequested).IsFalse();
+        await Assert.That(result.Depth).IsGreaterThan(1);
+    }
+
+    [Test]
+    public async Task Ponder_AfterPonderHit_CountsPonderTimeTowardBudget()
+    {
+        var engine = new VeloceEngine();
+        engine.SetPosition(Fen.Parse("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"));
+        engine.FindBestMove(new SearchLimits(Depth: 1));
+        var budget = new TimeBudget.Fixed(TimeSpan.FromMilliseconds(500));
+        using var ponderHit = new CancellationTokenSource();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        var pondering = Task.Run(() => engine.Ponder(new SearchLimits(Time: budget), ponderHit.Token, cancellationToken: timeout.Token));
+        await Task.Delay(TimeSpan.FromMilliseconds(600));
+        var stillPondering = !pondering.IsCompleted;
+        var ponderHitAt = Stopwatch.GetTimestamp();
+        ponderHit.Cancel();
+        var result = await pondering;
+        var searchedAfterPonderHit = Stopwatch.GetElapsedTime(ponderHitAt);
+
+        await Assert.That(stillPondering).IsTrue();
+        await Assert.That(timeout.IsCancellationRequested).IsFalse();
+        await Assert.That(result.Depth).IsLessThan(Negamax.MaxSearchPly);
+        await Assert.That(searchedAfterPonderHit).IsLessThan(budget.Time);
+    }
+
+    [Test]
+    public async Task Ponder_WhenPonderHitArrivedBeforeTheSearch_CountsTheBudgetFromTheStart()
+    {
+        var engine = TestNetworks.MaterialEngine();
+        var budget = new TimeBudget.Clock(Soft: TimeSpan.Zero, Hard: TimeSpan.FromMinutes(1));
+        using var ponderHit = new CancellationTokenSource();
+        ponderHit.Cancel();
+
+        var result = engine.Ponder(new SearchLimits(Depth: 4, Time: budget), ponderHit.Token);
+
+        await Assert.That(result.Depth).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task FindBestMove_WhenPositionSearchedAgain_UsesTranspositionTable()
     {
         var engine = TestNetworks.MaterialEngine();

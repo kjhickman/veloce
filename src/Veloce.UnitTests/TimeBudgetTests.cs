@@ -46,6 +46,17 @@ public class TimeBudgetTests
     }
 
     [Test]
+    [Arguments(60_000L, 0L, null, 0, 1_843_500L, 3_687L)]
+    [Arguments(60_000L, 1_000L, null, 0, 2_312_500L, 4_625L)]
+    [Arguments(60_000L, 0L, 1, 0, 29_500_000L, 59_000L)]
+    public async Task ClockAllocate_WithPonder_AddsQuarterBonusWithinUsableTime(long remaining, long increment, int? movesToGo, int moveOverhead, long softMicroseconds, long hardMilliseconds)
+    {
+        var budget = TimeBudget.Clock.Allocate(remaining, increment, movesToGo, moveOverhead, ponder: true);
+
+        await Assert.That(budget).IsEqualTo(new TimeBudget.Clock(TimeSpan.FromMicroseconds(softMicroseconds), TimeSpan.FromMilliseconds(hardMilliseconds)));
+    }
+
+    [Test]
     [Arguments(250L, 250L)]
     [Arguments(3_000_000_000L, 3_000_000_000L)]
     [Arguments(long.MaxValue, 922_337_203_685_477L)]

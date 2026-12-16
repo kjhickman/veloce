@@ -51,7 +51,7 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
 
         var maxDepth = MaxDepth(limits, rootMoves.LegalCount);
         var startDepth = Math.Min(maxDepth, 1 + threadNumber);
-        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits, now); depth++)
+        for (var depth = startDepth; depth <= maxDepth && ShouldStartDepth(depth, startDepth, lines[0].Score, limits, deadline); depth++)
         {
             var rootTableMove = transpositions.TryGet(rootKey, out var rootEntry)
                 ? rootMoves.Find(rootEntry.Move)
@@ -112,12 +112,12 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
             ? 1
             : Math.Clamp(limits.Depth ?? Negamax.MaxSearchPly, 1, Negamax.MaxSearchPly);
 
-    private bool ShouldStartDepth(int depth, int startDepth, Score bestScore, SearchLimits limits, long searchStart) =>
+    private bool ShouldStartDepth(int depth, int startDepth, Score bestScore, SearchLimits limits, SearchDeadline deadline) =>
         depth == startDepth
         || (!FoundMateWithin(bestScore, limits.Mate)
             && (!IsMain
                 || limits.Time is not TimeBudget.Clock clock
-                || Stopwatch.GetElapsedTime(searchStart).Ticks < clock.Soft.Ticks));
+                || !deadline.HasSpent(clock.Soft)));
 
     private static bool FoundMateWithin(Score score, int? mate) =>
         mate is { } limit && score.MateIn is int moves && moves > 0 && moves <= limit;

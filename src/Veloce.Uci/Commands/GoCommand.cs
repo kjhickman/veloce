@@ -10,7 +10,7 @@ internal abstract record GoRequest
 
     public sealed record Perft(int Depth) : GoRequest;
     public sealed record Search(SearchLimits Limits, BestMoveDelivery Delivery, bool NoLegalSearchMoves = false) : GoRequest;
-    public sealed record Ponder(Search OnPonderHit) : GoRequest;
+    public sealed record Ponder(Search Request) : GoRequest;
 }
 
 internal static class GoCommand
@@ -18,7 +18,7 @@ internal static class GoCommand
     public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, UciOptions options, string[] commandParts)
     {
         var request = Parse(commandParts, engine, options);
-        if (request is GoRequest.Search { NoLegalSearchMoves: true } or GoRequest.Ponder { OnPonderHit.NoLegalSearchMoves: true })
+        if (request is GoRequest.Search { NoLegalSearchMoves: true } or GoRequest.Ponder { Request.NoLegalSearchMoves: true })
         {
             output.WriteLine(UciFormatting.FormatInfoString("no legal searchmoves, searching all moves"));
         }
@@ -30,8 +30,8 @@ internal static class GoCommand
                 WritePerft(engine, output, depth);
                 break;
 
-            case GoRequest.Ponder(var onPonderHit):
-                await session.StartPonderAsync(onPonderHit.Limits, onPonderHit.Delivery);
+            case GoRequest.Ponder(var (limits, delivery, _)):
+                await session.StartPonderAsync(limits, delivery);
                 break;
 
             case GoRequest.Search(var limits, var delivery, _):
@@ -126,7 +126,7 @@ internal static class GoCommand
         TimeBudget? time = moveTime is { } fixedMilliseconds
             ? TimeBudget.Fixed.FromMilliseconds(fixedMilliseconds)
             : remaining is { } remainingMilliseconds
-                ? TimeBudget.Clock.Allocate(remainingMilliseconds, increment, movesToGo, options.MoveOverheadMilliseconds)
+                ? TimeBudget.Clock.Allocate(remainingMilliseconds, increment, movesToGo, options.MoveOverheadMilliseconds, options.Ponder)
                 : null;
         var limits = infinite
             ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: options.MultiPv)

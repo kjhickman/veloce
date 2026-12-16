@@ -49,12 +49,13 @@ internal sealed class LazySmpSearch
         SearchLimits limits,
         SyzygyProbing? probing,
         SearchReporting? reporting = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        CancellationToken? ponderHit = null)
     {
         using var onlySearch = EnterOnlySearch();
         _transpositions.NewSearch();
 
-        using var deadline = new SearchDeadline(cancellationToken, limits.Nodes, limits.Time?.Hard);
+        using var deadline = new SearchDeadline(cancellationToken, limits.Nodes, limits.Time?.Hard, ponderHit);
 
         var mainGame = game.Clone();
         var tablebases = SearchTablebases.At(mainGame, probing);

@@ -6,24 +6,31 @@ namespace Veloce.Search;
 internal sealed class SearchDeadline : IDisposable
 {
     internal const long NodeCheckInterval = 1024;
+    private const long ClockPending = long.MinValue;
 
     private readonly CancellationTokenSource _stop;
+    private readonly CancellationTokenRegistration _ponderHit;
     private readonly long? _nodeLimit;
-    private readonly long _startTimestamp = Stopwatch.GetTimestamp();
+    private readonly long _searchStart = Stopwatch.GetTimestamp();
     private readonly TimeSpan? _hardLimit;
     private readonly Lock _joinLock = new();
     private Negamax[] _workers = [];
     private long _rootTablebaseHits;
+    private long _clockOrigin = ClockPending;
 
-    public SearchDeadline(CancellationToken sessionStop, long? nodeLimit = null, TimeSpan? hardLimit = null)
+    public SearchDeadline(CancellationToken sessionStop, long? nodeLimit = null, TimeSpan? hardLimit = null, CancellationToken? ponderHit = null)
     {
         _stop = CancellationTokenSource.CreateLinkedTokenSource(sessionStop);
         Token = _stop.Token;
         _nodeLimit = nodeLimit;
         _hardLimit = hardLimit == Timeout.InfiniteTimeSpan ? null : hardLimit;
-        if (_hardLimit <= TimeSpan.Zero)
+        if (ponderHit is { } hit)
         {
-            Expire();
+            _ponderHit = hit.UnsafeRegister(static deadline => ((SearchDeadline)deadline!).StartClockOnPonderHit(), this);
+        }
+        else
+        {
+            StartClock(_searchStart);
         }
     }
 
@@ -67,10 +74,16 @@ internal sealed class SearchDeadline : IDisposable
         }
     }
 
+    public bool HasSpent(TimeSpan budget)
+    {
+        var origin = Volatile.Read(ref _clockOrigin);
+        return origin != ClockPending && Stopwatch.GetElapsedTime(origin) >= budget;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     public long NextNodeCheck(long workerNodes)
     {
-        if (_hardLimit is { } hardLimit && Stopwatch.GetElapsedTime(_startTimestamp) >= hardLimit)
+        if (_hardLimit is { } hardLimit && HasSpent(hardLimit))
         {
             Expire();
             Token.ThrowIfCancellationRequested();
@@ -94,5 +107,20 @@ internal sealed class SearchDeadline : IDisposable
 
     public void Expire() => _stop.Cancel();
 
-    public void Dispose() => _stop.Dispose();
+    public void Dispose()
+    {
+        _ponderHit.Dispose();
+        _stop.Dispose();
+    }
+
+    private void StartClockOnPonderHit() => StartClock(origin: _searchStart);
+
+    private void StartClock(long origin)
+    {
+        Volatile.Write(ref _clockOrigin, origin);
+        if (_hardLimit <= TimeSpan.Zero)
+        {
+            Expire();
+        }
+    }
 }

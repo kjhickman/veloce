@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using ChessLite.Movement;
 using Veloce.Engine;
 
@@ -10,40 +9,34 @@ internal enum BestMoveDelivery
     OnStop,
 }
 
+internal delegate SearchResult SessionSearch(SearchLimits limits, SearchReporting reporting, CancellationToken stop, CancellationToken? ponderHit);
+
 internal sealed class SearchSession(
     UciWriter output,
     VeloceEngine engine,
-    Func<SearchLimits, SearchReporting, CancellationToken, SearchResult>? search = null)
+    SessionSearch? search = null)
 {
     private readonly UciWriter _output = output;
-    private readonly Func<SearchLimits, SearchReporting, CancellationToken, SearchResult> _search = search ?? engine.FindBestMove;
+    private readonly SessionSearch _search = search ?? ((limits, reporting, stop, ponderHit) => ponderHit is { } hit
+        ? engine.Ponder(limits, hit, reporting, stop)
+        : engine.FindBestMove(limits, reporting, stop));
     private RunningSearch? _current;
 
     public async ValueTask StartAsync(SearchLimits limits, BestMoveDelivery delivery)
     {
         await StopAsync();
-        _current = RunningSearch.Start(limits, delivery, onPonderHit: null, Complete);
+        _current = RunningSearch.Start(limits, delivery, Complete);
     }
 
-    public async ValueTask StartPonderAsync(SearchLimits onPonderHit, BestMoveDelivery deliveryAfterPonderHit)
+    public async ValueTask StartPonderAsync(SearchLimits limits, BestMoveDelivery deliveryAfterPonderHit)
     {
         await StopAsync();
-        _current = RunningSearch.Start(
-            onPonderHit with { Depth = null, Time = null },
-            BestMoveDelivery.OnStop,
-            new PonderHit(onPonderHit, deliveryAfterPonderHit),
-            Complete);
+        _current = RunningSearch.StartPondering(limits, deliveryAfterPonderHit, Complete);
     }
 
-    public async ValueTask PonderHitAsync()
+    public void PonderHit()
     {
-        if (_current is not { } pondering || !pondering.TryTakePonderHit(out var hit))
-        {
-            return;
-        }
-
-        await StopAsync();
-        _current = RunningSearch.Start(hit.Limits, hit.Delivery, onPonderHit: null, Complete);
+        _current?.PonderHit();
     }
 
     public async ValueTask StopAsync()
@@ -64,16 +57,8 @@ internal sealed class SearchSession(
 
     private void Complete(RunningSearch search)
     {
-        var resultLines = RunSearch(search.Limits, search.Token);
-        if (search.Delivery == BestMoveDelivery.OnStop)
-        {
-            search.Token.WaitHandle.WaitOne();
-        }
-
-        if (search.SupersededByPonderHit)
-        {
-            return;
-        }
+        var resultLines = RunSearch(search);
+        search.HoldBestMoveUntilDue();
 
         foreach (var line in resultLines)
         {
@@ -83,11 +68,11 @@ internal sealed class SearchSession(
         _output.Flush();
     }
 
-    private string[] RunSearch(SearchLimits limits, CancellationToken cancellationToken)
+    private string[] RunSearch(RunningSearch search)
     {
         try
         {
-            var result = _search(limits, new SearchReporting(WriteReport), cancellationToken);
+            var result = _search(search.Limits, new SearchReporting(WriteReport), search.Stop, search.PonderHitSignal);
             return [.. UciFormatting.FormatInfoLines(result), UciFormatting.FormatBestMove(result)];
         }
         catch (Exception exception)
@@ -112,48 +97,53 @@ internal sealed class SearchSession(
         return engine.WriteLegalMoves(moves) > 0 ? UciFormatting.FormatMove(moves[0]) : "0000";
     }
 
-    private sealed record PonderHit(SearchLimits Limits, BestMoveDelivery Delivery);
-
     private sealed class RunningSearch
     {
         private readonly CancellationTokenSource _stop = new();
-        private readonly PonderHit? _onPonderHit;
-        private volatile bool _supersededByPonderHit;
+        private readonly CancellationTokenSource? _ponderHit;
+        private readonly BestMoveDelivery _delivery;
 
-        private RunningSearch(SearchLimits limits, BestMoveDelivery delivery, PonderHit? onPonderHit)
+        private RunningSearch(SearchLimits limits, BestMoveDelivery delivery, CancellationTokenSource? ponderHit)
         {
             Limits = limits;
-            Delivery = delivery;
-            _onPonderHit = onPonderHit;
+            _delivery = delivery;
+            _ponderHit = ponderHit;
         }
 
         public SearchLimits Limits { get; }
 
-        public BestMoveDelivery Delivery { get; }
-
         public Task Completion { get; private set; } = Task.CompletedTask;
 
-        public CancellationToken Token => _stop.Token;
+        public CancellationToken Stop => _stop.Token;
 
-        public bool SupersededByPonderHit => _supersededByPonderHit;
+        public CancellationToken? PonderHitSignal => _ponderHit?.Token;
 
-        public static RunningSearch Start(SearchLimits limits, BestMoveDelivery delivery, PonderHit? onPonderHit, Action<RunningSearch> complete)
+        public static RunningSearch Start(SearchLimits limits, BestMoveDelivery delivery, Action<RunningSearch> complete)
         {
-            var search = new RunningSearch(limits, delivery, onPonderHit);
-            search.Completion = Task.Factory.StartNew(() => complete(search), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            return search;
+            return Run(new RunningSearch(limits, delivery, ponderHit: null), complete);
         }
 
-        public bool TryTakePonderHit([NotNullWhen(true)] out PonderHit? hit)
+        public static RunningSearch StartPondering(SearchLimits limits, BestMoveDelivery deliveryAfterPonderHit, Action<RunningSearch> complete)
         {
-            hit = _onPonderHit;
-            if (hit is null)
+            return Run(new RunningSearch(limits, deliveryAfterPonderHit, new CancellationTokenSource()), complete);
+        }
+
+        public void PonderHit()
+        {
+            _ponderHit?.Cancel();
+        }
+
+        public void HoldBestMoveUntilDue()
+        {
+            if (_ponderHit is { } ponderHit)
             {
-                return false;
+                WaitHandle.WaitAny([ponderHit.Token.WaitHandle, _stop.Token.WaitHandle]);
             }
 
-            _supersededByPonderHit = true;
-            return true;
+            if (_delivery == BestMoveDelivery.OnStop)
+            {
+                _stop.Token.WaitHandle.WaitOne();
+            }
         }
 
         public async ValueTask StopAsync()
@@ -166,7 +156,14 @@ internal sealed class SearchSession(
             finally
             {
                 _stop.Dispose();
+                _ponderHit?.Dispose();
             }
+        }
+
+        private static RunningSearch Run(RunningSearch search, Action<RunningSearch> complete)
+        {
+            search.Completion = Task.Factory.StartNew(() => complete(search), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            return search;
         }
     }
 }
