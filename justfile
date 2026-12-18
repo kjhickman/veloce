@@ -39,6 +39,9 @@ match *args:
 gauntlet *args:
     {{runner}} gauntlet "$@"
 
+spsa *args:
+    {{runner}} spsa "$@"
+
 status *args:
     {{runner}} status "$@"
 
