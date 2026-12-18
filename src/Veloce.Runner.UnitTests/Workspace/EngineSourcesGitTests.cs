@@ -185,7 +185,7 @@ public class EngineSourcesGitTests
                 return Task.FromResult(RunnerFixture.Success);
             }
         });
-        var engines = await source.PublishAsync(snapshots, "win-x64", scratch, _ => { }, default);
+        var engines = await source.PublishAsync(snapshots, EngineBuild.Standard, "win-x64", scratch, _ => { }, default);
 
         await Assert.That(engines).IsEqualTo(Path.Combine(scratch, "engines"));
         await Assert.That(calls.Count).IsEqualTo(2);
@@ -223,10 +223,34 @@ public class EngineSourcesGitTests
             }
         });
 
-        await source.PublishAsync(snapshots, "linux-x64", scratch, _ => { }, default);
+        await source.PublishAsync(snapshots, EngineBuild.Standard, "linux-x64", scratch, _ => { }, default);
 
         await Assert.That(snapshots.Baseline).IsNull();
         await Assert.That(outputs.SequenceEqual([Path.Combine(scratch, "engines", "candidate")])).IsTrue();
+    }
+
+    [Test]
+    public async Task ATuningBuildPublishesWithTheTuneProperty()
+    {
+        using var sandbox = new RunnerFixture();
+        var fixture = await LinkedGitFixture.CreateAsync(sandbox.Root);
+        var scratch = Path.Combine(sandbox.Root, "job");
+        var snapshots = await new EngineSources(new ChildProcesses()).CaptureAsync(new Repository(fixture.Candidate, fixture.Main), SourcePolicy.Clean,
+            withBaseline: false, scratch, default);
+        var calls = new List<ProcessStartInfo>();
+        var source = new EngineSources(new FakeProcesses
+        {
+            Stream = (start, _, _) =>
+            {
+                calls.Add(start);
+                RunnerFixture.Write(start.ArgumentList[start.ArgumentList.IndexOf("--output") + 1], "Veloce.Uci", "fake apphost");
+                return Task.FromResult(RunnerFixture.Success);
+            }
+        });
+
+        await source.PublishAsync(snapshots, EngineBuild.Tuning, "linux-x64", scratch, _ => { }, default);
+
+        await Assert.That(calls.Single().ArgumentList.Last()).IsEqualTo("-p:VeloceTune=true");
     }
 
     private static string[] ObjectFiles(LinkedGitFixture fixture) =>

@@ -11,6 +11,7 @@ namespace Veloce.Runner.Workspace;
 internal sealed record Repository(string Root, string MainRoot);
 internal sealed record EngineSnapshot(string Root, string ProvenanceCommit, string TreeHash);
 internal sealed record SourceSnapshots(EngineSnapshot Candidate, EngineSnapshot? Baseline);
+internal enum EngineBuild { Standard, Tuning }
 
 internal sealed class EngineSources(IChildProcesses processes)
 {
@@ -90,8 +91,8 @@ internal sealed class EngineSources(IChildProcesses processes)
             .Select(commit => string.Concat(commit.Select(c => char.IsControl(c) ? ' ' : c)))];
     }
 
-    public async Task<string> PublishAsync(SourceSnapshots source, string engineRid, string scratchRoot, Action<RunLine> onLine,
-        CancellationToken ct)
+    public async Task<string> PublishAsync(SourceSnapshots source, EngineBuild build, string engineRid, string scratchRoot,
+        Action<RunLine> onLine, CancellationToken ct)
     {
         var engines = Path.Combine(scratchRoot, "engines");
         await PublishEngineAsync(source.Candidate, "candidate");
@@ -106,7 +107,8 @@ internal sealed class EngineSources(IChildProcesses processes)
             var start = new ProcessStartInfo("dotnet") { WorkingDirectory = engine.Root };
             string[] arguments = ["publish", "src/Veloce.Uci/Veloce.Uci.csproj", "--configuration", "Release",
                 "--runtime", engineRid, "--self-contained", "true", "--artifacts-path", Path.Combine(scratchRoot, "build", kind),
-                "--output", output, $"-p:MinVerVersionOverride=0.0.0-runner.g{engine.TreeHash[..12]}"];
+                "--output", output, $"-p:MinVerVersionOverride=0.0.0-runner.g{engine.TreeHash[..12]}",
+                .. build == EngineBuild.Tuning ? ["-p:VeloceTune=true"] : Array.Empty<string>()];
             foreach (var argument in arguments)
                 start.ArgumentList.Add(argument);
 

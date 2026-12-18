@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading.Channels;
 
 string? engine = null;
+var tune = false;
 var timeout = TimeSpan.FromSeconds(60);
 var commands = new List<string> { "uci" };
 for (var i = 0; i < args.Length; i++)
@@ -12,6 +13,9 @@ for (var i = 0; i < args.Length; i++)
     {
         case "--engine":
             engine = args[++i];
+            break;
+        case "--tune":
+            tune = true;
             break;
         case "--timeout":
             timeout = TimeSpan.FromSeconds(double.Parse(args[++i]));
@@ -22,7 +26,7 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
-engine ??= Shell.Publish("candidate");
+engine ??= tune ? Shell.Publish("tune", Shell.TuneOptions) : Shell.Publish("candidate");
 var clock = Stopwatch.StartNew();
 using var process = Process.Start(new ProcessStartInfo(engine) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
 var output = Channel.CreateUnbounded<string>();

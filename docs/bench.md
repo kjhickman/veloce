@@ -1,6 +1,6 @@
 # Bench and speed
 
-`just bench` searches a fixed set of positions to a fixed depth on 1 thread and prints `NNUE kernel: <name>` followed by `Bench: <nodes> nodes <nps> nps`. The node count is a fingerprint of search behavior. `just bench-check` runs bench for the candidate and the baseline and says whether the node count changed.
+`just bench` searches a fixed set of positions to a fixed depth on 1 thread and prints `NNUE kernel: <name>` followed by `Bench: <nodes> nodes <nps> nps`. The node count is a fingerprint of search behavior. `just bench-check` runs bench for the candidate and the baseline and says whether the node count changed. It also benches the tuning build (`-p:VeloceTune=true`, which declares the search parameters as `Tune_` UCI options) and fails if its count at the defaults differs from the candidate's. `just uci --tune` drives the tuning build.
 
 Compare nps only when the bench node count is unchanged, that is, for a pure speed change.
 

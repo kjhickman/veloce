@@ -30,7 +30,7 @@ internal sealed class SpeedRunner(EngineSources sources, ExecutionHosts hosts, I
             foreach (var line in plan.Render())
                 Print(onLine, line);
 
-            var engines = await sources.PublishAsync(snapshots, host.Profile.EngineRid, scratch.FullName, onLine, ct);
+            var engines = await sources.PublishAsync(snapshots, EngineBuild.Standard, host.Profile.EngineRid, scratch.FullName, onLine, ct);
             var trace = await ExecuteOnHostAsync(host, plan.Id, engines, scratch.FullName, request, repo, fens, onLine, ct);
             if (trace is not null)
                 await ReportAsync(trace, onLine, ct);

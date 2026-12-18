@@ -10,6 +10,9 @@ string[] sharedThreadState =
 
 var candidate = Shell.Bench("candidate");
 var baseline = Shell.Bench("baseline");
+var tune = Shell.Bench("tune", Shell.TuneOptions);
+if (tune != candidate)
+    Shell.Fail<long>($"tuning build at its defaults benches {tune} nodes, the standard build {candidate}: they must match");
 
 Console.WriteLine("nps is information only. Compare it only when bench is unchanged.");
 if (candidate == baseline)

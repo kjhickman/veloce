@@ -5,6 +5,8 @@ static class Shell
 {
     public static readonly string Root = Path.GetFullPath(Path.Combine((string)AppContext.GetData("EntryPointFileDirectoryPath")!, ".."));
 
+    public static readonly string[] TuneOptions = ["-p:VeloceTune=true", "--artifacts-path", Path.Combine(Root, "artifacts", "build", "tune")];
+
     [ModuleInitializer]
     internal static void ClearInheritedGitEnvironment()
     {
@@ -28,9 +30,9 @@ static class Shell
         return File.Exists(engine) ? engine : Fail<string>($"Published engine was not found: {engine}");
     }
 
-    public static long Bench(string kind)
+    public static long Bench(string kind, params string[] options)
     {
-        var engine = Publish(kind);
+        var engine = Publish(kind, options);
         var line = Run(engine, "bench").Split('\n').LastOrDefault(l => l.StartsWith("Bench: ", StringComparison.Ordinal))
             ?? Fail<string>($"{kind} engine printed no Bench line.");
         Console.WriteLine($"{kind}: {line}");

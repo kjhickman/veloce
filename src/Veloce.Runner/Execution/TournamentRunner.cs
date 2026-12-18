@@ -77,7 +77,7 @@ internal sealed class TournamentRunner(EngineSources sources, ExecutionHosts hos
             ExecutionEvidence evidence;
             try
             {
-                var job = new PreparedJob(id, plan, await sources.PublishAsync(snapshots, profile.EngineRid, scratch.FullName, Forward, ct));
+                var job = new PreparedJob(id, plan, await sources.PublishAsync(snapshots, EngineBuild.Standard, profile.EngineRid, scratch.FullName, Forward, ct));
                 evidence = await host.ExecuteAsync(job, run.Files, Forward, ct);
             }
             catch (Exception ex) when (ex is RunnerException or IOException or UnauthorizedAccessException)
