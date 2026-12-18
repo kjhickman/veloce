@@ -6,7 +6,7 @@ Veloce is a UCI chess engine written in C#. Work on it happens in small search a
 
 - `src/Veloce`: the engine. `Search/` has the search, move ordering, Lazy SMP and transposition table, `Evaluation/Nnue/` has the network and SIMD kernels, and `Engine/` has the public API.
 - `src/Veloce.Uci`: the UCI executable, including the `bench` command. `just uci 'position startpos' 'go depth 12'` drives it and waits for each reply.
-- `src/Veloce.Runner`: runs SPRTs, fixed-length matches, Elo gauntlets, speed comparisons and profiles, locally or on a leased remote machine. `just status` reports the progress of the newest run, or of a run ID you pass. `Providers/` has the remote provider, which is AWS EC2 today.
+- `src/Veloce.Runner`: runs SPRTs, fixed-length matches, Elo gauntlets, SPSA tunes, speed comparisons and profiles, locally or on a leased remote machine. `just status` reports the progress of the newest run, or of a run ID you pass. `Providers/` has the remote provider, which is AWS EC2 today.
 - `src/Veloce.Benchmarks`: BenchmarkDotNet microbenchmarks and JIT disassembly for the NNUE kernels and `AccumulatorStack`. Run with `just microbench`.
 - `src/Veloce.UnitTests` and `src/Veloce.Runner.UnitTests`: tests for the engine and the runner.
 - `scripts/`: the C# file-based apps behind the `just` recipes. Run `just` to list them.
@@ -47,6 +47,7 @@ Before starting a task, decide which of these apply and read them:
 - `docs/nnue.md`: training, checking, and shipping an NNUE net.
 - `docs/multi-threaded.md`: speed and strength checks at 4 threads.
 - `docs/gauntlet.md`: estimating Elo against CCRL Blitz opponents.
+- `docs/spsa.md`: tuning the search parameters with SPSA, resuming a tune, and choosing the learning rate.
 - `docs/remote.md`: running matches on a remote machine, the runner image, cleanup, and the current provider (AWS EC2).
 - `.agents/skills/profiling/SKILL.md`: finding where search spends CPU time.
 - `tools/ccrl-bench/README.md`: calibrating an EC2 instance type for gauntlets.
