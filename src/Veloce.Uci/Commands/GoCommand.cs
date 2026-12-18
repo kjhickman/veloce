@@ -1,5 +1,5 @@
 using System.Globalization;
-using ChessLite.Movement;
+using ChessLite;
 using Veloce.Engine;
 
 namespace Veloce.Uci.Commands;

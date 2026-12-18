@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
-using ChessLite.Movement;
+using ChessLite;
 using ChessLite.Parsing;
 using Veloce.Engine;
 using Veloce.Uci;

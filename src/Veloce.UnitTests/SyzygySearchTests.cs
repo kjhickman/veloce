@@ -1,5 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
 using ChessLite.Syzygy;
 using Veloce.Engine;

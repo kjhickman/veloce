@@ -1,6 +1,5 @@
 using ChessLite;
-using ChessLite.Movement;
-using ChessLite.Primitives;
+using ChessLite.Parsing;
 using TUnit.Assertions.Enums;
 using Veloce.Engine;
 using Veloce.Uci;
@@ -12,7 +11,7 @@ public class UciFormattingTests
     [Test]
     public async Task FormatMove_KnightPromotion_UsesUciKnightCharacter()
     {
-        var move = Move.CreatePromotion(Square.a7, Square.a8, PieceType.WhitePawn, PromotedPieceType.Knight);
+        var move = PromotionMove("a7a8n");
 
         await Assert.That(UciFormatting.FormatMove(move, chess960: false)).IsEqualTo("a7a8n");
     }
@@ -110,7 +109,7 @@ public class UciFormattingTests
     [Test]
     public async Task FormatReport_CurrentMove_FormatsDepthMoveAndNumber()
     {
-        var move = Move.CreatePromotion(Square.a7, Square.a8, PieceType.WhitePawn, PromotedPieceType.Queen);
+        var move = PromotionMove("a7a8q");
 
         await Assert.That(UciFormatting.FormatReport(new SearchReport.CurrentMove(12, move, 3), chess960: false).Single()).IsEqualTo("info depth 12 currmove a7a8q currmovenumber 3");
     }
@@ -180,4 +179,8 @@ public class UciFormattingTests
         await Assert.That(UciFormatting.FormatBestMove(result, chess960: false)).IsEqualTo("bestmove 0000");
     }
 
+    private static Move PromotionMove(string uci) =>
+        Fen.Parse("7k/P7/8/8/8/8/8/K7 w - - 0 1").TryParseUciMove(uci, out var move)
+            ? move
+            : throw new InvalidOperationException($"Could not parse {uci}.");
 }

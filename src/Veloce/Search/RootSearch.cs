@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using ChessLite.Movement;
+using ChessLite;
 using Veloce.Engine;
 
 namespace Veloce.Search;

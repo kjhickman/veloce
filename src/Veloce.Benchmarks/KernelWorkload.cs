@@ -1,8 +1,5 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
-using ChessLite.Primitives;
-using ChessLite.State;
 using Veloce.Evaluation.Nnue;
 using Nnue = Veloce.Evaluation.Nnue;
 
@@ -113,7 +110,7 @@ internal sealed class KernelWorkload
     private static MoveDelta ParseDelta(Position position, string uci)
     {
         var game = new Game(position);
-        if (!game.TryParseUciMove(uci, out var move))
+        if (!game.Position.TryParseUciMove(uci, out var move))
         {
             throw new InvalidOperationException($"Could not parse benchmark move {uci}.");
         }

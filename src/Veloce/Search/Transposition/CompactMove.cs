@@ -1,6 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
-using ChessLite.Primitives;
 
 namespace Veloce.Search.Transposition;
 
@@ -82,7 +80,7 @@ internal readonly struct CompactMove : IEquatable<CompactMove>
             return FindLegalCastle(game);
         }
 
-        return game.TryGetLegalMove(From, To, Promotion, out var move) && !IsCastleMove(move) ? move : Move.NullMove;
+        return game.Position.TryGetLegalMove(From, To, Promotion, out var move) && !IsCastleMove(move) ? move : Move.NullMove;
     }
 
     private Move FindLegalCastle(Game game)
@@ -102,7 +100,7 @@ internal readonly struct CompactMove : IEquatable<CompactMove>
         }
 
         Span<char> uci = [FileLetter(From), RankDigit(From), FileLetter(rook), RankDigit(rook)];
-        return game.TryParseUciMove(uci, chess960: true, out var castle) ? castle : Move.NullMove;
+        return game.Position.TryParseUciMove(uci, chess960: true, out var castle) ? castle : Move.NullMove;
     }
 
     private static char FileLetter(Square square) => (char)('a' + square.GetFile());

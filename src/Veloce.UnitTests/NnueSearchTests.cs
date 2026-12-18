@@ -1,7 +1,5 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
-using ChessLite.State;
 using Veloce.Engine;
 using Veloce.Search;
 using Veloce.Search.Transposition;
@@ -124,7 +122,7 @@ public class NnueSearchTests
     private static bool HasCaptureOrCheckWithin(Game game, int plies)
     {
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        if (game.IsInCheck() || game.WriteLegalCaptures(moves) > 0)
+        if (game.Position.IsInCheck() || game.Position.WriteLegalCaptures(moves) > 0)
         {
             return true;
         }
@@ -134,7 +132,7 @@ public class NnueSearchTests
             return false;
         }
 
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = game.Position.WriteLegalMoves(moves);
         for (var i = 0; i < moveCount; i++)
         {
             game.MakeMoveUnchecked(moves[i]);

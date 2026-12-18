@@ -1,5 +1,5 @@
+using ChessLite;
 using ChessLite.Parsing;
-using ChessLite.State;
 using Veloce.Engine;
 
 namespace Veloce.Uci.Commands;

@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
-using ChessLite.State;
 using ChessLite.Syzygy;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search;
@@ -118,12 +116,12 @@ public class VeloceEngine
 
     public bool TryParseUciMove(ReadOnlySpan<char> uciMove, out Move move)
     {
-        return _game.TryParseUciMove(uciMove, Chess960, out move);
+        return _game.Position.TryParseUciMove(uciMove, Chess960, out move);
     }
 
     public bool TryMakeUciMove(ReadOnlySpan<char> uciMove)
     {
-        if (!_game.TryParseUciMove(uciMove, Chess960, out var move))
+        if (!_game.Position.TryParseUciMove(uciMove, Chess960, out var move))
         {
             return false;
         }
@@ -146,7 +144,7 @@ public class VeloceEngine
 
     public int WriteLegalMoves(Span<Move> moves)
     {
-        return _game.WriteLegalMoves(moves);
+        return _game.Position.WriteLegalMoves(moves);
     }
 
     public static BenchResult Bench(int depth = DefaultBenchDepth)
@@ -175,7 +173,7 @@ public class VeloceEngine
         }
 
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = _game.WriteLegalMoves(moves);
+        var moveCount = _game.Position.WriteLegalMoves(moves);
         long nodes = 0;
 
         for (var i = 0; i < moveCount; i++)
@@ -215,7 +213,7 @@ public class VeloceEngine
         }
 
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = _game.WriteLegalMoves(moves);
+        var moveCount = _game.Position.WriteLegalMoves(moves);
         if (depth == 1)
         {
             return moveCount;

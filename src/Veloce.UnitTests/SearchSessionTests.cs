@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
 using Microsoft.Extensions.Time.Testing;
 using Veloce.Engine;

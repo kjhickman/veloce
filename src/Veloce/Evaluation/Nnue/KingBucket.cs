@@ -1,5 +1,4 @@
-using ChessLite.Primitives;
-using ChessLite.State;
+using ChessLite;
 
 namespace Veloce.Evaluation.Nnue;
 

@@ -1,7 +1,5 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
-using ChessLite.State;
 
 namespace Veloce.Benchmarks;
 
@@ -40,7 +38,7 @@ internal static class MoveSequence
         var steps = new MoveStep[UciMoves.Length];
         for (var i = 0; i < UciMoves.Length; i++)
         {
-            if (!game.TryParseUciMove(UciMoves[i], out var move))
+            if (!game.Position.TryParseUciMove(UciMoves[i], out var move))
             {
                 throw new InvalidOperationException($"Could not parse sequence move {UciMoves[i]} at ply {i}.");
             }

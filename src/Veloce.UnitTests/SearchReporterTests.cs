@@ -1,5 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
 using Microsoft.Extensions.Time.Testing;
 using TUnit.Assertions.Enums;

@@ -1,7 +1,5 @@
 using System.Runtime.CompilerServices;
 using ChessLite;
-using ChessLite.Movement;
-using ChessLite.Primitives;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
 using Veloce.Search.Transposition;
@@ -71,7 +69,7 @@ internal sealed class Negamax
         var searchedMoves = 0;
         Span<Move> losingCaptures = stackalloc Move[moves.Length];
         losingCaptures = losingCaptures[..StaticExchange.WriteLosingCaptures(_game.Position, moves, losingCaptures)];
-        _plies.SetStaticEval(0, _game.IsInCheck() ? PlyStack.NoStaticEval : EvaluateCorrected(0));
+        _plies.SetStaticEval(0, _game.Position.IsInCheck() ? PlyStack.NoStaticEval : EvaluateCorrected(0));
 
         for (var i = 0; i < moves.Length; i++)
         {
@@ -86,7 +84,7 @@ internal sealed class Negamax
             try
             {
                 _accumulators.Apply(0, MoveDelta.From(move), _game.Position);
-                var childDepth = GetChildDepth(line.Depth, _game.IsInCheck());
+                var childDepth = GetChildDepth(line.Depth, _game.Position.IsInCheck());
                 if (searchedPvWindow)
                 {
                     score = -Search(childDepth, -beta, -alpha, 1, true);
@@ -208,7 +206,7 @@ internal sealed class Negamax
             }
         }
 
-        var inCheck = _game.IsInCheck();
+        var inCheck = _game.Position.IsInCheck();
         var rawEval = inCheck ? 0 : Evaluate(ply);
         var staticEval = inCheck ? PlyStack.NoStaticEval : _corrections.Correct(_game.Position, rawEval);
         _plies.SetStaticEval(ply, staticEval);
@@ -461,7 +459,7 @@ internal sealed class Negamax
         return pieces.IsNotEmpty();
     }
 
-    private static bool IsKingAndPawnsSideOutOfMoves(Game game) => !HasNonPawnMaterial(game) && !game.HasAnyLegalMove();
+    private static bool IsKingAndPawnsSideOutOfMoves(Game game) => !HasNonPawnMaterial(game) && !game.Position.HasAnyLegalMove();
 
     private int Quiescence(int alpha, int beta, int ply, int qPly)
     {
@@ -479,7 +477,7 @@ internal sealed class Negamax
             return EvaluateCorrected(ply);
         }
 
-        var inCheck = _game.IsInCheck();
+        var inCheck = _game.Position.IsInCheck();
         if (!inCheck)
         {
             if (IsKingAndPawnsSideOutOfMoves(_game))
@@ -531,7 +529,7 @@ internal sealed class Negamax
 
     public static int EvaluateTerminal(Game game, int ply)
     {
-        return game.IsInCheck() ? -Score.Mate + ply : 0;
+        return game.Position.IsInCheck() ? -Score.Mate + ply : 0;
     }
 
     private int Evaluate(int ply) => _accumulators.Evaluate(ply, _game.Position);

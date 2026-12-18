@@ -1,5 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
 using Veloce.Engine;
 using Veloce.Search.Transposition;
 

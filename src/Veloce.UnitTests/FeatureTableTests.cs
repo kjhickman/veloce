@@ -1,6 +1,5 @@
 using ChessLite;
 using ChessLite.Parsing;
-using ChessLite.Primitives;
 using Veloce.Evaluation.Nnue;
 
 namespace Veloce.UnitTests;

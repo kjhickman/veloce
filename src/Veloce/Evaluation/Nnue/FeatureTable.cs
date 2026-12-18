@@ -1,4 +1,4 @@
-using ChessLite.Primitives;
+using ChessLite;
 
 namespace Veloce.Evaluation.Nnue;
 

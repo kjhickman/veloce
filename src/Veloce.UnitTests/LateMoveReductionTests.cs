@@ -1,5 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
@@ -43,12 +42,12 @@ public class LateMoveReductionTests
         var quiets = new HashSet<Move>();
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
         Span<Move> replies = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = game.Position.WriteLegalMoves(moves);
         for (var i = 0; i < moveCount; i++)
         {
             AddQuiet(quiets, moves[i]);
             game.MakeMoveUnchecked(moves[i]);
-            var replyCount = game.WriteLegalMoves(replies);
+            var replyCount = game.Position.WriteLegalMoves(replies);
             for (var j = 0; j < replyCount; j++)
             {
                 AddQuiet(quiets, replies[j]);

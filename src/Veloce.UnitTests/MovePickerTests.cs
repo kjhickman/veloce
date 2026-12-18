@@ -1,5 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
 using TUnit.Assertions.Enums;
 using Veloce.Search;
@@ -43,13 +42,13 @@ public class MovePickerTests
         var picks = DrainSearch(new Scenario(game, new QuietHistory(), PlyStack.Create(), Move.NullMove));
 
         await Assert.That(picks.Length).IsEqualTo(MovePicker.Capacity);
-        await Assert.That(picks.Select(pick => pick.Move)).IsEquivalentTo(game.GetLegalMoves());
+        await Assert.That(picks.Select(pick => pick.Move)).IsEquivalentTo(game.Position.GetLegalMoves());
     }
 
     [Test]
     public async Task TryPick_InQuiescenceOutOfCheck_YieldsOnlyCapturesThatPassSeeByVictimThenAttacker()
     {
-        foreach (var scenario in Scenarios(new Random(137), trialsPerSeed: 12).Where(scenario => !scenario.Game.IsInCheck()))
+        foreach (var scenario in Scenarios(new Random(137), trialsPerSeed: 12).Where(scenario => !scenario.Game.Position.IsInCheck()))
         {
             var moves = DrainQuiescence(scenario.Game).Select(pick => pick.Move).ToArray();
             var expected = scenario.LegalMoves.Where(move => move.IsCapture && StaticExchange.SeeGe(scenario.Game.Position, move, 0));
@@ -62,7 +61,7 @@ public class MovePickerTests
     [Test]
     public async Task TryPick_InQuiescenceInCheck_YieldsEveryEvasionWithLosingCapturesLast()
     {
-        foreach (var scenario in Scenarios(new Random(138), trialsPerSeed: 12).Where(scenario => scenario.Game.IsInCheck()))
+        foreach (var scenario in Scenarios(new Random(138), trialsPerSeed: 12).Where(scenario => scenario.Game.Position.IsInCheck()))
         {
             var moves = DrainQuiescence(scenario.Game).Select(pick => pick.Move).ToArray();
 
@@ -151,7 +150,7 @@ public class MovePickerTests
     public async Task TryPick_OrdersWinningCaptureFirstAndLosingCaptureAfterQuietsWithMinimumHistory()
     {
         var game = new Game(Fen.Parse(SeedPositions.WinningAndLosingCapture));
-        var quietMoves = game.GetLegalMoves().Where(move => !move.IsCapture).ToArray();
+        var quietMoves = game.Position.GetLegalMoves().Where(move => !move.IsCapture).ToArray();
         var previous = PieceTo.Of(quietMoves[0]);
         var beforePrevious = PieceTo.Of(quietMoves[1]);
         var history = new QuietHistory();
@@ -217,7 +216,7 @@ public class MovePickerTests
         }
     }
 
-    private static Move[] LegalMoves(string fen) => new Game(Fen.Parse(fen)).GetLegalMoves();
+    private static Move[] LegalMoves(string fen) => Fen.Parse(fen).GetLegalMoves();
 
     private static string FirstPickAfter(QuietHistory history, string fen, PieceTo previous)
     {
@@ -236,7 +235,7 @@ public class MovePickerTests
     private static Pick[] DrainQuiescence(Game game)
     {
         Span<ScoredMove> buffer = stackalloc ScoredMove[MovePicker.Capacity];
-        var picker = MovePicker.ForQuiescence(game, buffer, game.IsInCheck());
+        var picker = MovePicker.ForQuiescence(game, buffer, game.Position.IsInCheck());
         return Drain(ref picker);
     }
 
@@ -261,7 +260,7 @@ public class MovePickerTests
     private static Attempt[] QuiescenceAttemptsAfterExhaustion(Game game)
     {
         Span<ScoredMove> buffer = stackalloc ScoredMove[MovePicker.Capacity];
-        var picker = MovePicker.ForQuiescence(game, buffer, game.IsInCheck());
+        var picker = MovePicker.ForQuiescence(game, buffer, game.Position.IsInCheck());
         return AttemptsAfterExhaustion(ref picker);
     }
 
@@ -302,19 +301,19 @@ public class MovePickerTests
 
     private static IEnumerable<Scenario> Scenarios(Random random, int trialsPerSeed)
     {
-        var foreign = new Game().GetLegalMoves();
+        var foreign = new Game().Position.GetLegalMoves();
         var history = new QuietHistory();
         foreach (var fen in SeedPositions.Fens)
         {
             for (var trial = 0; trial < trialsPerSeed; trial++)
             {
                 var game = new Game(Fen.Parse(fen));
-                for (var ply = trial % 4; ply > 0 && game.GetLegalMoves() is { Length: > 0 } legal; ply--)
+                for (var ply = trial % 4; ply > 0 && game.Position.GetLegalMoves() is { Length: > 0 } legal; ply--)
                 {
                     game.MakeMove(legal[random.Next(legal.Length)]);
                 }
 
-                var moves = game.GetLegalMoves();
+                var moves = game.Position.GetLegalMoves();
                 var previous = RandomPieceTo(random, moves);
                 var beforePrevious = RandomPieceTo(random, moves);
                 var plies = PlyStack.Create();
@@ -356,7 +355,7 @@ public class MovePickerTests
 
     private sealed record Scenario(Game Game, QuietHistory History, PlyStack Plies, Move TableMove)
     {
-        public Move[] LegalMoves { get; } = Game.GetLegalMoves();
+        public Move[] LegalMoves { get; } = Game.Position.GetLegalMoves();
 
         public (Band Band, int Key) SearchRank(Move move)
         {

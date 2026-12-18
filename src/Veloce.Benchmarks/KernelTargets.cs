@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
-using ChessLite.State;
+using ChessLite;
 using Veloce.Evaluation.Nnue;
 using Nnue = Veloce.Evaluation.Nnue;
 

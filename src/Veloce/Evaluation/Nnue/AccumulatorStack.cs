@@ -1,8 +1,5 @@
 using System.Runtime.CompilerServices;
 using ChessLite;
-using ChessLite.Movement;
-using ChessLite.Primitives;
-using ChessLite.State;
 using Veloce.Engine;
 
 namespace Veloce.Evaluation.Nnue;

@@ -1,7 +1,5 @@
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
-using ChessLite.Primitives;
 using TUnit.Assertions.Enums;
 using Veloce.Search.Transposition;
 
@@ -25,7 +23,7 @@ public class CompactMoveTests
     {
         var game = new Game();
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = game.Position.WriteLegalMoves(moves);
         var expectedMove = TestMoves.Find(moves, moveCount, "e2e4");
         var compactMove = new CompactMove(expectedMove);
 
@@ -39,7 +37,7 @@ public class CompactMoveTests
     {
         var game = new Game(Fen.Parse("4k3/P7/8/8/8/8/8/4K3 w - - 0 1"));
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = game.Position.WriteLegalMoves(moves);
         var expectedMove = TestMoves.FindPromotion(moves, moveCount, PromotedPieceType.Queen);
         var compactMove = new CompactMove(expectedMove);
 
@@ -54,7 +52,7 @@ public class CompactMoveTests
         foreach (var fen in SeedPositions.Fens)
         {
             var game = new Game(Fen.Parse(fen));
-            var legalMoves = game.GetLegalMoves();
+            var legalMoves = game.Position.GetLegalMoves();
 
             var found = legalMoves.Select(move => new CompactMove(move).FindLegalMove(game));
 
@@ -70,7 +68,7 @@ public class CompactMoveTests
     public async Task FindLegalMove_RoundTripsEveryChess960Move(string fen)
     {
         var game = new Game(Fen.Parse(fen));
-        var legalMoves = game.GetLegalMoves();
+        var legalMoves = game.Position.GetLegalMoves();
 
         var found = legalMoves.Select(move => new CompactMove(move).FindLegalMove(game));
 
@@ -83,7 +81,7 @@ public class CompactMoveTests
     [Arguments("r5kr/8/8/8/8/8/8/R5KR w HAha - 0 1")]
     public async Task FindMatchingMove_MatchesEveryChess960Move(string fen)
     {
-        var legalMoves = new Game(Fen.Parse(fen)).GetLegalMoves();
+        var legalMoves = Fen.Parse(fen).GetLegalMoves();
 
         var found = legalMoves.Select(move => new CompactMove(move).FindMatchingMove(legalMoves, legalMoves.Length));
 

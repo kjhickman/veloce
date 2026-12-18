@@ -1,4 +1,4 @@
-using ChessLite.State;
+using ChessLite;
 using ChessLite.Syzygy;
 using Veloce.Engine;
 using Veloce.Search.Transposition;

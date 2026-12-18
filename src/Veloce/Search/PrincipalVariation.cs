@@ -1,5 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
 using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
@@ -26,7 +25,7 @@ internal static class PrincipalVariation
                 && principalVariation.Count < Negamax.MaxSearchPly
                 && seenKeys.Add(Negamax.GetTranspositionKey(game)))
             {
-                var moveCount = game.WriteLegalMoves(moves);
+                var moveCount = game.Position.WriteLegalMoves(moves);
                 var key = Negamax.GetTranspositionKey(game);
                 if (moveCount == 0 || !transpositions.TryGet(key, out var entry))
                 {

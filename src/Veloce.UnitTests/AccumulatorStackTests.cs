@@ -1,10 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
-using ChessLite.Primitives;
-using ChessLite.State;
 using Veloce.Engine;
 using Veloce.Evaluation.Nnue;
 
@@ -389,7 +386,7 @@ public class AccumulatorStackTests
 
     private static void WalkTree(Game game, int depth, int ply, Action<int, MoveDelta, string> visit)
     {
-        if (!game.IsInCheck())
+        if (!game.Position.IsInCheck())
         {
             game.MakeNullMoveUnchecked();
             visit(ply, MoveDelta.Empty, "null move");
@@ -397,7 +394,7 @@ public class AccumulatorStackTests
         }
 
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = game.Position.WriteLegalMoves(moves);
         for (var i = 0; i < moveCount; i++)
         {
             game.MakeMoveUnchecked(moves[i]);
@@ -428,7 +425,7 @@ public class AccumulatorStackTests
 
     private static MoveDelta MakeMove(Game game, string uci)
     {
-        if (!game.TryParseUciMove(uci, out var move))
+        if (!game.Position.TryParseUciMove(uci, out var move))
         {
             throw new InvalidOperationException($"Could not parse {uci} in {Fen.Format(game)}.");
         }

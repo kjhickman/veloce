@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using ChessLite;
-using ChessLite.Movement;
 using Veloce.Search.Transposition;
 
 namespace Veloce.Search;
@@ -204,7 +203,7 @@ internal ref struct MovePicker
     private void AppendTactical()
     {
         var raw = MemoryMarshal.Cast<ScoredMove, Move>(_moves);
-        var count = _mode == Mode.Captures ? _game.WriteLegalCaptures(raw) : _game.WriteLegalTacticalMoves(raw);
+        var count = _mode == Mode.Captures ? _game.Position.WriteLegalCaptures(raw) : _game.Position.WriteLegalTacticalMoves(raw);
         for (var i = count - 1; i >= 0; i--)
         {
             var move = raw[i];
@@ -228,7 +227,7 @@ internal ref struct MovePicker
 
         var start = _end;
         var raw = MemoryMarshal.Cast<ScoredMove, Move>(_moves[start..]);
-        var count = _game.WriteLegalQuietMoves(raw);
+        var count = _game.Position.WriteLegalQuietMoves(raw);
         for (var i = count - 1; i >= 0; i--)
         {
             var move = raw[i];

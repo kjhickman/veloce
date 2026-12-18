@@ -1,5 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
 using Veloce.Engine;
 using Veloce.Search.Transposition;
 
@@ -33,7 +32,7 @@ internal sealed class RootMoves
     public static RootMoves? Generate(Game game, SearchLimits limits, SearchTablebases tablebases, int threadNumber)
     {
         Span<Move> buffer = stackalloc Move[Move.MaxLegalMoves];
-        var legalMoves = buffer[..game.WriteLegalMoves(buffer)].ToArray();
+        var legalMoves = buffer[..game.Position.WriteLegalMoves(buffer)].ToArray();
         if (legalMoves.Length == 0)
         {
             return null;

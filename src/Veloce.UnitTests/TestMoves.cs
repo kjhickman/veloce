@@ -1,6 +1,4 @@
 using ChessLite;
-using ChessLite.Movement;
-using ChessLite.Primitives;
 
 namespace Veloce.UnitTests;
 
@@ -9,7 +7,7 @@ internal static class TestMoves
     public static Move Find(Game game, string uciMove, bool chess960 = false)
     {
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var moveCount = game.WriteLegalMoves(moves);
+        var moveCount = game.Position.WriteLegalMoves(moves);
         return Find(moves, moveCount, uciMove, chess960);
     }
 

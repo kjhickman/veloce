@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using ChessLite;
-using ChessLite.Movement;
 using ChessLite.Parsing;
 using Veloce.Engine;
 using Veloce.Search;
@@ -380,7 +379,7 @@ public class VeloceEngineTests
 
         var game = new Game(position);
         game.MakeMove(result.BestMove!.Value);
-        await Assert.That(game.GetPositionStatus().IsStalemate).IsTrue();
+        await Assert.That(game.Position.GetPositionStatus().IsStalemate).IsTrue();
         await Assert.That(result.Score.Value).IsEqualTo(0);
     }
 
