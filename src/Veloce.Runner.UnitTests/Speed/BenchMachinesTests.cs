@@ -313,46 +313,4 @@ public class BenchMachinesTests
 
     private static CapturedChild Output(int code, string stdout = "", string error = "") =>
         new(new ChildExit(code, null, false), stdout, error);
-
-    private sealed class ManualClock(DateTimeOffset start) : TimeProvider
-    {
-        private readonly List<(DateTimeOffset Due, TimerCallback Callback, object? State)> timers = [];
-        private DateTimeOffset now = start;
-
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public void Advance(TimeSpan delta)
-        {
-            now += delta;
-            for (var i = timers.Count - 1; i >= 0; i--)
-            {
-                if (timers[i].Due <= now)
-                {
-                    var (_, callback, state) = timers[i];
-                    timers.RemoveAt(i);
-                    callback(state);
-                }
-            }
-        }
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var entry = (now + dueTime, callback, state);
-            if (dueTime != Timeout.InfiniteTimeSpan)
-                timers.Add(entry);
-            return new Handle(timers, entry);
-        }
-
-        private sealed class Handle(List<(DateTimeOffset Due, TimerCallback Callback, object? State)> timers,
-            (DateTimeOffset Due, TimerCallback Callback, object? State) entry) : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => false;
-            public void Dispose() => timers.Remove(entry);
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
 }
