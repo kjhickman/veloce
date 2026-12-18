@@ -38,6 +38,7 @@ internal sealed record LeaseLifetime
 {
     public const int DefaultSeconds = 14_400;
     public const int SpeedDefaultSeconds = 1_800;
+    public const int SpsaDefaultSeconds = 18_000;
     public const int MinSeconds = 300;
     public const int MaxSeconds = 43_200;
 
@@ -45,6 +46,7 @@ internal sealed record LeaseLifetime
 
     public static LeaseLifetime Default { get; } = new(DefaultSeconds);
     public static LeaseLifetime SpeedDefault { get; } = new(SpeedDefaultSeconds);
+    public static LeaseLifetime SpsaDefault { get; } = new(SpsaDefaultSeconds);
 
     public int Seconds { get; }
 

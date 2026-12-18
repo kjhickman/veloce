@@ -95,9 +95,8 @@ internal static partial class TuningBuildOptions
 
     private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(60);
 
-    public static async Task<ImmutableArray<SpsaParameter>> ReadAsync(ISpsaMachine machine, TimeProvider time, CancellationToken ct)
+    public static async Task<ImmutableArray<SpsaParameter>> ReadAsync(IChildConversation engine, TimeProvider time, CancellationToken ct)
     {
-        await using var engine = machine.StartEngine();
         using var limit = new CancellationTokenSource(ReplyTimeout, time);
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
         var reply = new List<string>();

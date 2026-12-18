@@ -51,11 +51,11 @@ public class SpsaMachinesTests
     [Test]
     public async Task TheUciReplyIsReadFromTheMachinesEngineUpToUciok()
     {
-        var parameters = await TuningBuildOptions.ReadAsync(new FakeSpsaMachine(), TimeProvider.System, default);
+        var parameters = await TuningBuildOptions.ReadAsync(new FakeSpsaMachine().StartEngine(), TimeProvider.System, default);
         var silent = new FakeSpsaMachine { UciReply = ["id name Veloce"] };
 
         await Assert.That(parameters.Select(parameter => parameter.Name).SequenceEqual(["Tune_ReverseFutilityMargin", "Tune_QuietMovePruningMaxDepth"])).IsTrue();
-        await Assert.That(async () => await TuningBuildOptions.ReadAsync(silent, TimeProvider.System, default))
+        await Assert.That(async () => await TuningBuildOptions.ReadAsync(silent.StartEngine(), TimeProvider.System, default))
             .Throws<RunnerException>().WithMessageContaining("closed before answering 'uci'");
     }
 

@@ -7,6 +7,7 @@ using Veloce.Runner.Processes;
 using Veloce.Runner.Providers.Aws;
 using Veloce.Runner.Remote;
 using Veloce.Runner.Speed;
+using Veloce.Runner.Spsa;
 using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner;
@@ -64,6 +65,7 @@ internal static class Program
         services.AddSingleton<ResultStore>();
         services.AddSingleton<TournamentRunner>();
         services.AddSingleton<SpeedRunner>();
+        services.AddSingleton<SpsaRunner>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(15) });
         services.AddSingleton(provider => new OpeningBookStore(new HttpClient { Timeout = Timeout.InfiniteTimeSpan },

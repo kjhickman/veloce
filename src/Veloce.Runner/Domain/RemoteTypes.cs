@@ -12,7 +12,7 @@ internal abstract record RemoteSpec
     public abstract decimal WorstCaseUsd { get; }
 }
 
-internal enum RemoteWorkload { Match, Speed }
+internal enum RemoteWorkload { Match, Speed, Spsa }
 
 internal sealed record RemoteTargetOptions(string? Machine, string? Image, int? MaxSeconds, SshCidr? SshCidr,
     RemoteWorkload Workload = RemoteWorkload.Match);

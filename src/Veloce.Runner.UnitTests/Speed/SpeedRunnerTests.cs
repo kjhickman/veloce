@@ -404,7 +404,7 @@ public class SpeedRunnerTests
         public ExecutionProfile Profile => profile;
         public RemoteSpec ParseTarget(RemoteTargetOptions options) => throw new NotSupportedException();
         public IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book) => throw new NotSupportedException();
-        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo) => this;
+        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo, OpeningBook? book = null) => this;
         public Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<RemoteResource>> StatusAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<RemoteResource>> CleanupAsync(RemoteCleanup scope, bool dryRun, CancellationToken ct) => throw new NotSupportedException();
@@ -443,7 +443,7 @@ public class SpeedRunnerTests
     {
         public RemoteSpec ParseTarget(RemoteTargetOptions options) => throw new NotSupportedException();
         public IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book) => throw new NotSupportedException();
-        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo) => throw new NotSupportedException();
+        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo, OpeningBook? book = null) => throw new NotSupportedException();
         public Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<RemoteResource>> StatusAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<RemoteResource>> CleanupAsync(RemoteCleanup scope, bool dryRun, CancellationToken ct) => throw new NotSupportedException();

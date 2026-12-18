@@ -7,6 +7,7 @@ using Veloce.Runner.Execution;
 using Veloce.Runner.Processes;
 using Veloce.Runner.Providers.Aws;
 using Veloce.Runner.Remote;
+using Veloce.Runner.Spsa;
 using Veloce.Runner.Workspace;
 
 namespace Veloce.Runner.UnitTests.Integration;
@@ -23,6 +24,7 @@ public class RunnerIntegrationTests
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
         await Assert.That(provider.GetRequiredService<TournamentRunner>()).IsNotNull();
+        await Assert.That(provider.GetRequiredService<SpsaRunner>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<OpeningBookStore>()).IsNotNull();
         await Assert.That(provider.GetRequiredService<IRemoteProvider>() is AwsProvider).IsTrue();
         var protocol = provider.GetRequiredService<RemoteJobProtocol>();

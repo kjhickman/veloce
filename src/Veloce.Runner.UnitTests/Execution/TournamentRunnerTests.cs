@@ -276,7 +276,7 @@ public class TournamentRunnerTests
             return this;
         }
 
-        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo) => throw new NotSupportedException();
+        public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo, OpeningBook? book = null) => throw new NotSupportedException();
 
         public RemoteSpec ParseTarget(RemoteTargetOptions options) => throw new NotSupportedException();
 

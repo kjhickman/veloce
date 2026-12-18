@@ -28,7 +28,7 @@ internal interface IRemoteProvider
 {
     RemoteSpec ParseTarget(RemoteTargetOptions options);
     IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book);
-    IMachineLease ResolveMachine(RemoteSpec spec, Repository repo);
+    IMachineLease ResolveMachine(RemoteSpec spec, Repository repo, OpeningBook? book = null);
     Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct);
     Task<IReadOnlyList<RemoteResource>> StatusAsync(CancellationToken ct);
     Task<IReadOnlyList<RemoteResource>> CleanupAsync(RemoteCleanup scope, bool dryRun, CancellationToken ct);
@@ -126,7 +126,7 @@ internal sealed class ExecutionHosts(IChildProcesses processes, TournamentWorker
         }
     }
 
-    private static string? FindOnPath(string name)
+    internal static string? FindOnPath(string name)
     {
         if (OperatingSystem.IsWindows())
             name += ".exe";

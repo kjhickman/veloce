@@ -264,7 +264,7 @@ internal sealed class SpsaRunFolder
         bool concurrencyAuto, long pairCap, Action<RunLine> echo)
     {
         var previous = ReadSession();
-        if (previous is not null && previous.Runner.IsAlive())
+        if (previous is { End: null } && previous.Runner.IsAlive())
             throw new RunnerException(string.Create(CultureInfo.InvariantCulture,
                 $"SPSA tune '{Id}' is still running (runner pid {previous.Runner.Id})."));
 

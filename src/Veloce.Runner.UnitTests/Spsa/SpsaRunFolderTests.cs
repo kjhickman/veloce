@@ -118,17 +118,21 @@ public class SpsaRunFolderTests
     }
 
     [Test]
-    public async Task ASessionRefusesToStartWhileThePreviousRunnerIsAlive()
+    public async Task ASessionRefusesToStartWhileThePreviousRunnerIsAliveAndHasNotEnded()
     {
         using var sandbox = new RunnerFixture();
         var folder = SpsaFixture.Folder(sandbox);
-        await using (SpsaFixture.Begin(folder, RunnerProcess.Current()))
-        {
-        }
+        var first = SpsaFixture.Begin(folder, RunnerProcess.Current());
 
         await Assert.That(() => SpsaFixture.Begin(folder, RunnerProcess.Current())).Throws<RunnerException>()
             .WithMessageContaining($"still running (runner pid {Environment.ProcessId})");
         await Assert.That(folder.ReadSession()!.Number).IsEqualTo(1);
+
+        first.End(SpsaFixture.PlannedAt, SpsaStop.Canceled);
+        await first.DisposeAsync();
+        await using var second = SpsaFixture.Begin(folder, RunnerProcess.Current());
+
+        await Assert.That(folder.ReadSession()!.Number).IsEqualTo(2);
     }
 
     [Test]

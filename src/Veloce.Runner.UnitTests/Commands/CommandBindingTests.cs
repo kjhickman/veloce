@@ -338,6 +338,91 @@ public class CommandBindingTests
         await Assert.That(row).DoesNotContain("[required]");
     }
 
+    [Test]
+    public async Task SpsaDefaultsToTheSprtGameSettingsOnOneThreadAndSixtyThousandGames()
+    {
+        var request = (await BindAsync<SpsaCommand>("spsa")).BuildRequest();
+        var sprt = (await BindAsync<SprtCommand>("sprt")).BuildRequest();
+
+        await Assert.That((request.TimeControl, request.HashMegabytes, request.Book))
+            .IsEqualTo((sprt.Play.TimeControl, sprt.Play.HashMegabytes, sprt.Book));
+        await Assert.That((request.Games, request.BatchPairs, request.LearningRate, request.Seed, request.Concurrency, request.Source))
+            .IsEqualTo((60_000, 8, 0.002, (ulong?)null, (int?)null, SourcePolicy.Clean));
+        await Assert.That(request.Only.IsEmpty && request.Starts.IsEmpty).IsTrue();
+        await Assert.That(request.Target is Target.Local).IsTrue();
+        await Assert.That(Cli.Parse<RootCommand>(["spsa", "--engine-threads", "2"]).ParseResult.Errors.Count).IsGreaterThan(0);
+        await Assert.That(Cli.Parse<RootCommand>(["spsa", "--rounds", "10"]).ParseResult.Errors.Count).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task SpsaBindsItsTuningAndGameOptions()
+    {
+        var request = (await BindAsync<SpsaCommand>("spsa", "--dirty", "--games", "64", "--batch-pairs", "4", "--learning-rate", "0.05",
+            "--seed", "18446744073709551615", "--only", "Tune_ReverseFutilityMargin", "--only", "Tune_FutilityMargin",
+            "--start", "Tune_ReverseFutilityMargin=300", "--start", "Tune_FutilityMargin=-5", "--concurrency", "6", "--tc", "1+0.01",
+            "--hash", "8", "--book", "8moves")).BuildRequest();
+
+        await Assert.That((request.Source, request.Games, request.BatchPairs, request.LearningRate, request.Seed, request.Concurrency))
+            .IsEqualTo((SourcePolicy.Dirty, 64, 4, 0.05, (ulong?)ulong.MaxValue, (int?)6));
+        await Assert.That(request.Only.SequenceEqual(["Tune_ReverseFutilityMargin", "Tune_FutilityMargin"])).IsTrue();
+        await Assert.That(request.Starts.SequenceEqual([new("Tune_ReverseFutilityMargin", 300), new("Tune_FutilityMargin", -5)])).IsTrue();
+        await Assert.That((request.TimeControl, request.HashMegabytes, request.Book))
+            .IsEqualTo((TimeControl.Parse("1+0.01"), 8, OpeningBooks.EightMoves.Book));
+    }
+
+    [Test]
+    [Arguments("--games", "63", "--games must be a positive even number")]
+    [Arguments("--games", "0", "--games must be a positive even number")]
+    [Arguments("--batch-pairs", "0", "--batch-pairs must be at least 1")]
+    [Arguments("--learning-rate", "0", "--learning-rate must be positive")]
+    [Arguments("--hash", "0", "Hash must be between")]
+    [Arguments("--tc", "fast", "Invalid fastchess time control")]
+    [Arguments("--start", "Tune_ReverseFutilityMargin", "Invalid --start 'Tune_ReverseFutilityMargin'. Use NAME=VALUE")]
+    [Arguments("--start", "Tune_ReverseFutilityMargin=high", "Invalid --start")]
+    [Arguments("--book", "missing.epd", "Unknown opening book")]
+    [Arguments("--machine", "c7a.16xlarge", "require --remote")]
+    public async Task SpsaRejectsSettingsItCannotPlay(string option, string value, string message)
+    {
+        var command = await BindAsync<SpsaCommand>("spsa", option, value);
+
+        await Assert.That(() => command.BuildRequest()).Throws<UsageException>().WithMessageContaining(message);
+    }
+
+    [Test]
+    public async Task RemoteSpsaDefaultsToAFiveHourLeaseAndAllowsOverrides()
+    {
+        var defaults = (await BindAsync<SpsaCommand>("spsa", "--remote")).BuildRequest();
+        var custom = (await BindAsync<SpsaCommand>("spsa", "--remote", "--max-seconds", "7200", "--machine", "hpc6a.48xlarge")).BuildRequest();
+        var resumed = (await BindAsync<SpsaResumeCommand>("spsa", "resume", "20261218-101500-1a2b3c4d", "--remote")).BuildRequest();
+
+        await Assert.That(defaults.Target).IsEqualTo(new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch(null), null, LeaseLifetime.SpsaDefault, null)));
+        await Assert.That(((Target.Remote)defaults.Target).Spec.LeaseSeconds).IsEqualTo(18_000);
+        await Assert.That(custom.Target).IsEqualTo(
+            new Target.Remote(new AwsSpec(Ec2InstanceType.ForMatch("hpc6a.48xlarge"), null, LeaseLifetime.FromSeconds(7200), null)));
+        await Assert.That(resumed.Target).IsEqualTo(defaults.Target);
+    }
+
+    [Test]
+    public async Task SpsaResumeTakesARunIdATargetAndANewCapButNoTuningSettings()
+    {
+        var plain = (await BindAsync<SpsaResumeCommand>("spsa", "resume", "20261218-101500-1a2b3c4d")).BuildRequest();
+        var extended = (await BindAsync<SpsaResumeCommand>("spsa", "resume", "20261218-101500-1a2b3c4d", "--games", "80000", "--concurrency", "12"))
+            .BuildRequest();
+        var malformed = await BindAsync<SpsaResumeCommand>("spsa", "resume", "latest");
+        var odd = await BindAsync<SpsaResumeCommand>("spsa", "resume", "20261218-101500-1a2b3c4d", "--games", "7");
+
+        await Assert.That((plain.Id, plain.Games, plain.Concurrency, plain.Target is Target.Local))
+            .IsEqualTo((RunId.Parse("20261218-101500-1a2b3c4d"), (int?)null, (int?)null, true));
+        await Assert.That((extended.Games, extended.Concurrency)).IsEqualTo(((int?)80_000, (int?)12));
+        await Assert.That(() => malformed.BuildRequest()).Throws<UsageException>().WithMessageContaining("Invalid run ID: 'latest'");
+        await Assert.That(() => odd.BuildRequest()).Throws<UsageException>().WithMessageContaining("--games must be a positive even number");
+        await Assert.That(Cli.Parse<RootCommand>(["spsa", "resume"]).ParseResult.Errors.Count).IsGreaterThan(0);
+        foreach (var setting in new[] { "--learning-rate", "--batch-pairs", "--seed", "--tc", "--hash", "--only", "--start", "--book" })
+            await Assert.That(Cli.Parse<RootCommand>(["spsa", "resume", "20261218-101500-1a2b3c4d", setting, "1"]).ParseResult.Errors.Count)
+                .IsGreaterThan(0);
+        await Assert.That(Cli.Parse<RootCommand>(["spsa", "resume", "20261218-101500-1a2b3c4d", "--dirty"]).ParseResult.Errors.Count).IsGreaterThan(0);
+    }
+
     private static async Task<T> BindAsync<T>(params string[] args) where T : class
     {
         var result = Cli.Parse<RootCommand>(args);

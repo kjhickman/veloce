@@ -18,8 +18,12 @@ internal sealed class AwsProvider(Ec2Leases leases, RunnerImages images, RemoteJ
 {
     public RemoteSpec ParseTarget(RemoteTargetOptions options) => new AwsSpec(Ec2InstanceType.ForMatch(options.Machine),
         options.Image is null ? null : AmiId.Parse(options.Image),
-        options.MaxSeconds is { } seconds ? LeaseLifetime.FromSeconds(seconds)
-            : options.Workload == RemoteWorkload.Speed ? LeaseLifetime.SpeedDefault : LeaseLifetime.Default,
+        options.MaxSeconds is { } seconds ? LeaseLifetime.FromSeconds(seconds) : options.Workload switch
+        {
+            RemoteWorkload.Speed => LeaseLifetime.SpeedDefault,
+            RemoteWorkload.Spsa => LeaseLifetime.SpsaDefault,
+            _ => LeaseLifetime.Default
+        },
         options.SshCidr);
 
     public IExecutionHost Resolve(RemoteSpec spec, Repository repo, OpeningBook book)
@@ -29,7 +33,14 @@ internal sealed class AwsProvider(Ec2Leases leases, RunnerImages images, RemoteJ
         return new AwsHost(lease, jobs);
     }
 
-    public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo) => AwsMachineLease.Resolve(spec, repo, leases);
+    public IMachineLease ResolveMachine(RemoteSpec spec, Repository repo, OpeningBook? book = null)
+    {
+        var lease = AwsMachineLease.Resolve(spec, repo, leases);
+        if (book is not null)
+            lease.Pinned.RequireBook(book);
+
+        return lease;
+    }
 
     public async Task<string> BuildImageAsync(Repository repo, SshCidr? sshCidr, Action<RunLine> onLine, CancellationToken ct) =>
         (await images.BuildAsync(repo, sshCidr, onLine, ct)).Value;

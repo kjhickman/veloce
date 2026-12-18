@@ -90,6 +90,35 @@ public class AwsProviderTests
     }
 
     [Test]
+    public async Task SpsaWorkloadDefaultsToAFiveHourLease()
+    {
+        using var aws = new AwsFixture();
+        var spsa = (AwsSpec)aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, null, null, RemoteWorkload.Spsa));
+        var custom = (AwsSpec)aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, 3_600, null, RemoteWorkload.Spsa));
+
+        await Assert.That(spsa.LeaseSeconds).IsEqualTo(18_000);
+        await Assert.That(spsa.WorstCaseUsd).IsEqualTo(16.43m);
+        await Assert.That(custom.LeaseSeconds).IsEqualTo(3_600);
+    }
+
+    [Test]
+    public async Task ResolveMachineChecksThePinnedImageForABookOnlyWhenAskedTo()
+    {
+        using var sandbox = new RunnerFixture();
+        using var aws = new AwsFixture();
+        var repo = new Repository(sandbox.Root, sandbox.Root);
+        RunnerFixture.Write(sandbox.Root, "artifacts/runner/images/aws/us-east-2.json",
+            $$"""{"image":"{{AwsFixture.Image}}","sourceHash":"any","books":["{{OpeningBooks.EightMoves.Book.Token}}"]}""");
+        var spec = aws.Provider.ParseTarget(new RemoteTargetOptions(null, null, null, null, RemoteWorkload.Spsa));
+
+        await Assert.That(aws.Provider.ResolveMachine(spec, repo).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
+        await Assert.That(aws.Provider.ResolveMachine(spec, repo, OpeningBooks.EightMoves.Book).Profile.RuntimeKey).IsEqualTo(AwsFixture.Image);
+        await Assert.That(() => aws.Provider.ResolveMachine(spec, repo, OpeningBooks.UhoLichess.Book)).Throws<UsageException>()
+            .WithMessageContaining("does not contain opening book UHO_Lichess_4852_v1.epd. Run 'just remote build-image'.");
+        await Assert.That(aws.Calls.Count).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task ResolveMachineFailsBeforeAnyAwsCallWithoutAPinnedImage()
     {
         using var sandbox = new RunnerFixture();
