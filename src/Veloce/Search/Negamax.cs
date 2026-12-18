@@ -16,41 +16,13 @@ internal sealed class Negamax
     private const int DeepestEvaluatedPly = MaxSearchPly + MaxQuiescencePly;
     internal const int PlyCapacity = DeepestEvaluatedPly + 1;
 
-    private const int NullMoveMinDepth = 3;
-    private const int NullMoveBaseReduction = 3;
-    private const int NullMoveDepthDivisor = 4;
-    private const int NullMoveEvalMarginDivisor = 200;
-    private const int NullMoveMaxEvalMarginReduction = 2;
-
-    private const int ReverseFutilityMaxDepth = 7;
-    private const int ReverseFutilityMargin = 80;
-
-    private const int QuietMovePruningMaxDepth = 3;
-    private const int LateMovePruningBaseThreshold = 3;
-    private const int FutilityMargin = 100;
-
-    private const int SeePruningMaxDepth = 8;
-    private const int QuietSeePruningMargin = 64;
-    private const int CaptureSeePruningMargin = 20;
-
-    private const int LateMoveReductionMinDepth = 3;
-    private const int LateMoveReductionMinSearchedMoves = 2;
-    private const int LateMoveReductionTableSize = 64;
-    private const int LateMoveReductionHistoryDivisor = 8_192;
-
-    private const int SingularMinDepth = 8;
-    private const int SingularTableDepthMargin = 3;
-    private const int SingularMarginPerDepth = 2;
+    internal const int LateMoveReductionTableSize = 64;
 
     private const int NoTableCutoffHalfmoveClock = 90;
 
     private const int MaxFailedQuietsTracked = 64;
 
-    private const int InternalIterativeReductionMinDepth = 4;
-
     private const int TablebaseEntryDepthBonus = 6;
-
-    private static readonly int[,] LateMoveReductions = CreateLateMoveReductions();
 
     private readonly TranspositionTable _transpositions;
     private readonly PlyStack _plies;
@@ -244,8 +216,8 @@ internal sealed class Negamax
         var canPrune = !isPvNode && alpha > -Score.DecisiveThreshold && beta < Score.DecisiveThreshold;
         if (canPrune
             && !inCheck
-            && depth <= ReverseFutilityMaxDepth
-            && staticEval - ReverseFutilityMargin * (depth - (improving ? 1 : 0)) >= beta)
+            && depth <= SearchParameters.Current.ReverseFutilityMaxDepth
+            && staticEval - SearchParameters.Current.ReverseFutilityMargin * (depth - (improving ? 1 : 0)) >= beta)
         {
             return staticEval;
         }
@@ -259,7 +231,7 @@ internal sealed class Negamax
             }
         }
 
-        if (!isSingularSearch && depth >= InternalIterativeReductionMinDepth && entry.Move == default)
+        if (!isSingularSearch && depth >= SearchParameters.Current.InternalIterativeReductionMinDepth && entry.Move == default)
         {
             depth--;
         }
@@ -270,13 +242,13 @@ internal sealed class Negamax
 
         var extendTableMove = false;
         if (!isSingularSearch
-            && depth >= SingularMinDepth
+            && depth >= SearchParameters.Current.SingularMinDepth
             && tableMove != Move.NullMove
-            && entry.Depth >= depth - SingularTableDepthMargin
+            && entry.Depth >= depth - SearchParameters.Current.SingularTableDepthMargin
             && entry.Bound is TranspositionBound.Lower or TranspositionBound.Exact
             && Math.Abs(entry.Score) < Score.DecisiveThreshold)
         {
-            var singularBeta = entry.Score - SingularMarginPerDepth * depth;
+            var singularBeta = entry.Score - SearchParameters.Current.SingularMarginPerDepth * depth;
             var singularScore = Search((depth - 1) / 2, singularBeta - 1, singularBeta, ply, false, tableMove);
             if (singularScore < singularBeta)
             {
@@ -291,9 +263,9 @@ internal sealed class Negamax
         var node = new SearchNode(ply, depth, isPvNode, inCheck, improving, tableMove);
         var bestMove = Move.NullMove;
         var searchedMoves = 0;
-        var pruneQuietMoves = canPrune && !inCheck && depth <= QuietMovePruningMaxDepth;
-        var pruneLosingExchanges = canPrune && !inCheck && depth <= SeePruningMaxDepth;
-        var lateMovePruningThreshold = (LateMovePruningBaseThreshold + depth * depth) / (improving ? 1 : 2);
+        var pruneQuietMoves = canPrune && !inCheck && depth <= SearchParameters.Current.QuietMovePruningMaxDepth;
+        var pruneLosingExchanges = canPrune && !inCheck && depth <= SearchParameters.Current.SeePruningMaxDepth;
+        var lateMovePruningThreshold = (SearchParameters.Current.LateMovePruningBaseThreshold + depth * depth) / (improving ? 1 : 2);
         Span<Move> failedQuiets = stackalloc Move[MaxFailedQuietsTracked];
         var failedQuietCount = 0;
         Span<ScoredMove> pickerBuffer = stackalloc ScoredMove[MovePicker.Capacity];
@@ -319,7 +291,7 @@ internal sealed class Negamax
                 && !givesCheck
                 && move != tableMove
                 && (picker.PickedCount > lateMovePruningThreshold
-                    || staticEval + FutilityMargin * depth <= alpha))
+                    || staticEval + SearchParameters.Current.FutilityMargin * depth <= alpha))
             {
                 continue;
             }
@@ -428,22 +400,24 @@ internal sealed class Negamax
     {
         return allowNullMove
             && !isPvNode
-            && depth >= NullMoveMinDepth
+            && depth >= SearchParameters.Current.NullMoveMinDepth
             && staticEval >= beta
             && alpha > -Score.DecisiveThreshold
             && beta < Score.DecisiveThreshold
             && HasNonPawnMaterial(game);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int GetNullMoveReduction(int depth, int evalMargin)
     {
-        return NullMoveBaseReduction
-            + depth / NullMoveDepthDivisor
-            + Math.Min(evalMargin / NullMoveEvalMarginDivisor, NullMoveMaxEvalMarginReduction);
+        return SearchParameters.Current.NullMoveBaseReduction
+            + depth / SearchParameters.Current.NullMoveDepthDivisor
+            + Math.Min(evalMargin / SearchParameters.Current.NullMoveEvalMarginDivisor, SearchParameters.Current.NullMoveMaxEvalMarginReduction);
     }
 
     private static int GetChildDepth(int depth, bool extended) => extended ? depth : depth - 1;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool PrunesLosingExchange(in SearchNode node, Move move, int searchedMoves, bool givesCheck)
     {
         return searchedMoves > 0
@@ -452,13 +426,13 @@ internal sealed class Negamax
             && !StaticExchange.SeeGe(
                 _game.Position,
                 move,
-                move.IsCapture ? -CaptureSeePruningMargin * node.Depth * node.Depth : -QuietSeePruningMargin * node.Depth);
+                move.IsCapture ? -SearchParameters.Current.CaptureSeePruningMargin * node.Depth * node.Depth : -SearchParameters.Current.QuietSeePruningMargin * node.Depth);
     }
 
     private int GetLateMoveReduction(in SearchNode node, Move move, int searchedMoves, bool givesCheck, int alpha, int beta)
     {
-        if (node.Depth >= LateMoveReductionMinDepth
-            && searchedMoves >= LateMoveReductionMinSearchedMoves
+        if (node.Depth >= SearchParameters.Current.LateMoveReductionMinDepth
+            && searchedMoves >= SearchParameters.Current.LateMoveReductionMinSearchedMoves
             && !node.InCheck
             && !givesCheck
             && !move.IsCapture
@@ -467,28 +441,14 @@ internal sealed class Negamax
             && alpha > -Score.DecisiveThreshold
             && beta < Score.DecisiveThreshold)
         {
-            var reduction = LateMoveReductions[Math.Min(node.Depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)]
+            var reduction = SearchParameters.LateMoveReductions[Math.Min(node.Depth, LateMoveReductionTableSize - 1), Math.Min(searchedMoves, LateMoveReductionTableSize - 1)]
                 - (node.IsPvNode ? 1 : 0)
                 + (node.Improving ? 0 : 1)
-                - _ordering.QuietHistoryScore(node.Ply, move) / LateMoveReductionHistoryDivisor;
+                - _ordering.QuietHistoryScore(node.Ply, move) / SearchParameters.Current.LateMoveReductionHistoryDivisor;
             return Math.Clamp(reduction, 0, node.Depth - 2);
         }
 
         return 0;
-    }
-
-    private static int[,] CreateLateMoveReductions()
-    {
-        var reductions = new int[LateMoveReductionTableSize, LateMoveReductionTableSize];
-        for (var depth = 1; depth < LateMoveReductionTableSize; depth++)
-        {
-            for (var searchedMoves = 1; searchedMoves < LateMoveReductionTableSize; searchedMoves++)
-            {
-                reductions[depth, searchedMoves] = (int)(0.75 + Math.Log(depth) * Math.Log(searchedMoves) / 2.25);
-            }
-        }
-
-        return reductions;
     }
 
     private static bool HasNonPawnMaterial(Game game)

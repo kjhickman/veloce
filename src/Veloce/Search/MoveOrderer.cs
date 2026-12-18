@@ -24,7 +24,6 @@ internal readonly struct PieceTo
 internal sealed class QuietHistory
 {
     public const int MaxScore = 16_384;
-    private const int MaxBonus = 1_200;
 
     private readonly int[] _butterfly = new int[2 * 64 * 64];
     private readonly int[] _continuation = new int[PieceTo.Count * PieceTo.Count];
@@ -61,7 +60,11 @@ internal sealed class QuietHistory
         Array.Clear(_continuation);
     }
 
-    private static int CutoffBonus(int depth) => Math.Min(16 * depth * depth + 32 * depth + 16, MaxBonus);
+    private static int CutoffBonus(int depth) => Math.Min(
+        SearchParameters.Current.HistoryBonusDepthSquared * depth * depth
+        + SearchParameters.Current.HistoryBonusDepth * depth
+        + SearchParameters.Current.HistoryBonusBase,
+        SearchParameters.Current.HistoryMaxBonus);
 
     private int GetContinuation(PieceTo previous, PieceTo pieceTo) =>
         previous.IsNone ? 0 : _continuation[GetContinuationIndex(previous, pieceTo)];

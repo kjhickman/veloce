@@ -9,7 +9,6 @@ namespace Veloce.Search;
 
 internal sealed class SearchWorker(TranspositionTable transpositions, int threadNumber)
 {
-    private const int InitialAspirationWindow = 25;
     private const int MaxAspirationWindow = Score.Mate * 2;
 
     private readonly PawnCorrectionHistory _corrections = new();
@@ -133,7 +132,7 @@ internal sealed class SearchWorker(TranspositionTable transpositions, int thread
         var depth = line.Depth;
         var previousBestScore = line.Previous?.Score.Value ?? negamax.RootEvaluation;
         var useAspiration = depth > 1 && Math.Abs(previousBestScore) < Score.DecisiveThreshold;
-        var window = InitialAspirationWindow;
+        var window = SearchParameters.Current.InitialAspirationWindow;
         var alpha = useAspiration ? Math.Max(fullAlpha, previousBestScore - window) : fullAlpha;
         var beta = useAspiration ? Math.Min(fullBeta, previousBestScore + window) : fullBeta;
         var boundReporter = line.Index == 0 ? reporter : null;
