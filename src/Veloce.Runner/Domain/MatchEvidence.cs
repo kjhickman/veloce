@@ -57,6 +57,8 @@ internal static partial class MatchEvidence
     public static Task<MatchStats> ParseStatsFileAsync(string path, MatchPlan.HeadToHead plan, CancellationToken ct) =>
         ReadFileAsync(path, new StatsScan(plan), ct);
 
+    public static GameCounts? ParseCounts(TextReader reader, string engine, string opponent) => Read(reader, new CountsScan(engine, opponent));
+
     private interface IScan<TResult>
     {
         void ReadLine(string line);
@@ -206,30 +208,50 @@ internal static partial class MatchEvidence
             reason ?? throw new RunnerException("Fastchess events contain no tournament_finished event."));
     }
 
-    private sealed class StatsScan(MatchPlan.HeadToHead plan) : IScan<MatchStats>
+    private sealed class LastSummary(string engine, string opponent)
     {
-        private string? header;
-        private string? elo;
-        private string? games;
-        private string? pentanomial;
+        private readonly string headerPrefix = $"Results of {engine} vs {opponent} (";
+
+        public string? Header { get; private set; }
+        public string? Elo { get; private set; }
+        public string? Games { get; private set; }
+        public string? Pentanomial { get; private set; }
 
         public void ReadLine(string line)
         {
-            if (line.StartsWith("Results of candidate vs baseline (", StringComparison.Ordinal))
-                (header, elo, games, pentanomial) = (line, null, null, null);
+            if (line.StartsWith(headerPrefix, StringComparison.Ordinal))
+                (Header, Elo, Games, Pentanomial) = (line, null, null, null);
             else if (line.StartsWith("Elo: ", StringComparison.Ordinal))
-                elo ??= line;
+                Elo ??= line;
             else if (line.StartsWith("Games: ", StringComparison.Ordinal))
-                games ??= line;
+                Games ??= line;
             else if (line.StartsWith("Ptnml(0-2): ", StringComparison.Ordinal))
-                pentanomial ??= line;
+                Pentanomial ??= line;
         }
+    }
+
+    private sealed class CountsScan(string engine, string opponent) : IScan<GameCounts?>
+    {
+        private readonly LastSummary summary = new(engine, opponent);
+
+        public void ReadLine(string line) => summary.ReadLine(line);
+
+        public GameCounts? Finish() => summary.Header is not null && GamesSummary().Match(summary.Games ?? "") is { Success: true } counts
+            ? new GameCounts(Count(counts, 1), Count(counts, 2), Count(counts, 3), Count(counts, 4))
+            : null;
+    }
+
+    private sealed class StatsScan(MatchPlan.HeadToHead plan) : IScan<MatchStats>
+    {
+        private readonly LastSummary summary = new("candidate", "baseline");
+
+        public void ReadLine(string line) => summary.ReadLine(line);
 
         public MatchStats Finish()
         {
-            if (header is null || EloSummary().Match(elo ?? "") is not { Success: true } ratings
-                || GamesSummary().Match(games ?? "") is not { Success: true } counts
-                || PentanomialSummary().Match(pentanomial ?? "") is not { Success: true } pairs)
+            if (summary.Header is not { } header || EloSummary().Match(summary.Elo ?? "") is not { Success: true } ratings
+                || GamesSummary().Match(summary.Games ?? "") is not { Success: true } counts
+                || PentanomialSummary().Match(summary.Pentanomial ?? "") is not { Success: true } pairs)
                 throw new RunnerException("Fastchess log has no complete 'Results of candidate vs baseline' summary.");
             if (!header.EndsWith($", {plan.Book.File}):", StringComparison.Ordinal))
                 throw new RunnerException($"Fastchess summary '{header}' does not name opening book {plan.Book.File}.");
@@ -249,9 +271,9 @@ internal static partial class MatchEvidence
         private static decimal Finite(string name, string value) =>
             decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
                 ? number : throw new RunnerException($"Fastchess reported {name} '{value}', which is not a finite number.");
-
-        private static int Count(Match match, int group) => int.Parse(match.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
     }
+
+    private static int Count(Match match, int group) => int.Parse(match.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
 
     [GeneratedRegex(@"\AElo: ([^\s,]+) \+/- ([^\s,]+), nElo: ([^\s,]+) \+/- ([^\s,]+)\z", RegexOptions.CultureInvariant)]
     private static partial Regex EloSummary();

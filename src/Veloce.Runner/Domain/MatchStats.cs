@@ -9,6 +9,8 @@ internal sealed record Pentanomial(int Zero, int Half, int One, int OneAndHalf, 
     public int Pairs => Zero + Half + One + OneAndHalf + Two;
 }
 
+internal sealed record GameCounts(int Games, int Wins, int Losses, int Draws);
+
 internal sealed record MatchStats(EloInterval Elo, EloInterval NormalizedElo, int Games, int Wins, int Losses, int Draws, Pentanomial Pairs)
 {
     public string ResultLine() => string.Create(CultureInfo.InvariantCulture,

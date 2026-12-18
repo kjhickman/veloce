@@ -186,7 +186,7 @@ internal sealed class ResultStore(TimeProvider time)
         }
     }
 
-    private static string ResultsDirectory(Repository repo) => Path.Combine(repo.MainRoot, "artifacts", "results");
+    internal static string ResultsDirectory(Repository repo) => Path.Combine(repo.MainRoot, "artifacts", "results");
 
     private static string MatchDirectory(Repository repo, MatchPlan plan) => Path.Combine(ResultsDirectory(repo), ResultRun.Kind(plan).Directory);
 }
@@ -287,15 +287,7 @@ internal sealed class ResultRun(RunId id, MatchPlan plan, EvidenceFiles files, S
         return stats;
     }
 
-    private void WritePrefixed(string prefix, string text)
-    {
-        using var lines = new StringReader(text);
-        var line = lines.ReadLine();
-        do
-        {
-            log.WriteLine(prefix + line);
-        } while ((line = lines.ReadLine()) is not null);
-    }
+    private void WritePrefixed(string prefix, string text) => RunLog.WritePrefixed(log, prefix, text);
 
     private async Task CloseAndPublishAsync(CancellationToken ct)
     {

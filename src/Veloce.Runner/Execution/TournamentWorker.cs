@@ -32,11 +32,7 @@ internal sealed class TournamentWorker(IChildProcesses processes)
         string? diagnostic = null;
         try
         {
-            var book = job.Match.Book;
-            if (!File.Exists(host.BookPath))
-                throw new RunnerException($"Opening book {book.File} is not on this host at '{host.BookPath}'.");
-            if (await EngineSources.Sha256Async(host.BookPath, ct) != book.Sha256)
-                throw new RunnerException($"Opening book '{host.BookPath}' does not match the pinned SHA-256 of {book.File}.");
+            await RequireBookAsync(job.Match.Book, host.BookPath, ct);
 
             var engines = ResolveEngines(job, host);
             foreach (var engine in engines)
@@ -126,7 +122,7 @@ internal sealed class TournamentWorker(IChildProcesses processes)
         var schedule = plan.Schedule;
         args.AddRange(["-each", $"tc={schedule.TimeControl}", "-rounds", Number(schedule.Rounds), "-repeat",
             "-concurrency", Number(schedule.Concurrency), .. OpeningArguments(plan.Book, host.BookPath),
-            "-resign", "movecount=3", "score=1000", "twosided=true", "-maxmoves", "200", "-pgnout", $"file={files.Pgn}",
+            .. AdjudicationArguments, "-pgnout", $"file={files.Pgn}",
             "notation=san", "append=false", "min=false", "-autosaveinterval", "0", "-config", $"outname={files.Config}",
             "-events", $"file={files.Events}", "info=false"]);
 
@@ -145,11 +141,22 @@ internal sealed class TournamentWorker(IChildProcesses processes)
         return Start(host.FastchessPath, files.Root, args);
     }
 
-    private static string[] OpeningArguments(OpeningBook book, string path) => book switch
+    internal static ImmutableArray<string> AdjudicationArguments { get; } =
+        ["-resign", "movecount=3", "score=1000", "twosided=true", "-maxmoves", "200"];
+
+    internal static string[] OpeningArguments(OpeningBook book, string path) => book switch
     {
         OpeningBook.Pgn pgn => ["-openings", $"file={path}", "format=pgn", "order=random", $"plies={Number(pgn.Plies)}"],
         _ => ["-openings", $"file={path}", "format=epd", "order=random"]
     };
+
+    internal static async Task RequireBookAsync(OpeningBook book, string path, CancellationToken ct)
+    {
+        if (!File.Exists(path))
+            throw new RunnerException($"Opening book {book.File} is not on this host at '{path}'.");
+        if (await EngineSources.Sha256Async(path, ct) != book.Sha256)
+            throw new RunnerException($"Opening book '{path}' does not match the pinned SHA-256 of {book.File}.");
+    }
 
     internal static string OpponentExecutable(string directory, string id, string rid) =>
         Path.Combine(directory, id, EngineSources.ExecutableName(id, rid));

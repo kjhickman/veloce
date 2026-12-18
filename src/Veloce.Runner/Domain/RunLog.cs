@@ -30,6 +30,16 @@ internal static partial class RunLog
 
     public static string GamesStartedAt(DateTimeOffset at) => GamesStarted + at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
+    public static void WritePrefixed(TextWriter log, string prefix, string text)
+    {
+        using var lines = new StringReader(text);
+        var line = lines.ReadLine();
+        do
+        {
+            log.WriteLine(prefix + line);
+        } while ((line = lines.ReadLine()) is not null);
+    }
+
     public static RunLogScan Scan(IEnumerable<string> lines)
     {
         var finished = 0;
