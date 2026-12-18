@@ -26,6 +26,7 @@ internal sealed class UciOptions
             new SpinOption("SyzygyProbeDepth", VeloceEngine.DefaultSyzygyProbeDepth, 1, VeloceEngine.MaximumSyzygyProbeDepth, engine.SetSyzygyProbeDepth),
             new CheckOption("Syzygy50MoveRule", true, engine.SetSyzygy50MoveRule),
             new SpinOption("SyzygyProbeLimit", VeloceEngine.DefaultSyzygyProbeLimit, 0, VeloceEngine.MaximumSyzygyProbeLimit, engine.SetSyzygyProbeLimit),
+            .. VeloceEngine.TunableParameters.Select(parameter => new SpinOption(parameter.Name, parameter.Default, parameter.Min, parameter.Max, parameter.Set)),
         ];
     }
 

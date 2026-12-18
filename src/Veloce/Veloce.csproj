@@ -11,6 +11,10 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(VeloceTune)' == 'true'">
+    <DefineConstants>$(DefineConstants);TUNE</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="ChessLite" Version="1.0.0-alpha.20" />
     <PackageReference Include="Microsoft.CodeAnalysis.PerformanceSensitiveAnalyzers" Version="5.0.0-1.25277.114">

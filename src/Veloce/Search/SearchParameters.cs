@@ -1,3 +1,7 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using Veloce.Engine;
+
 namespace Veloce.Search;
 
 internal struct SearchParameterSet
@@ -40,6 +44,15 @@ internal struct SearchParameterSet
 
     public SearchParameterSet() { }
 
+    internal static ImmutableArray<TunableField> Fields { get; } = ReflectFields();
+
+    internal readonly SearchParameterSet With(TunableField field, int value)
+    {
+        object copy = this;
+        field.Info.SetValue(copy, value);
+        return (SearchParameterSet)copy;
+    }
+
     internal readonly int[,] CreateLateMoveReductions()
     {
         var reductions = new int[Negamax.LateMoveReductionTableSize, Negamax.LateMoveReductionTableSize];
@@ -55,6 +68,15 @@ internal struct SearchParameterSet
 
         return reductions;
     }
+
+    private static ImmutableArray<TunableField> ReflectFields()
+    {
+        object defaults = new SearchParameterSet();
+        return [.. typeof(SearchParameterSet).GetFields(BindingFlags.Public | BindingFlags.Instance)
+            .Select(info => info.GetCustomAttribute<TunableAttribute>() is { } range
+                ? new TunableField(info, (int)info.GetValue(defaults)!, range.Min, range.Max)
+                : throw new InvalidOperationException($"{info.Name} has no tunable range"))];
+    }
 }
 
 [AttributeUsage(AttributeTargets.Field)]
@@ -65,8 +87,29 @@ internal sealed class TunableAttribute(int min, int max) : Attribute
     public int Max { get; } = max;
 }
 
+internal sealed record TunableField(FieldInfo Info, int Default, int Min, int Max)
+{
+    public string UciName => TunableParameter.UciPrefix + Info.Name;
+}
+
 internal static class SearchParameters
 {
+#if TUNE
+    public static SearchParameterSet Current = new();
+    public static int[,] LateMoveReductions = Current.CreateLateMoveReductions();
+
+    public static ImmutableArray<TunableParameter> Declared { get; } =
+        [.. SearchParameterSet.Fields.Select(field => new TunableParameter(field.UciName, field.Default, field.Min, field.Max, value => Set(field, value)))];
+
+    private static void Set(TunableField field, int value)
+    {
+        Current = Current.With(field, value);
+        LateMoveReductions = Current.CreateLateMoveReductions();
+    }
+#else
     public static readonly SearchParameterSet Current = new();
     public static readonly int[,] LateMoveReductions = Current.CreateLateMoveReductions();
+
+    public static ImmutableArray<TunableParameter> Declared => [];
+#endif
 }

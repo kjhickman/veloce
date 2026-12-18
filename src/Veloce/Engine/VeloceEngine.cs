@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using ChessLite;
 using ChessLite.Movement;
 using ChessLite.Parsing;
@@ -61,6 +62,8 @@ public class VeloceEngine
     public static int MaximumThreadCount => LazySmpSearch.MaximumThreadCount;
 
     public static string NnueKernel => PlatformKernel.Name;
+
+    public static ImmutableArray<TunableParameter> TunableParameters => SearchParameters.Declared;
 
     public void LoadNetwork(string? path)
     {
