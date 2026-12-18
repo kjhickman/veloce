@@ -86,12 +86,17 @@ The run folder is `artifacts/results/spsa/<runId>/` in the main checkout, even w
 The recovery check starts one parameter away from its default and looks for a tune that moves it back:
 
 ```sh
-just spsa --remote --only Tune_ReverseFutilityMargin --start Tune_ReverseFutilityMargin=300 --games <games> --learning-rate 0.01
+just spsa --remote --only Tune_ReverseFutilityMargin --start Tune_ReverseFutilityMargin=40 --games <games> --learning-rate 0.01
 ```
 
 `Tune_ReverseFutilityMargin` defaults to 80. Compare a few rates, for example 0.002, 0.01 and 0.05, and use one that moves the value clearly toward 80. Then make that rate the default in `SpsaGains.DefaultLearningRate`.
 
-Nobody has measured how many games the check needs. A local check of 2,000 games at `1+0.01` with a rate of 0.05 ended at 301 from a start of 300, so use more games than that.
+Start the check below the default, not at 300. At a margin of 300 the pruning rarely fires, so the games can't tell 285 from 315. Two remote checks of 16,000 games at the SPRT settings and a rate of 0.05 show this:
+
+- From 300, the value ended at 299. The `plus` side won 7 more net games than the `minus` side over 1,000 batches.
+- From 40, the value ended at 70, but it ranged from 36 to 101 on the way. The side closer to 80 won 57 more net games.
+
+Neither check proves recovery. Use more games, or a parameter with a steeper effect, before you pick a rate.
 
 Start the check inside the range, not at a bound. A value at a bound can move in one direction only, so it leaves the bound even when the games show no preference.
 
