@@ -235,6 +235,31 @@ internal sealed class SpsaRunFolder
         return entries.ToImmutable();
     }
 
+    public (RunLogScan Scan, DateTimeOffset? LastOutputAt) ScanSessionLog(SpsaSession session)
+    {
+        try
+        {
+            using var stream = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var lastWrite = new DateTimeOffset(File.GetLastWriteTimeUtc(stream.SafeFileHandle), TimeSpan.Zero);
+            if (stream.Length <= session.LogStart)
+                return (RunLogScan.Empty, null);
+
+            stream.Seek(session.LogStart, SeekOrigin.Begin);
+            using var reader = new StreamReader(stream);
+            return (RunLog.Scan(Lines(reader)), lastWrite);
+        }
+        catch (FileNotFoundException)
+        {
+            return (RunLogScan.Empty, null);
+        }
+
+        static IEnumerable<string> Lines(StreamReader reader)
+        {
+            while (reader.ReadLine() is { } line)
+                yield return line;
+        }
+    }
+
     public SpsaSessionWriter BeginSession(RunnerProcess runner, DateTimeOffset now, LaunchTarget target, int concurrency,
         bool concurrencyAuto, long pairCap, Action<RunLine> echo)
     {

@@ -213,7 +213,7 @@ public class RunStatusTests
         await Assert.That(status.Render(Now)[0]).IsEqualTo($"sprt {Id}: finished: SPRT result: H1 accepted");
     }
 
-    private static Task<RunStatus> ReadAsync(RunnerFixture sandbox, RunId? id) =>
+    private static async Task<RunStatus> ReadAsync(RunnerFixture sandbox, RunId? id) => (RunStatus)await
         new ResultStore(new FixedClock(Now)).ReadStatusAsync(new Repository(sandbox.Root, sandbox.Root), id, default);
 
     private static IEnumerable<string> Playing(int finished)

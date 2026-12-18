@@ -246,7 +246,7 @@ public class ResultStoreTests
         run.Append(new RunLine("[runner] Games started at 2001-01-01T00:00:00.0000000+00:00", false));
         run.Append(new RunLine("Started game 1 of 4 (candidate vs baseline)", false));
         run.Append(new RunLine("Started game 2 of 4 (baseline vs candidate)", false));
-        var status = await store.ReadStatusAsync(repo, id, default);
+        var status = (RunStatus)await store.ReadStatusAsync(repo, id, default);
 
         var log = await File.ReadAllLinesAsync(run.Files.RunLog + ".partial");
         var stamps = log.Select((line, index) => (line, index)).Where(entry => entry.line.StartsWith("[runner] Games started at ", StringComparison.Ordinal)).ToArray();

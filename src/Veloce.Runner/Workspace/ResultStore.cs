@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Veloce.Runner.Domain;
 using Veloce.Runner.Execution;
+using Veloce.Runner.Spsa;
 
 namespace Veloce.Runner.Workspace;
 
@@ -10,7 +11,7 @@ internal sealed record ReusableResult(RunOutcome.Decided Outcome, ReuseKey Key, 
 internal sealed class ResultStore(TimeProvider time)
 {
     private static readonly string[] SummaryPrefixes = ["Elo:", "Games:", "Ptnml(0-2):", "LLR:"];
-    private static readonly string[] RunKinds = ["sprt", "match", "gauntlet"];
+    private static readonly string[] RunKinds = ["sprt", "match", "gauntlet", SpsaRunFolder.Kind];
 
     public async Task<ReusableResult?> FindReusableAsync(Repository repo, ReuseKey expectedKey, CancellationToken ct)
     {
@@ -95,11 +96,14 @@ internal sealed class ResultStore(TimeProvider time)
         }
     }
 
-    public async Task<RunStatus> ReadStatusAsync(Repository repo, RunId? id, CancellationToken ct)
+    public async Task<IRunStatus> ReadStatusAsync(Repository repo, RunId? id, CancellationToken ct)
     {
         var results = ResultsDirectory(repo);
         var (kind, folder) = id is null ? Newest(results) : Find(results, id);
         var runId = id ?? RunId.Parse(Path.GetFileName(folder));
+        if (kind == SpsaRunFolder.Kind)
+            return SpsaStatus.Read(SpsaRunFolder.At(folder, runId));
+
         var files = new EvidenceFiles(folder);
         var plan = LaunchPlan.Read(folder, runId);
         var runnerAlive = plan?.Runner.IsAlive();

@@ -17,10 +17,15 @@ internal abstract record RunState
     public sealed record Unknown : RunState;
 }
 
-internal sealed record RunStatus(RunId Id, string Kind, string Folder, string LogPath, LaunchPlan? Plan,
-    RunLogScan Log, RunState State, DateTimeOffset? LastOutputAt)
+internal interface IRunStatus
 {
-    private static readonly TimeSpan LeaseAttachMargin = TimeSpan.FromMinutes(3);
+    ImmutableArray<string> Render(DateTimeOffset now);
+}
+
+internal sealed record RunStatus(RunId Id, string Kind, string Folder, string LogPath, LaunchPlan? Plan,
+    RunLogScan Log, RunState State, DateTimeOffset? LastOutputAt) : IRunStatus
+{
+    internal static readonly TimeSpan LeaseAttachMargin = TimeSpan.FromMinutes(3);
 
     public static RunStatus Decide(RunId id, string kind, string folder, string logPath, bool finalized, LaunchPlan? plan,
         RunLogScan log, bool? runnerAlive, WorkerStop? receiptStop, string? rating, DateTimeOffset? lastOutputAt)
