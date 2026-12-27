@@ -67,7 +67,7 @@ public class RunnerIntegrationTests
 
         using var sandbox = new RunnerFixture();
         var work = Directory.CreateDirectory(Path.Combine(sandbox.Root, "work root")).FullName;
-        var worker = RunnerFixture.Write(sandbox.Root, "stub worker", "#!/bin/bash\nprintf '%s\\n' \"$@\" >> invocation.txt\n");
+        var worker = RunnerFixture.Write(sandbox.Root, "stub worker", "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >> invocation.txt\n");
         File.SetUnixFileMode(worker, (UnixFileMode)0x1ed);
         var engines = Path.Combine(sandbox.Root, "published engines");
         RunnerFixture.Write(engines, "candidate/Veloce.Uci", "candidate");
@@ -145,8 +145,8 @@ public class RunnerIntegrationTests
         using var sandbox = new RunnerFixture();
         var job = Path.Combine(sandbox.Root, RunName);
         RunnerFixture.Write(job, "job.json", "{}");
-        var recorder = RunnerFixture.Write(sandbox.Root, "record", "#!/bin/bash\nprintf '%s\\n' \"$1:$2\" >> \"$WATCHDOG_LOG\"\nexit \"$3\"\n");
-        var workerStub = RunnerFixture.Write(sandbox.Root, "worker", $"#!/bin/bash\nprintf '%s\\n' 'worker' >> \"$WATCHDOG_LOG\"\nexit {worker}\n");
+        var recorder = RunnerFixture.Write(sandbox.Root, "record", "#!/usr/bin/env bash\nprintf '%s\\n' \"$1:$2\" >> \"$WATCHDOG_LOG\"\nexit \"$3\"\n");
+        var workerStub = RunnerFixture.Write(sandbox.Root, "worker", $"#!/usr/bin/env bash\nprintf '%s\\n' 'worker' >> \"$WATCHDOG_LOG\"\nexit {worker}\n");
         File.SetUnixFileMode(recorder, (UnixFileMode)0x1ed);
         File.SetUnixFileMode(workerStub, (UnixFileMode)0x1ed);
         var log = Path.Combine(sandbox.Root, "watchdog.log");
