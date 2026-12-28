@@ -1,5 +1,6 @@
 using ChessLite;
 using ChessLite.Parsing;
+using ChessLite.Uci;
 using Veloce.Engine;
 
 namespace Veloce.Uci.Commands;
@@ -50,7 +51,7 @@ internal static class PositionCommand
             var move = commandParts[index++];
             if (!engine.TryMakeUciMove(move.ToLowerInvariant()))
             {
-                output.WriteLine(UciFormatting.FormatInfoString($"illegal move: {move}"));
+                output.Write(new UciMessage.Info { Text = $"illegal move: {move}" });
                 break;
             }
         }

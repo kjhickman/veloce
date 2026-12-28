@@ -1,4 +1,5 @@
 using System.Reflection;
+using ChessLite.Uci;
 using Veloce.Engine;
 using Veloce.Uci.Commands;
 
@@ -50,7 +51,7 @@ internal static class Program
             }
             catch (Exception exception)
             {
-                output.WriteLine(UciFormatting.FormatInfoString(exception.Message));
+                output.Write(new UciMessage.Info { Text = exception.Message });
             }
 
             output.Flush();
@@ -70,7 +71,7 @@ internal static class Program
             ["debug"] = Ignore,
             ["register"] = Ignore,
             ["setoption"] = AfterStop(parts => SetOptionCommand.Handle(options, output, parts)),
-            ["isready"] = Now(_ => output.WriteLine("readyok")),
+            ["isready"] = Now(_ => output.Write(new UciMessage.ReadyOk())),
             ["ucinewgame"] = AfterStop(_ => engine.NewGame()),
             ["position"] = AfterStop(parts => PositionCommand.Handle(engine, output, parts)),
             ["go"] = parts => GoCommand.HandleAsync(engine, session, output, options, parts),
@@ -103,14 +104,14 @@ internal static class Program
 
     private static void WriteIdentity(UciWriter output, UciOptions options)
     {
-        output.WriteLine($"id name Veloce {EngineVersion}");
-        output.WriteLine("id author Kyle Hickman");
+        output.Write(new UciMessage.IdName($"Veloce {EngineVersion}"));
+        output.Write(new UciMessage.IdAuthor("Kyle Hickman"));
         foreach (var declaration in options.Declarations)
         {
-            output.WriteLine(declaration);
+            output.Write(declaration);
         }
 
-        output.WriteLine("uciok");
+        output.Write(new UciMessage.UciOk());
     }
 
     private static void WriteBoard(VeloceEngine engine, UciWriter output)

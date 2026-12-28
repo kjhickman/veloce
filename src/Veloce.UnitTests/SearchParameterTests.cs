@@ -86,7 +86,7 @@ public class SearchParameterTests
     public async Task UciOptions_StandardOptions_DoNotUseTheTunablePrefix()
     {
         var prefixed = new UciOptions(new VeloceEngine()).Declarations
-            .Where(declaration => declaration.StartsWith($"option name {TunableParameter.UciPrefix}", StringComparison.OrdinalIgnoreCase));
+            .Where(declaration => declaration.Name.StartsWith(TunableParameter.UciPrefix, StringComparison.OrdinalIgnoreCase));
 
         await Assert.That(prefixed).IsEmpty();
     }
