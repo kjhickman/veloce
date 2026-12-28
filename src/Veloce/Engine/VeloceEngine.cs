@@ -110,25 +110,9 @@ public class VeloceEngine
         return (_game.Position.ToString(), Fen.Format(_game));
     }
 
-    public bool WhiteToMove => _game.Position.SideToMove == PlayerColor.White;
+    public Game Game => _game;
 
     public bool Chess960 { get; set; }
-
-    public bool TryParseUciMove(ReadOnlySpan<char> uciMove, out Move move)
-    {
-        return _game.Position.TryParseUciMove(uciMove, Chess960, out move);
-    }
-
-    public bool TryMakeUciMove(ReadOnlySpan<char> uciMove)
-    {
-        if (!_game.Position.TryParseUciMove(uciMove, Chess960, out var move))
-        {
-            return false;
-        }
-
-        _game.MakeMoveUnchecked(move);
-        return true;
-    }
 
     public void NewGame()
     {
@@ -140,11 +124,6 @@ public class VeloceEngine
     public void SetPosition(Position position)
     {
         _game.ResetPosition(position);
-    }
-
-    public int WriteLegalMoves(Span<Move> moves)
-    {
-        return _game.Position.WriteLegalMoves(moves);
     }
 
     public static BenchResult Bench(int depth = DefaultBenchDepth)

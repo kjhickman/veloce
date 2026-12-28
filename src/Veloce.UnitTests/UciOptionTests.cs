@@ -1,7 +1,7 @@
 using ChessLite.Parsing;
 using Veloce.Engine;
+using Veloce.Evaluation.Nnue;
 using Veloce.Uci;
-using Veloce.Uci.Commands;
 
 namespace Veloce.UnitTests;
 
@@ -48,7 +48,7 @@ public class UciOptionTests
     {
         var options = new UciOptions(new VeloceEngine());
 
-        SetOptionCommand.Handle(options, new UciWriter(TextWriter.Null), $"setoption name Move Overhead value {value}".Split(' '));
+        await TestCommands.Handle($"setoption name Move Overhead value {value}", new VeloceEngine(), options);
 
         await Assert.That(options.MoveOverheadMilliseconds).IsEqualTo(expected);
     }
@@ -57,14 +57,14 @@ public class UciOptionTests
     [Arguments("setoption name Hsh value 256", "info string unknown option: Hsh")]
     [Arguments("setoption name Hash value lots", "info string invalid value for Hash: lots")]
     [Arguments("setoption name Ponder value maybe", "info string invalid value for Ponder: maybe")]
+    [Arguments("setoption name Hash", "info string invalid value for Hash: ")]
+    [Arguments("setoption name Hash value <empty>", "info string invalid value for Hash: ")]
+    [Arguments("setoption value 64 name Hash", "info string invalid value for Hash: ")]
     public async Task SetOption_Unapplied_ReportsInfoString(string command, string expected)
     {
-        using var transcript = new StringWriter();
+        var lines = await TestCommands.Handle(command, new VeloceEngine());
 
-        SetOptionCommand.Handle(new UciOptions(new VeloceEngine()), new UciWriter(transcript), command.Split(' '));
-
-        await Assert.That(transcript.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries))
-            .IsEquivalentTo(new[] { expected });
+        await Assert.That(lines).IsEquivalentTo(new[] { expected });
     }
 
     [Test]
@@ -73,28 +73,40 @@ public class UciOptionTests
     [Arguments("setoption name Ponder value FALSE")]
     [Arguments("setoption name UCI_Chess960 value true")]
     [Arguments("setoption name Clear Hash")]
-    public async Task SetOption_Applied_PrintsNothing(string command)
+    [Arguments("setoption name")]
+    public async Task SetOption_AppliedOrWithoutAName_PrintsNothing(string command)
     {
-        using var transcript = new StringWriter();
+        var lines = await TestCommands.Handle(command, new VeloceEngine());
 
-        SetOptionCommand.Handle(new UciOptions(new VeloceEngine()), new UciWriter(transcript), command.Split(' '));
-
-        await Assert.That(transcript.ToString()).IsEmpty();
+        await Assert.That(lines).IsEmpty();
     }
 
     [Test]
-    [Arguments("")]
-    [Arguments("<empty>")]
-    public async Task SetOption_EvalFileEmpty_RestoresEmbeddedNetwork(string value)
+    [Arguments("setoption name EvalFile")]
+    [Arguments("setoption name EvalFile value")]
+    [Arguments("setoption name EvalFile value <empty>")]
+    public async Task SetOption_EvalFileEmpty_RestoresEmbeddedNetwork(string command)
     {
         using var file = new TempFile(TestNetworks.ConstantEvalScaleFile());
         var engine = new VeloceEngine();
         var options = new UciOptions(engine);
         options.Set("EvalFile", file.Path);
 
-        options.Set("EvalFile", value);
+        await TestCommands.Handle(command, engine, options);
 
         await Assert.That(engine.Evaluate()).IsEqualTo(new VeloceEngine().Evaluate());
+    }
+
+    [Test]
+    public async Task SetOption_EvalFileWithTwoSpacesInARowInItsPath_LoadsTheFile()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write("two  spaces.nnue", TestNetworks.ConstantEvalScaleFile());
+        var engine = new VeloceEngine();
+
+        await TestCommands.Handle($"setoption name EvalFile value {path}", engine);
+
+        await Assert.That(engine.Evaluate()).IsEqualTo(Network.EvalScale);
     }
 
     [Test]
@@ -123,7 +135,7 @@ public class UciOptionTests
         engine.SetPosition(Fen.Parse(KingAndPawnWin));
         options.Set("SyzygyPath", ThreePieceTables);
 
-        options.Set(name, value);
+        await TestCommands.Handle($"setoption name {name} value {value}", engine, options);
         var result = engine.FindBestMove(new SearchLimits(Depth: 2));
 
         await Assert.That(result.TablebaseHits).IsEqualTo(0);

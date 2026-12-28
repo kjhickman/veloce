@@ -4,7 +4,6 @@ using ChessLite.Parsing;
 using Microsoft.Extensions.Time.Testing;
 using Veloce.Engine;
 using Veloce.Uci;
-using Veloce.Uci.Commands;
 
 namespace Veloce.UnitTests;
 
@@ -54,7 +53,7 @@ public class SearchSessionTests
         var session = new SearchSession(output, engine, (limits, reporting, token, _) =>
             engine.FindBestMove(limits, reporting with { ProgressDelay = TimeSpan.Zero }, token));
 
-        await GoCommand.HandleAsync(engine, session, output, new UciOptions(engine), ["go", "depth", "8"]);
+        await Program.HandleAsync("go depth 8", engine, session, output, new UciOptions(engine));
         await session.WaitForSearchAsync();
 
         var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -86,7 +85,7 @@ public class SearchSessionTests
                 },
             }, token));
 
-        await GoCommand.HandleAsync(engine, session, output, new UciOptions(engine), ["go", "infinite"]);
+        await Program.HandleAsync("go infinite", engine, session, output, new UciOptions(engine));
         await searching.Task.WaitAsync(TimeSpan.FromSeconds(10));
         clock.Advance(TimeSpan.FromSeconds(1));
         await session.StopAsync();

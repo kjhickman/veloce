@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Numerics;
 using ChessLite;
 using ChessLite.Uci;
 using Veloce.Engine;
@@ -16,9 +16,9 @@ internal abstract record GoRequest
 
 internal static class GoCommand
 {
-    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, UciOptions options, string[] commandParts)
+    public static async ValueTask HandleAsync(VeloceEngine engine, SearchSession session, UciWriter output, UciOptions options, UciCommand.Go go)
     {
-        var request = Parse(commandParts, engine, options);
+        var request = Parse(go, engine, options);
         if (request is GoRequest.Search { NoLegalSearchMoves: true } or GoRequest.Ponder { Request.NoLegalSearchMoves: true })
         {
             output.Write(new UciMessage.Info { Text = "no legal searchmoves, searching all moves" });
@@ -41,102 +41,57 @@ internal static class GoCommand
         }
     }
 
-    internal static GoRequest Parse(string[] commandParts, VeloceEngine engine, UciOptions options)
+    internal static GoRequest Parse(UciCommand.Go go, VeloceEngine engine, UciOptions options)
     {
-        var infinite = false;
-        var ponder = false;
-        int? depth = null;
-        int? mate = null;
-        long? whiteTime = null;
-        long? blackTime = null;
-        long whiteIncrement = 0;
-        long blackIncrement = 0;
-        long? moveTime = null;
-        int? movesToGo = null;
-        long? nodeLimit = null;
-        var collectingSearchMoves = false;
-        var hasSearchMoveTokens = false;
-        List<Move>? searchMoves = null;
-
-        for (var i = 1; i < commandParts.Length; i++)
+        if (go.Perft is { } perftDepth)
         {
-            var token = commandParts[i].ToLowerInvariant();
-            var value = i + 1 < commandParts.Length ? commandParts[i + 1] : null;
-            switch (token)
-            {
-                case "searchmoves":
-                    collectingSearchMoves = true;
-                    continue;
-                case "infinite":
-                    infinite = true;
-                    break;
-                case "ponder":
-                    ponder = true;
-                    break;
-                case "perft":
-                    if (ReadInt(value, min: 0) is { } perftDepth)
-                    {
-                        return new GoRequest.Perft(perftDepth);
-                    }
-
-                    break;
-                case "depth":
-                    depth = ReadInt(value, min: 1) ?? depth;
-                    break;
-                case "mate":
-                    mate = ReadInt(value, min: 1) ?? mate;
-                    break;
-                case "movetime":
-                    moveTime = ReadLong(value, min: 1) ?? moveTime;
-                    break;
-                case "wtime":
-                    whiteTime = ReadLong(value) ?? whiteTime;
-                    break;
-                case "btime":
-                    blackTime = ReadLong(value) ?? blackTime;
-                    break;
-                case "winc":
-                    whiteIncrement = ReadLong(value) ?? whiteIncrement;
-                    break;
-                case "binc":
-                    blackIncrement = ReadLong(value) ?? blackIncrement;
-                    break;
-                case "movestogo":
-                    movesToGo = ReadInt(value, min: 1) ?? movesToGo;
-                    break;
-                case "nodes":
-                    nodeLimit = ReadLong(value, min: 1) ?? nodeLimit;
-                    break;
-                default:
-                    if (collectingSearchMoves)
-                    {
-                        hasSearchMoveTokens = true;
-                        if (engine.TryParseUciMove(token, out var searchMove))
-                        {
-                            (searchMoves ??= []).Add(searchMove);
-                        }
-                    }
-
-                    continue;
-            }
-
-            collectingSearchMoves = false;
+            return new GoRequest.Perft(Math.Max(0, perftDepth));
         }
 
-        var (remaining, increment) = engine.WhiteToMove ? (whiteTime, whiteIncrement) : (blackTime, blackIncrement);
-        TimeBudget? time = moveTime is { } fixedMilliseconds
-            ? TimeBudget.Fixed.FromMilliseconds(fixedMilliseconds)
-            : remaining is { } remainingMilliseconds
-                ? TimeBudget.Clock.Allocate(remainingMilliseconds, increment, movesToGo, options.MoveOverheadMilliseconds, options.Ponder)
-                : null;
-        var limits = infinite
-            ? new SearchLimits(Nodes: nodeLimit, SearchMoves: searchMoves, MultiPv: options.MultiPv)
-            : new SearchLimits(depth, time, nodeLimit, searchMoves, mate, options.MultiPv);
-        var delivery = infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
+        var nodes = AtLeastOne(go.Nodes);
+        var searchMoves = LegalSearchMoves(go, engine);
+        var limits = go.Infinite
+            ? new SearchLimits(Nodes: nodes, SearchMoves: searchMoves, MultiPv: options.MultiPv)
+            : new SearchLimits(AtLeastOne(go.Depth), Time(go, engine, options), nodes, searchMoves, AtLeastOne(go.Mate), options.MultiPv);
+        var delivery = go.Infinite || limits is { Depth: null, Time: null, Nodes: null, Mate: null }
             ? BestMoveDelivery.OnStop
             : BestMoveDelivery.OnCompletion;
-        var search = new GoRequest.Search(limits, delivery, NoLegalSearchMoves: hasSearchMoveTokens && searchMoves is null);
-        return ponder ? new GoRequest.Ponder(search) : search;
+        var search = new GoRequest.Search(limits, delivery, NoLegalSearchMoves: go.SearchMoves.Count > 0 && searchMoves is null);
+        return go.Ponder ? new GoRequest.Ponder(search) : search;
+    }
+
+    private static TimeBudget? Time(UciCommand.Go go, VeloceEngine engine, UciOptions options)
+    {
+        if (AtLeastOne(go.MoveTimeMilliseconds) is { } moveTime)
+        {
+            return TimeBudget.Fixed.FromMilliseconds(moveTime);
+        }
+
+        var (remaining, increment) = engine.Game.Position.SideToMove == PlayerColor.White
+            ? (go.WhiteTimeMilliseconds, go.WhiteIncrementMilliseconds)
+            : (go.BlackTimeMilliseconds, go.BlackIncrementMilliseconds);
+        return remaining is { } milliseconds
+            ? TimeBudget.Clock.Allocate(milliseconds, increment ?? 0, go.MovesToGo, options.MoveOverheadMilliseconds, options.Ponder)
+            : null;
+    }
+
+    private static List<Move>? LegalSearchMoves(UciCommand.Go go, VeloceEngine engine)
+    {
+        List<Move>? moves = null;
+        foreach (var text in go.SearchMoves)
+        {
+            if (engine.Game.Position.TryParseUciMove(text, engine.Chess960, out var move))
+            {
+                (moves ??= []).Add(move);
+            }
+        }
+
+        return moves;
+    }
+
+    private static T? AtLeastOne<T>(T? value) where T : struct, INumber<T>
+    {
+        return value is { } number ? T.Max(T.One, number) : null;
     }
 
     private static void WritePerft(VeloceEngine engine, UciWriter output, int depth)
@@ -148,20 +103,5 @@ internal static class GoCommand
 
         output.WriteLine(string.Empty);
         output.WriteLine($"Nodes searched: {nodes}");
-    }
-
-    private static int? ReadInt(string? token, int min)
-    {
-        return int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? Math.Max(min, value) : null;
-    }
-
-    private static long? ReadLong(string? token, long min)
-    {
-        return ReadLong(token) is { } value ? Math.Max(min, value) : null;
-    }
-
-    private static long? ReadLong(string? token)
-    {
-        return long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 }
