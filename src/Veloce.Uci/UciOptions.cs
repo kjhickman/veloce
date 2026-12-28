@@ -39,7 +39,7 @@ internal sealed class UciOptions
 
     public IEnumerable<UciOption> Declarations => _all.Select(option => option.Declaration);
 
-    public string? Set(string name, string value)
+    public string? Set(string name, string? value)
     {
         var option = Array.Find(_all, option => option.Declaration.Matches(name));
         if (option is null)
@@ -53,12 +53,12 @@ internal sealed class UciOptions
 
 internal abstract record EngineOption(UciOption Declaration)
 {
-    public abstract bool Apply(string value);
+    public abstract bool Apply(string? value);
 }
 
 internal sealed record SpinOption(string Name, int Default, int Min, int Max, Action<int> Set) : EngineOption(new UciOption.Spin(Name, Default, Min, Max))
 {
-    public override bool Apply(string value)
+    public override bool Apply(string? value)
     {
         if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
         {
@@ -72,7 +72,7 @@ internal sealed record SpinOption(string Name, int Default, int Min, int Max, Ac
 
 internal sealed record CheckOption(string Name, bool Default, Action<bool> Set) : EngineOption(new UciOption.Check(Name, Default))
 {
-    public override bool Apply(string value)
+    public override bool Apply(string? value)
     {
         if (!bool.TryParse(value, out var parsed))
         {
@@ -86,16 +86,16 @@ internal sealed record CheckOption(string Name, bool Default, Action<bool> Set) 
 
 internal sealed record StringOption(string Name, Action<string?> Set) : EngineOption(new UciOption.Text(Name, ""))
 {
-    public override bool Apply(string value)
+    public override bool Apply(string? value)
     {
-        Set(value is "" or "<empty>" ? null : value);
+        Set(value is "" ? null : value);
         return true;
     }
 }
 
 internal sealed record ButtonOption(string Name, Action Press) : EngineOption(new UciOption.Button(Name))
 {
-    public override bool Apply(string value)
+    public override bool Apply(string? value)
     {
         Press();
         return true;

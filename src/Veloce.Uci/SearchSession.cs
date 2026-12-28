@@ -95,7 +95,7 @@ internal sealed class SearchSession(
     private string FirstLegalMove()
     {
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        return engine.WriteLegalMoves(moves) > 0 ? UciFormatting.FormatMove(moves[0], engine.Chess960) : "0000";
+        return engine.Game.Position.WriteLegalMoves(moves) > 0 ? UciFormatting.FormatMove(moves[0], engine.Chess960) : "0000";
     }
 
     private sealed class RunningSearch

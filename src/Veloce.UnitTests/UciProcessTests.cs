@@ -192,7 +192,7 @@ public class UciProcessTests
 
         await Assert.That(output.Any(line => line.StartsWith("info string ", StringComparison.Ordinal))).IsFalse();
         await AssertBestMoveLine(output[^1]);
-        await Assert.That(new VeloceEngine().TryMakeUciMove(output[^1].Split(' ')[1])).IsTrue();
+        await Assert.That(new VeloceEngine().Game.Position.TryParseUciMove(output[^1].Split(' ')[1], out _)).IsTrue();
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -475,7 +475,7 @@ public class UciProcessTests
         await Assert.That(warningIndex).IsGreaterThanOrEqualTo(0);
         await Assert.That(warningIndex).IsLessThan(output.Count - 1);
         await AssertBestMoveLine(output[^1]);
-        await Assert.That(new VeloceEngine().TryMakeUciMove(output[^1].Split(' ')[1])).IsTrue();
+        await Assert.That(new VeloceEngine().Game.Position.TryParseUciMove(output[^1].Split(' ')[1], out _)).IsTrue();
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
@@ -767,7 +767,7 @@ public class UciProcessTests
 
         await Assert.That(prematureBestMove).IsNull();
         await AssertBestMoveLine(bestMove);
-        await Assert.That(new VeloceEngine().TryMakeUciMove(bestMove.Split(' ')[1])).IsTrue();
+        await Assert.That(new VeloceEngine().Game.Position.TryParseUciMove(bestMove.Split(' ')[1], out _)).IsTrue();
         await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 

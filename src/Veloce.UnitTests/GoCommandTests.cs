@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using ChessLite;
 using ChessLite.Parsing;
+using ChessLite.Uci;
 using Veloce.Engine;
 using Veloce.Uci;
 using Veloce.Uci.Commands;
@@ -36,6 +37,8 @@ public class GoCommandTests
     [Arguments(BlackToMove, "go wtime 60000", null, null, null, 0L, null, null)]
     [Arguments(WhiteToMove, "go infinite", null, null, null, 0L, null, null)]
     [Arguments(WhiteToMove, "go depth 200", 200, null, null, 0L, null, null)]
+    [Arguments(WhiteToMove, "go movetime 0 nodes -5", null, 1L, null, 0L, null, 1L)]
+    [Arguments(WhiteToMove, "go infinite depth 5 movetime 100 wtime 1000 nodes 400", null, null, null, 0L, null, 400L)]
     public async Task Go_PassesLimitsToSearch(string fen, string command, int? depth, long? moveTime, long? clockRemaining, long clockIncrement, int? movesToGo, long? nodes)
     {
         TimeBudget? time = moveTime is { } fixedMilliseconds
@@ -96,7 +99,7 @@ public class GoCommandTests
         var start = Stopwatch.GetTimestamp();
         try
         {
-            await GoCommand.HandleAsync(engine, session, output, Options(engine), "go wtime 600000 btime 600000".Split(' '));
+            await Program.HandleAsync("go wtime 600000 btime 600000", engine, session, output, Options(engine));
             result = await searchCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             elapsed = Stopwatch.GetElapsedTime(start);
         }
@@ -106,7 +109,7 @@ public class GoCommandTests
         }
 
         Span<Move> legalMoves = stackalloc Move[Move.MaxLegalMoves];
-        var legalMoveCount = engine.WriteLegalMoves(legalMoves);
+        var legalMoveCount = engine.Game.Position.WriteLegalMoves(legalMoves);
         var onlyLegalMove = legalMoves[0].ToString();
         var lines = transcript.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         var followUp = engine.FindBestMove(new SearchLimits(Depth: 2));
@@ -117,7 +120,7 @@ public class GoCommandTests
         await Assert.That(result.BestMove?.ToString()).IsEqualTo("h8h7");
         await Assert.That(legalMoveCount).IsEqualTo(1);
         await Assert.That(onlyLegalMove).IsEqualTo("h8h7");
-        await Assert.That(engine.WhiteToMove).IsFalse();
+        await Assert.That(engine.Game.Position.SideToMove).IsEqualTo(PlayerColor.Black);
         await Assert.That(lines[^1]).IsEqualTo("bestmove h8h7");
         await Assert.That(lines[..^1].All(line => line.StartsWith("info depth 1 ", StringComparison.Ordinal))).IsTrue();
         await Assert.That(lines.Length).IsEqualTo(3);
@@ -197,6 +200,15 @@ public class GoCommandTests
     }
 
     [Test]
+    [Arguments("go depth 5 perft 3")]
+    [Arguments("go ponder perft 3 wtime 1000")]
+    [Arguments("go infinite searchmoves e2e4 perft 3")]
+    public async Task GoParse_PerftAnywhere_WinsOverASearch(string command)
+    {
+        await Assert.That(Parse(command)).IsEqualTo(new GoRequest.Perft(3));
+    }
+
+    [Test]
     [Arguments("go depth 4 searchmoves h2h3", "h2h3", 4, false)]
     [Arguments("go searchmoves h2h3 a2a3 depth 4", "h2h3 a2a3", 4, false)]
     [Arguments("go searchmoves e2e5 garbage h2h3 wtime 1000", "h2h3", null, true)]
@@ -217,7 +229,7 @@ public class GoCommandTests
         var engine = new VeloceEngine();
         engine.SetPosition(Fen.Parse("r3k3/1P6/8/3pP3/8/8/8/R3K2R w KQ d6 0 1"));
 
-        var request = (GoRequest.Search)GoCommand.Parse("go searchmoves e5d6 E1G1 e1c1 b7a8Q b7b8n".Split(' '), engine, Options(engine));
+        var request = (GoRequest.Search)Parse("go searchmoves e5d6 E1G1 e1c1 b7a8Q b7b8n", engine, Options(engine));
 
         await Assert.That(request.Limits.SearchMoves).IsEquivalentTo(GeneratedMoves(engine, "e5d6 e1g1 e1c1 b7a8q b7b8n"));
     }
@@ -241,7 +253,7 @@ public class GoCommandTests
         engine.SetPosition(Fen.Parse(WhiteToMove));
         var options = Options(engine, moveOverheadMilliseconds: 0);
         options.Set("Ponder", "true");
-        var request = GoCommand.Parse("go wtime 60000 btime 60000".Split(' '), engine, options);
+        var request = Parse("go wtime 60000 btime 60000", engine, options);
 
         await Assert.That(request).IsEqualTo(new GoRequest.Search(
             new SearchLimits(Time: TimeBudget.Clock.Allocate(60_000, 0, null, 0, ponder: true)),
@@ -281,7 +293,7 @@ public class GoCommandTests
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
-        await GoCommand.HandleAsync(engine, session, output, Options(engine), "go ponder wtime 60000 btime 60000 searchmoves h2h3".Split(' '));
+        await Program.HandleAsync("go ponder wtime 60000 btime 60000 searchmoves h2h3", engine, session, output, Options(engine));
         session.PonderHit();
         await session.StopAsync();
 
@@ -317,7 +329,7 @@ public class GoCommandTests
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
-        await GoCommand.HandleAsync(engine, session, output, Options(engine, multiPv: 3), "go ponder wtime 60000 btime 60000".Split(' '));
+        await Program.HandleAsync("go ponder wtime 60000 btime 60000", engine, session, output, Options(engine, multiPv: 3));
         session.PonderHit();
         await session.StopAsync();
 
@@ -337,8 +349,8 @@ public class GoCommandTests
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
-        await GoCommand.HandleAsync(engine, session, output, Options(engine), ["go", "ponder"]);
-        await GoCommand.HandleAsync(engine, session, output, Options(engine), ["go", "perft", "1"]);
+        await Program.HandleAsync("go ponder", engine, session, output, Options(engine));
+        await Program.HandleAsync("go perft 1", engine, session, output, Options(engine));
         session.PonderHit();
         await session.StopAsync();
 
@@ -396,8 +408,8 @@ public class GoCommandTests
         var lines = await Transcript(engine, "true", "position fen rk5r/pppppppp/8/8/8/8/PPPPPPPP/RK5R w HAha - 0 1 moves b1a1", "go depth 6");
 
         await Assert.That(lines.Where(line => line.StartsWith("info string ", StringComparison.Ordinal))).IsEmpty();
-        await Assert.That(engine.WhiteToMove).IsFalse();
-        await Assert.That(engine.TryParseUciMove(lines[^1].Split(' ')[1], out _)).IsTrue();
+        await Assert.That(engine.Game.Position.SideToMove).IsEqualTo(PlayerColor.Black);
+        await Assert.That(engine.Game.Position.TryParseUciMove(lines[^1].Split(' ')[1], chess960: true, out _)).IsTrue();
     }
 
     private static async Task<string[]> Transcript(VeloceEngine engine, string chess960, string position, string go)
@@ -409,8 +421,8 @@ public class GoCommandTests
         var session = new SearchSession(output, engine, (limits, reporting, token, _) =>
             engine.FindBestMove(limits, reporting with { ProgressDelay = TimeSpan.Zero }, token));
 
-        PositionCommand.Handle(engine, output, position.Split(' '));
-        await GoCommand.HandleAsync(engine, session, output, options, go.Split(' '));
+        await Program.HandleAsync(position, engine, session, output, options);
+        await Program.HandleAsync(go, engine, session, output, options);
         await session.WaitForSearchAsync();
 
         return transcript.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
@@ -419,7 +431,14 @@ public class GoCommandTests
     private static GoRequest Parse(string command, int multiPv = 1)
     {
         var engine = new VeloceEngine();
-        return GoCommand.Parse(command.Split(' '), engine, Options(engine, multiPv: multiPv));
+        return Parse(command, engine, Options(engine, multiPv: multiPv));
+    }
+
+    private static GoRequest Parse(string command, VeloceEngine engine, UciOptions options)
+    {
+        return UciCommand.TryParse(command, out var parsed)
+            ? GoCommand.Parse((UciCommand.Go)parsed, engine, options)
+            : throw new InvalidOperationException($"Not a command: {command}");
     }
 
     private static UciOptions Options(VeloceEngine engine, int moveOverheadMilliseconds = 0, int multiPv = 1)
@@ -433,7 +452,7 @@ public class GoCommandTests
     private static Move[] GeneratedMoves(VeloceEngine engine, string uciMoves)
     {
         Span<Move> legalMoves = stackalloc Move[Move.MaxLegalMoves];
-        var legalMoveCount = engine.WriteLegalMoves(legalMoves);
+        var legalMoveCount = engine.Game.Position.WriteLegalMoves(legalMoves);
         var moves = uciMoves.Split(' ');
         var generated = new Move[moves.Length];
         for (var i = 0; i < moves.Length; i++)
@@ -466,7 +485,7 @@ public class GoCommandTests
             return new SearchResult(0, 0, 0, TimeSpan.Zero, 0, [new SearchLine(new Score(0), [])]);
         });
 
-        await GoCommand.HandleAsync(engine, session, output, options, command.Split(' '));
+        await Program.HandleAsync(command, engine, session, output, options);
         session.PonderHit();
         await session.StopAsync();
 

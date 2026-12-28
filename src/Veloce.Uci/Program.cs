@@ -7,10 +7,12 @@ namespace Veloce.Uci;
 
 internal static class Program
 {
-    private const string WarmUpPosition = "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
-    private static readonly string[][] WarmUpSearches = [["go", "depth", "5"], ["go", "movetime", "300"]];
-
-    private static readonly Func<string[], ValueTask> Ignore = _ => ValueTask.CompletedTask;
+    private static readonly string[] WarmUpCommands =
+    [
+        "position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "go depth 5",
+        "go movetime 300",
+    ];
 
     private static readonly string EngineVersion = typeof(Program).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
@@ -34,20 +36,14 @@ internal static class Program
         var session = new SearchSession(output, engine);
         var options = new UciOptions(engine);
         var running = true;
-        var commands = Commands(engine, session, output, options, quit: () => running = false);
 
         while (running)
         {
             var line = Console.ReadLine() ?? "quit";
-            var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            var commandIndex = Array.FindIndex(tokens, commands.ContainsKey);
-            if (commandIndex < 0) continue;
-
-            var parts = tokens[commandIndex..];
 
             try
             {
-                await commands[parts[0]](parts);
+                running = await HandleAsync(line, engine, session, output, options);
             }
             catch (Exception exception)
             {
@@ -58,48 +54,65 @@ internal static class Program
         }
     }
 
-    private static Dictionary<string, Func<string[], ValueTask>> Commands(
-        VeloceEngine engine,
-        SearchSession session,
-        UciWriter output,
-        UciOptions options,
-        Action quit)
+    internal static async ValueTask<bool> HandleAsync(string line, VeloceEngine engine, SearchSession session, UciWriter output, UciOptions options)
     {
-        return new(StringComparer.OrdinalIgnoreCase)
+        switch (line.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
-            ["uci"] = Now(_ => WriteIdentity(output, options)),
-            ["debug"] = Ignore,
-            ["register"] = Ignore,
-            ["setoption"] = AfterStop(parts => SetOptionCommand.Handle(options, output, parts)),
-            ["isready"] = Now(_ => output.Write(new UciMessage.ReadyOk())),
-            ["ucinewgame"] = AfterStop(_ => engine.NewGame()),
-            ["position"] = AfterStop(parts => PositionCommand.Handle(engine, output, parts)),
-            ["go"] = parts => GoCommand.HandleAsync(engine, session, output, options, parts),
-            ["ponderhit"] = Now(_ => session.PonderHit()),
-            ["bench"] = AfterStop(parts => BenchCommand.Handle(output, parts)),
-            ["eval"] = Now(_ => output.WriteLine($"nnue {engine.Evaluate()}")),
-            ["d"] = Now(_ => WriteBoard(engine, output)),
-            ["stop"] = _ => session.StopAsync(),
-            ["quit"] = AfterStop(_ => quit()),
-        };
-
-        Func<string[], ValueTask> AfterStop(Action<string[]> action)
-        {
-            return async parts =>
-            {
+            case ["bench", ..] and var words:
                 await session.StopAsync();
-                action(parts);
-            };
+                BenchCommand.Handle(output, words);
+                return true;
+            case ["eval", ..]:
+                output.WriteLine($"nnue {engine.Evaluate()}");
+                return true;
+            case ["d", ..]:
+                WriteBoard(engine, output);
+                return true;
         }
-    }
 
-    private static Func<string[], ValueTask> Now(Action<string[]> action)
-    {
-        return parts =>
+        if (!UciCommand.TryParse(line, out var command))
         {
-            action(parts);
-            return ValueTask.CompletedTask;
-        };
+            return true;
+        }
+
+        string? problem = null;
+        switch (command)
+        {
+            case UciCommand.Uci:
+                WriteIdentity(output, options);
+                break;
+            case UciCommand.IsReady:
+                output.Write(new UciMessage.ReadyOk());
+                break;
+            case UciCommand.SetOption(var name, var value):
+                await session.StopAsync();
+                problem = options.Set(name, value);
+                break;
+            case UciCommand.NewGame:
+                await session.StopAsync();
+                engine.NewGame();
+                break;
+            case UciCommand.Position position:
+                await session.StopAsync();
+                position.TrySetUp(engine.Game, engine.Chess960, out problem);
+                break;
+            case UciCommand.Go go:
+                await GoCommand.HandleAsync(engine, session, output, options, go);
+                break;
+            case UciCommand.PonderHit:
+                session.PonderHit();
+                break;
+            case UciCommand.Stop or UciCommand.Quit:
+                await session.StopAsync();
+                break;
+        }
+
+        if (problem is not null)
+        {
+            output.Write(new UciMessage.Info { Text = problem });
+        }
+
+        return command is not UciCommand.Quit;
     }
 
     private static void WriteIdentity(UciWriter output, UciOptions options)
@@ -127,10 +140,9 @@ internal static class Program
         var output = new UciWriter(TextWriter.Null);
         var session = new SearchSession(output, engine);
         var options = new UciOptions(engine);
-        PositionCommand.Handle(engine, output, WarmUpPosition.Split(' '));
-        foreach (var go in WarmUpSearches)
+        foreach (var command in WarmUpCommands)
         {
-            await GoCommand.HandleAsync(engine, session, output, options, go);
+            await HandleAsync(command, engine, session, output, options);
             await session.WaitForSearchAsync();
         }
 

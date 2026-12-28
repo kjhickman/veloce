@@ -110,10 +110,7 @@ public class NnueSearchTests
         engine.SetPosition(root);
         foreach (var move in line)
         {
-            if (!engine.TryMakeUciMove(move))
-            {
-                throw new InvalidOperationException($"Illegal move: {move}");
-            }
+            engine.Game.MakeUciMove(move);
         }
 
         return line.Length % 2 == 0 ? engine.Evaluate() : -engine.Evaluate();

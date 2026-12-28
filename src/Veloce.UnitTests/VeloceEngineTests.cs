@@ -406,7 +406,7 @@ public class VeloceEngineTests
         {
             foreach (var move in moves)
             {
-                await Assert.That(engine.TryMakeUciMove(move)).IsTrue();
+                engine.Game.MakeUciMove(move);
             }
         }
 
@@ -1037,7 +1037,7 @@ public class VeloceEngineTests
     private static bool IsLegal(VeloceEngine engine, Move move)
     {
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        var count = engine.WriteLegalMoves(moves);
+        var count = engine.Game.Position.WriteLegalMoves(moves);
 
         for (var i = 0; i < count; i++)
         {
@@ -1050,7 +1050,7 @@ public class VeloceEngineTests
     private static int CountLegalMoves(VeloceEngine engine)
     {
         Span<Move> moves = stackalloc Move[Move.MaxLegalMoves];
-        return engine.WriteLegalMoves(moves);
+        return engine.Game.Position.WriteLegalMoves(moves);
     }
 
     private sealed class MovesThatBlockAHelper(Action onRead) : IReadOnlyList<Move>
