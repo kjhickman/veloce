@@ -1,5 +1,6 @@
 using System.Globalization;
 using ChessLite;
+using ChessLite.Uci;
 using Veloce.Engine;
 
 namespace Veloce.Uci.Commands;
@@ -20,7 +21,7 @@ internal static class GoCommand
         var request = Parse(commandParts, engine, options);
         if (request is GoRequest.Search { NoLegalSearchMoves: true } or GoRequest.Ponder { Request.NoLegalSearchMoves: true })
         {
-            output.WriteLine(UciFormatting.FormatInfoString("no legal searchmoves, searching all moves"));
+            output.Write(new UciMessage.Info { Text = "no legal searchmoves, searching all moves" });
         }
 
         switch (request)

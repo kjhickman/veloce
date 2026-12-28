@@ -1,3 +1,5 @@
+using ChessLite.Uci;
+
 namespace Veloce.Uci.Commands;
 
 internal static class SetOptionCommand
@@ -17,7 +19,7 @@ internal static class SetOptionCommand
 
         if (options.Set(name, value) is { } problem)
         {
-            output.WriteLine(UciFormatting.FormatInfoString(problem));
+            output.Write(new UciMessage.Info { Text = problem });
         }
     }
 }

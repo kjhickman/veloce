@@ -1,4 +1,5 @@
 using ChessLite;
+using ChessLite.Uci;
 using Veloce.Engine;
 
 namespace Veloce.Uci;
@@ -57,18 +58,18 @@ internal sealed class SearchSession(
 
     private void Complete(RunningSearch search)
     {
-        var resultLines = RunSearch(search);
+        var messages = RunSearch(search);
         search.HoldBestMoveUntilDue();
 
-        foreach (var line in resultLines)
+        foreach (var message in messages)
         {
-            _output.WriteLine(line);
+            _output.Write(message);
         }
 
         _output.Flush();
     }
 
-    private string[] RunSearch(RunningSearch search)
+    private UciMessage[] RunSearch(RunningSearch search)
     {
         try
         {
@@ -77,15 +78,15 @@ internal sealed class SearchSession(
         }
         catch (Exception exception)
         {
-            return [UciFormatting.FormatInfoString(exception.Message), $"bestmove {FirstLegalMove()}"];
+            return [new UciMessage.Info { Text = exception.Message }, new UciMessage.BestMove(FirstLegalMove())];
         }
     }
 
     private void WriteReport(SearchReport report)
     {
-        foreach (var line in UciFormatting.FormatReport(report, engine.Chess960))
+        foreach (var info in UciFormatting.FormatReport(report, engine.Chess960))
         {
-            _output.WriteLine(line);
+            _output.Write(info);
         }
 
         _output.Flush();

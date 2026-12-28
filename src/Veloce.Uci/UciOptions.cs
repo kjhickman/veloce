@@ -1,4 +1,5 @@
 using System.Globalization;
+using ChessLite.Uci;
 using Veloce.Engine;
 
 namespace Veloce.Uci;
@@ -8,7 +9,7 @@ internal sealed class UciOptions
     private const int DefaultMoveOverheadMilliseconds = 10;
     private const int DefaultMultiPv = 1;
 
-    private readonly UciOption[] _all;
+    private readonly EngineOption[] _all;
 
     public UciOptions(VeloceEngine engine)
     {
@@ -17,9 +18,9 @@ internal sealed class UciOptions
             new SpinOption("Threads", 1, 1, VeloceEngine.MaximumThreadCount, engine.SetThreadCount),
             new SpinOption("Hash", 16, 1, 16384, engine.SetHashSize),
             new ButtonOption("Clear Hash", engine.ClearHash),
-            new CheckOption("Ponder", false, enabled => Ponder = enabled),
-            new CheckOption("UCI_Chess960", false, enabled => engine.Chess960 = enabled),
-            new SpinOption("MultiPV", DefaultMultiPv, 1, 256, lines => MultiPv = lines),
+            new CheckOption(UciOptionNames.Ponder, false, enabled => Ponder = enabled),
+            new CheckOption(UciOptionNames.Chess960, false, enabled => engine.Chess960 = enabled),
+            new SpinOption(UciOptionNames.MultiPv, DefaultMultiPv, 1, 256, lines => MultiPv = lines),
             new SpinOption("Move Overhead", DefaultMoveOverheadMilliseconds, 0, 5000, milliseconds => MoveOverheadMilliseconds = milliseconds),
             new StringOption("EvalFile", engine.LoadNetwork),
             new StringOption("SyzygyPath", engine.SetSyzygyPath),
@@ -36,31 +37,27 @@ internal sealed class UciOptions
 
     public bool Ponder { get; private set; }
 
-    public IEnumerable<string> Declarations => _all.Select(option => option.Declaration);
+    public IEnumerable<UciOption> Declarations => _all.Select(option => option.Declaration);
 
     public string? Set(string name, string value)
     {
-        var option = Array.Find(_all, option => option.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var option = Array.Find(_all, option => option.Declaration.Matches(name));
         if (option is null)
         {
             return $"unknown option: {name}";
         }
 
-        return option.Apply(value) ? null : $"invalid value for {option.Name}: {value}";
+        return option.Apply(value) ? null : $"invalid value for {option.Declaration.Name}: {value}";
     }
 }
 
-internal abstract record UciOption(string Name)
+internal abstract record EngineOption(UciOption Declaration)
 {
-    public abstract string Declaration { get; }
-
     public abstract bool Apply(string value);
 }
 
-internal sealed record SpinOption(string Name, int Default, int Min, int Max, Action<int> Set) : UciOption(Name)
+internal sealed record SpinOption(string Name, int Default, int Min, int Max, Action<int> Set) : EngineOption(new UciOption.Spin(Name, Default, Min, Max))
 {
-    public override string Declaration => $"option name {Name} type spin default {Default} min {Min} max {Max}";
-
     public override bool Apply(string value)
     {
         if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
@@ -73,10 +70,8 @@ internal sealed record SpinOption(string Name, int Default, int Min, int Max, Ac
     }
 }
 
-internal sealed record CheckOption(string Name, bool Default, Action<bool>? Set = null) : UciOption(Name)
+internal sealed record CheckOption(string Name, bool Default, Action<bool> Set) : EngineOption(new UciOption.Check(Name, Default))
 {
-    public override string Declaration => $"option name {Name} type check default {(Default ? "true" : "false")}";
-
     public override bool Apply(string value)
     {
         if (!bool.TryParse(value, out var parsed))
@@ -84,28 +79,22 @@ internal sealed record CheckOption(string Name, bool Default, Action<bool>? Set 
             return false;
         }
 
-        Set?.Invoke(parsed);
+        Set(parsed);
         return true;
     }
 }
 
-internal sealed record StringOption(string Name, Action<string?> Set) : UciOption(Name)
+internal sealed record StringOption(string Name, Action<string?> Set) : EngineOption(new UciOption.Text(Name, ""))
 {
-    private const string EmptyValue = "<empty>";
-
-    public override string Declaration => $"option name {Name} type string default {EmptyValue}";
-
     public override bool Apply(string value)
     {
-        Set(value is "" or EmptyValue ? null : value);
+        Set(value is "" or "<empty>" ? null : value);
         return true;
     }
 }
 
-internal sealed record ButtonOption(string Name, Action Press) : UciOption(Name)
+internal sealed record ButtonOption(string Name, Action Press) : EngineOption(new UciOption.Button(Name))
 {
-    public override string Declaration => $"option name {Name} type button";
-
     public override bool Apply(string value)
     {
         Press();
