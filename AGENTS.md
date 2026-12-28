@@ -12,7 +12,7 @@ Veloce is a UCI chess engine written in C#. Work on it happens in small search a
 - `scripts/`: the C# file-based apps behind the `just` recipes. Run `just` to list them.
 - `tools/nnue/`: network training with bullet. `tools/runner/`: the remote runner image and the gauntlet opponents.
 
-Board representation, move generation and the Syzygy prober come from the ChessLite NuGet package, which we also maintain. Read its API and source at the pinned version with dotnet-inspect, for example `dnx dotnet-inspect -y -- type Position --project src/Veloce/Veloce.csproj -S Source`. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
+Board representation, move generation and the Syzygy prober come from the ChessLite NuGet package. The reader and writer of UCI lines come from ChessLite.Uci. We also maintain both packages. Read their API and source at the pinned version with dotnet-inspect, for example `dnx dotnet-inspect -y -- type Position --project src/Veloce/Veloce.csproj -S Source`. If a ChessLite change would make Veloce simpler or faster, such as a missing query, an allocation-free overload or a cheaper check, tell the user. Don't work around a ChessLite gap silently.
 
 ## Verify a change
 
